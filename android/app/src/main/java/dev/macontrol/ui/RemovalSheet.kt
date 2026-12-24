@@ -1,0 +1,98 @@
+package dev.macontrol.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.macontrol.Model
+import dev.macontrol.Removal
+import dev.macontrol.core.countText
+import dev.macontrol.core.sizeText
+import dev.macontrol.safety.Outcome.State
+import dev.macontrol.safety.Report
+
+/** The question before anything is removed, and the answer after it: the same sheet for Disk Map, Clean, Uninstall and Agent. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RemovalSheet(model: Model, removal: Removal) = ModalBottomSheet(
+    { model.removal = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !removal.isWorking }), containerColor = colors.window,
+) {
+    val report = removal.report
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        Row(Modifier.padding(horizontal = EDGE).padding(bottom = 14.dp), Arrangement.spacedBy(14.dp)) {
+            val isFine = report != null && report.moved.size == removal.items.size
+            Icon(
+                if (report == null) (if (removal.isPermanent) Icons.flameOn else Icons.trash) else if (isFine) Icons.check else Icons.warning, null, Modifier.padding(top = 2.dp).size(28.dp),
+                if (report == null) (if (removal.isPermanent) colors.dangerText else colors.accent) else if (isFine) colors.safe else colors.review,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (report == null) question(removal) else answer(removal, report), color = colors.text, style = Type.heading)
+                Text(if (report == null) promise(removal) else result(removal, report), color = colors.quiet, style = Type.body)
+            }
+        }
+        Line()
+        LazyColumn(Modifier.weight(1f, fill = false)) {
+            items(removal.items) { item ->
+                val outcome = report?.outcomes?.firstOrNull { it.path == item.path }
+                ItemRow(
+                    item.path.fileName.toString(), item.path.parent.toString(), item.bytes, leading = { Icon(if (item.stamp.isFolder) Icons.folder else Icons.file, null, Modifier.size(24.dp), colors.quiet) },
+                    notes = {
+                        when (outcome?.state) {
+                            null -> item.reason?.let { Quiet(it) }
+                            State.TRASHED -> Note("Moved to the Trash", Icons.check, colors.safe)
+                            State.DELETED -> Note("Deleted permanently", Icons.check, colors.dangerText)
+                            State.PARTLY_DELETED -> Note("Partly deleted. ${outcome.message}; empty the Trash to finish", Icons.warning, colors.review)
+                            State.NOT_MOVED -> Note("Not moved: ${outcome.message}", Icons.warning, colors.review)
+                        }
+                    },
+                )
+                Line(inset = true)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(top = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            if (report != null) return@Row MainButton("Done", Modifier.weight(1f)) { model.removal = null }
+            if (removal.isWorking) {
+                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                return@Row Text(if (removal.isPermanent) "Deleting…" else "Moving…", color = colors.text, style = Type.body)
+            }
+            SideButton("Cancel", Modifier.weight(1f)) { model.removal = null }
+            MainButton(if (removal.isPermanent) "Delete Permanently" else "Move to Trash", Modifier.weight(1.4f), isDanger = removal.isPermanent) { model.confirm(removal) }
+        }
+    }
+}
+
+private fun question(removal: Removal) = countText(removal.items.size).let { if (removal.isPermanent) "Delete $it permanently?" else "Move $it to the Trash?" }
+
+private fun promise(removal: Removal) = sizeText(removal.bytes).let {
+    val they = if (removal.items.size == 1) "It skips" else "They skip"
+    if (removal.isPermanent) "$they the Trash and can't be put back. Frees up to $it." else "Frees $it once you empty the Trash. Until then, History can put everything back."
+}
+
+private fun answer(removal: Removal, report: Report): String {
+    val moved = report.moved.size
+    val all = removal.items.size
+    val verb = if (removal.isPermanent) "Deleted" else "Moved"
+    val end = if (removal.isPermanent) " permanently" else " to the Trash"
+    return if (moved == 0) "Nothing was ${verb.lowercase()}" else if (moved == all) "$verb ${countText(all)}$end" else "$verb $moved of ${countText(all)}$end"
+}
+
+private fun result(removal: Removal, report: Report) = when {
+    report.moved.isEmpty() -> "Everything is where it was."
+    removal.isPermanent -> "Freed ${sizeText(removal.freed)}. This can't be undone."
+    else -> "The space comes back when you empty the Trash. Until then, History can put everything back."
+}
