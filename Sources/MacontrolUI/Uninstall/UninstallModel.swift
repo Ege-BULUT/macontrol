@@ -88,6 +88,8 @@ public final class UninstallModel {
     /// Last plan per app, shown at once on reselect while the app is read again.
     var plans: [URL: UninstallPlan] = [:]
     var runningBundleIDs: Set<String> = []
+    /// What an agent said about an app when it pointed here; shown while that app is selected.
+    var agentNote: (app: URL, text: String)?
     private(set) var hasLoadedApps: Bool
     private(set) var appsError: String?
     private(set) var planError: String?

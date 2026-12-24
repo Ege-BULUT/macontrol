@@ -64,6 +64,9 @@ struct AppDetailView: View {
         let blocker = model.plan?.app.id == app.id ? model.plan?.blocker : nil
         let fallback = app.kind == .builtIn ? "Part of macOS. It lives on the sealed system volume and can't be removed." : nil
         VStack(alignment: .leading, spacing: 8) {
+            if let note = model.agentNote, note.app == app.url {
+                Notice(text: note.text, systemImage: "text.bubble", tint: .secondary)
+            }
             if let text = blocker ?? fallback {
                 // A root-owned bundle (most App Store apps) is removed in Finder; built-in apps not at all.
                 Notice(text: text, systemImage: "lock.fill", tint: .secondary, reveal: app.kind == .builtIn ? nil : app.url)

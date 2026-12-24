@@ -26,8 +26,11 @@ import Testing
     }
 
     /// Tools run with an argument array at a fixed path: launchctl (v1 and the helper), CoreSimulator's simctl, tmutil.
+    /// One exception to "fixed": AgentKit starts opencom, to ask the user on their phone, at the path the user wrote in
+    /// their own rules file. It only sends a message and reads the answer (docs/AGENT-ACCESS.md).
     static let launchers = [
         "Uninstaller/Launchd", "Uninstaller/SimRuntime.swift", "Safety/RestorePoint.swift", "PrivilegedHelper/LaunchdSystem.swift",
+        "AgentKit/PhoneQuestion.swift",
     ]
 
     static let rules: [Rule] = [

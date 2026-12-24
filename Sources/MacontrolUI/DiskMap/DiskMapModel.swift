@@ -40,6 +40,11 @@ public final class DiskMapModel {
     /// Why the last "Add to Discard Pile" was refused, shown until the selection changes.
     var stagingMessage: String?
 
+    /// Where an agent (or the plan on the Agent screen) points, until the user closes it or a new scan loses it.
+    var spotlight: MapSpotlight?
+    /// Waits for the scan that will hold it.
+    @ObservationIgnored var pendingSpotlight: (url: URL, note: String)?
+
     var backStack: [Int] = []
     var forwardStack: [Int] = []
 
@@ -139,6 +144,10 @@ public final class DiskMapModel {
         forwardStack = []
         trashed = []
         layout = nil
+        let pointed = pendingSpotlight ?? spotlight.map { ($0.url, $0.note) }
+        pendingSpotlight = nil
+        spotlight = nil
+        if let pointed { _ = putSpotlight(on: pointed.0, note: pointed.1) }
         pile.removeAll()
         for item in staged {
             guard let node = newTree.node(at: item.url), newTree.identity(of: node) == item.identity else { continue }

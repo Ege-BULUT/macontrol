@@ -11,6 +11,9 @@ let package = Package(
     products: [
         .executable(name: "Macontrol", targets: ["Macontrol"]),
         .executable(name: "mcscan", targets: ["mcscan"]),
+        // The command line tool for agents and terminals, bundled as Contents/Helpers/mctl. Not "macontrol": on a
+        // case-insensitive disk that is the same file as the app's own executable.
+        .executable(name: "mctl", targets: ["mctl"]),
         // The privileged helper, bundled as Contents/Helpers/macontrol-priv (docs/DESIGN-debloat.md section 3).
         .executable(name: "macontrol-priv", targets: ["PrivilegedHelper"]),
     ],
@@ -33,13 +36,20 @@ let package = Package(
             dependencies: ["MacontrolCore", "ScanEngine", "Safety"],
             resources: [.copy("Resources/apple-apps.json")]
         ),
+        // What agents plan and people approve: shared sessions, the user's rules, what grew (docs/AGENT-ACCESS.md).
+        .target(name: "AgentKit", dependencies: ["MacontrolCore", "ScanEngine", "Safety", "Cleaner"]),
         // SwiftUI screens, view models, disk map geometry, snapshot renderer.
         .target(
             name: "MacontrolUI",
-            dependencies: ["MacontrolCore", "ScanEngine", "Safety", "Cleaner", "Uninstaller"],
+            dependencies: ["MacontrolCore", "ScanEngine", "Safety", "Cleaner", "Uninstaller", "AgentKit"],
             swiftSettings: mainActorByDefault
         ),
         .executableTarget(name: "Macontrol", dependencies: ["MacontrolUI", "Safety"], swiftSettings: mainActorByDefault),
+        // Commands and MCP server; the terminal UI is in MacontrolUI/Terminal, on the app's own models.
+        .executableTarget(
+            name: "mctl",
+            dependencies: ["AgentKit", "MacontrolCore", "ScanEngine", "Safety", "Cleaner", "Uninstaller", "MacontrolUI"]
+        ),
         // Command-line scanner for research/bench/run.sh.
         .executableTarget(name: "mcscan", dependencies: ["ScanEngine"]),
         // Runs as root for one checked request, started by the app through the admin dialog.
@@ -50,6 +60,7 @@ let package = Package(
         .testTarget(name: "ScanEngineTests", dependencies: ["ScanEngine", "TestSupport"]),
         .testTarget(name: "SafetyTests", dependencies: ["Safety", "TestSupport"]),
         .testTarget(name: "CleanerTests", dependencies: ["Cleaner", "TestSupport"]),
+        .testTarget(name: "AgentKitTests", dependencies: ["AgentKit", "mctl", "TestSupport"]),
         .testTarget(name: "UninstallerTests", dependencies: ["Uninstaller", "TestSupport"]),
         .testTarget(
             name: "MacontrolUITests",

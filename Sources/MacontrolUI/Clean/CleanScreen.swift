@@ -29,8 +29,8 @@ struct CleanScreen: View {
         HStack(alignment: .center, spacing: 14) {
             IconTile(systemImage: "sparkles", tint: .accentColor, size: 40)
             VStack(alignment: .leading, spacing: 3) {
-                Text(headline).font(.title2.weight(.semibold)).monospacedDigit()
-                Text(subheadline).foregroundStyle(.secondary)
+                Text(model.headline).font(.title2.weight(.semibold)).monospacedDigit()
+                Text(model.subheadline).foregroundStyle(.secondary)
             }
             Spacer(minLength: 16)
             SearchField(prompt: "Filter by name or path", text: $model.query)
@@ -45,21 +45,6 @@ struct CleanScreen: View {
         .controlSize(.large)
         .padding(.horizontal, 24)
         .padding(.vertical, 18)
-    }
-
-    private var headline: String {
-        if model.isScanning { return "Scanning… \(model.cleanableBytes.formattedBytes) so far" }
-        if model.items.isEmpty { return model.hasScanned ? "Nothing to clean" : "Find junk you can remove" }
-        return "\(model.cleanableBytes.formattedBytes) can be cleaned"
-    }
-
-    private var subheadline: String {
-        if let error = model.scanError { return "The scan stopped: \(error)" }
-        if model.items.isEmpty && !model.isScanning {
-            return "Caches, logs and build data that apps rebuild on their own."
-        }
-        let count = model.items.count
-        return "\(count == 1 ? "1 item" : "\(count) items"). Safe items are selected; the rest wait for you."
     }
 
     @ViewBuilder
@@ -137,8 +122,8 @@ struct CleanScreen: View {
     private var footer: some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(selectionSummary).font(.headline).monospacedDigit()
-                Text(footnote).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                Text(model.selectionSummary).font(.headline).monospacedDigit()
+                Text(model.footnote).font(.callout).foregroundStyle(.secondary).monospacedDigit()
             }
             Spacer()
             Button("Review and Clean…") { model.beginReview() }
@@ -151,35 +136,6 @@ struct CleanScreen: View {
         .padding(.vertical, 14)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
-    }
-
-    private var selectionSummary: String {
-        let count = model.selectedItems.count
-        guard count > 0 else { return "Nothing selected" }
-        let selected = "\(count) selected"
-        if model.hardcore.isOn {
-            switch model.estimate {
-            case .working: return "\(selected), working out what this frees…"
-            case .freesNow(let estimate): return "\(selected), frees up to \(estimate.freesNow.formattedBytes)"
-            case .atMost(let bytes): return "\(selected), frees up to \(bytes.formattedBytes)"
-            }
-        }
-        switch model.estimate {
-        case .working: return "\(selected), working out what this frees…"
-        case .freesNow(let estimate): return "\(selected), frees about \(estimate.freesNow.formattedBytes) once you empty the Trash"
-        case .atMost(let bytes): return "\(selected), frees at most \(bytes.formattedBytes) once you empty the Trash"
-        }
-    }
-
-    private var footnote: String {
-        if case .freesNow(let estimate) = model.estimate, estimate.sharedElsewhere > 0 {
-            return "\(estimate.sharedElsewhere.formattedBytes) more is shared with other files and stays in use."
-        }
-        if !model.inTrash.isEmpty {
-            return "\(model.inTrashBytes.formattedBytes) is in the Trash and frees when you empty it."
-        }
-        if model.hardcore.isOn { return "Hardcore mode is on: items skip the Trash and can't be put back." }
-        return "Items go to the Trash. Put them back from History until you empty the Trash."
     }
 }
 

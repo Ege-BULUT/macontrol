@@ -15,6 +15,7 @@ public struct RootView: View {
         NavigationSplitView {
             List(SidebarItem.allCases, selection: Binding($model.selection)) { item in
                 Label(item.title, systemImage: item.systemImage).tag(item)
+                    .badge(item == .agent ? model.agent.waitingCount : 0)
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
             .safeAreaInset(edge: .bottom) {
@@ -43,6 +44,8 @@ public struct RootView: View {
         .fileImporter(isPresented: $model.isChoosingFolder, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { model.scan(.folder(url)) }
         }
+        .task { await model.agent.follow() }
+        .onOpenURL { model.open($0) }
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.access.appDidBecomeActive()
@@ -58,6 +61,7 @@ public struct RootView: View {
         case .uninstall: UninstallScreen(model: model.uninstall)
         case .debloat: DebloatScreen(model: model.debloat)
         case .history: HistoryScreen(model: model.history)
+        case .agent: AgentScreen(model: model.agent, locate: model.locate)
         }
     }
 }

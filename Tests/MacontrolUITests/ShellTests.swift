@@ -5,9 +5,9 @@ import Testing
 import TestSupport
 
 @Suite struct ShellTests {
-    @Test func sectionShortcutsAreCommandOneToSix() {
-        #expect(SidebarItem.allCases.map { String($0.shortcut.character) } == ["1", "2", "3", "4", "5", "6"])
-        #expect(SidebarItem.debloat.shortcut == "5" && SidebarItem.history.shortcut == "6")
+    @Test func sectionShortcutsAreCommandOneToSeven() {
+        #expect(SidebarItem.allCases.map { String($0.shortcut.character) } == ["1", "2", "3", "4", "5", "6", "7"])
+        #expect(SidebarItem.debloat.shortcut == "5" && SidebarItem.history.shortcut == "6" && SidebarItem.agent.shortcut == "7")
     }
 
     /// Walking "/" counts the Data volume twice through firmlinks (F-0031).

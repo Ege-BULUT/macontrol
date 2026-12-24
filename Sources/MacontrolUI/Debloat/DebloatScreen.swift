@@ -44,7 +44,7 @@ struct DebloatScreen: View {
                 // No fixedSize here: in the split view's detail it blanked the whole window (a layout loop).
                 Text("Removes Apple's App Store apps (GarageBand, iMovie, Pages, Numbers, Keynote, Xcode…) and what they install. macOS's built-in apps are locked by macOS.")
                     .foregroundStyle(.secondary)
-                Text(headline)
+                Text(model.headline)
                     .font(.headline)
                     .monospacedDigit()
             }
@@ -56,13 +56,6 @@ struct DebloatScreen: View {
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
-    }
-
-    /// What exists, never what "you can remove" (ux 3).
-    private var headline: String {
-        if model.isMeasuring { return "Measuring Apple's apps on this Mac…" }
-        if model.rows.isEmpty { return "No removable Apple apps on this Mac." }
-        return "Apple's removable apps and what they install use \(model.totalBytes.formattedBytes) on this Mac."
     }
 
     @ViewBuilder

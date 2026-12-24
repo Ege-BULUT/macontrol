@@ -184,7 +184,7 @@ extension DiskMapModel {
     }
 
     /// Focus, history and selection move off anything that was just trashed.
-    private func leaveRemovedNodes(in tree: ScanTree) {
+    func leaveRemovedNodes(in tree: ScanTree) {
         let isGone = tree.isRemoved
         var target = focus
         while isGone(target), let parent = tree.parent(of: target) { target = parent }

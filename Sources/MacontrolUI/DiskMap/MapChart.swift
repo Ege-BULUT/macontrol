@@ -36,7 +36,7 @@ struct MapChart: View {
         let hovered = hover?.element(in: layout)
         return ZStack {
             MapFillLayer(layout: layout, tree: tree).equatable()
-            MapHighlightLayer(layout: layout, hovered: hovered, selection: model.selection, staged: staged)
+            MapHighlightLayer(layout: layout, hovered: hovered, selection: model.selection, staged: staged, spotlight: model.spotlight?.node)
             if layout.key.style == .sunburst { centerLabel(layout, geometry: geometry) }
             if layout.elements.isEmpty {
                 Text("Empty folder").font(.callout).foregroundStyle(.secondary)

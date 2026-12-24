@@ -26,12 +26,21 @@ public enum SnapshotRenderer {
                     isReady: { item != .diskMap || model.diskMap.layout != nil })
     }
 
+    /// An agent pointing at a folder.
+    static var spotlight: Shot {
+        let model = AppModel.demo(selection: .diskMap)
+        let library = URL(fileURLWithPath: "/Users/demo/Library/Developer")
+        _ = model.diskMap.putSpotlight(on: library, note: "Claude Code: Xcode's build data and old simulators are here. The simulators are the bigger part.")
+        return Shot(name: "diskMap-spotlight", view: AnyView(RootView(model: model)), size: windowSize, isReady: { model.diskMap.layout != nil })
+    }
+
     static var shots: [Shot] {
         SidebarItem.allCases.map { screen($0, size: windowSize) }
         // The minimum window hides what the default size has room for (T-0056).
         + SidebarItem.allCases.map { screen($0, suffix: "-small", size: RootView.minimumSize) }
         + [
             Shot(name: "overview-limited", view: AnyView(RootView(model: .demo(fullDiskAccess: .denied))), size: windowSize),
+            spotlight,
             Shot(name: "onboarding", view: AnyView(OnboardingSheet(access: .demo())), size: nil),
             Shot(name: "onboarding-relaunch", view: AnyView(OnboardingSheet(access: .demo(returnedFromSettings: true))), size: nil),
         ]

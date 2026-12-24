@@ -65,7 +65,7 @@ private struct BatchCard: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(batch.title).font(.headline).lineLimit(1).truncationMode(.middle)
-                    Text("\(batch.date.formatted(date: .abbreviated, time: .shortened)) · \(batch.status)")
+                    Text("\(batch.date.formatted(date: .abbreviated, time: .shortened)) · \(batch.agent.map { "Proposed by \($0) · " } ?? "")\(batch.status)")
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
@@ -119,10 +119,13 @@ struct EntryRow: View {
 
     var body: some View {
         HStack {
-            Text(entry.originalPath)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(entry.originalPath)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                if let reason = entry.reason { Text(reason).foregroundStyle(.secondary).lineLimit(2) }
+            }
             Spacer()
             if entry.restored {
                 Text("Put back").foregroundStyle(.secondary)

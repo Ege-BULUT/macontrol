@@ -56,20 +56,21 @@ public final class HistoryModel {
         let debloated = UUID(uuidString: "5E4D3C2B-1A09-4F8E-9D7C-6B5A49382716")!
         func entry(
             _ batch: UUID, _ minutesAgo: Double, _ path: String, _ gigabytes: Double, restored: Bool = false,
-            permanent: Bool = false, restorePoint: String? = nil, asAdministrator: Bool = false
+            permanent: Bool = false, restorePoint: String? = nil, asAdministrator: Bool = false,
+            agent: String? = nil, reason: String? = nil
         ) -> JournalEntry {
             JournalEntry(
                 batch: batch, date: Date(timeIntervalSince1970: 1_790_000_000 - minutesAgo * 60),
                 originalPath: path, trashedPath: permanent ? nil : "/Users/demo/.Trash/\((path as NSString).lastPathComponent)",
                 identity: FileIdentity(device: 1, inode: UInt64(gigabytes * 1000)),
                 allocated: UInt64(gigabytes * 1_000_000_000), restored: restored, restorePoint: restorePoint,
-                asAdministrator: asAdministrator
+                asAdministrator: asAdministrator, agent: agent, reason: reason
             )
         }
         let snapshot = "com.apple.TimeMachine.2026-09-21-093000.local"
         return HistoryModel(trash: nil, entries: [
             entry(cleaned, 12, "/Users/demo/Library/Caches/com.example.Editor", 1.3),
-            entry(cleaned, 12, "/Users/demo/Library/Developer/Xcode/DerivedData/Macontrol-abc", 6.8),
+            entry(cleaned, 12, "/Users/demo/Library/Developer/Xcode/DerivedData/Macontrol-abc", 6.8, agent: "Claude Code", reason: "Rebuilt on the next build; you last opened it in June."),
             // Hardcore mode, with a restore point.
             entry(deleted, 60 * 3, "/Users/demo/Movies/Old Exports", 12.4, permanent: true, restorePoint: snapshot),
             entry(deleted, 60 * 3, "/Users/demo/Library/Caches/com.example.Renderer", 2.1, permanent: true, restorePoint: snapshot),
@@ -101,6 +102,9 @@ struct HistoryBatch: Identifiable {
     var canUndo: Bool { inTrash.contains { !$0.asAdministrator } }
     /// The snapshot made before the batch, if the user asked for one.
     var restorePoint: String? { entries.lazy.compactMap(\.restorePoint).first }
+
+    /// Who proposed it, when an agent did.
+    var agent: String? { entries.lazy.compactMap(\.agent).first }
 
     var title: String {
         let names = entries.map { ($0.originalPath as NSString).lastPathComponent }

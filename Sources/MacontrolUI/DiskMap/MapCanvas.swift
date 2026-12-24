@@ -76,6 +76,7 @@ struct MapHighlightLayer: View {
     let hovered: Int?
     let selection: MapItem?
     let staged: Set<Int>
+    var spotlight: Int?
 
     var body: some View {
         Canvas { context, size in
@@ -88,6 +89,14 @@ struct MapHighlightLayer: View {
                     layer.clip(to: path)
                     layer.stroke(Self.hatch(in: path.boundingRect), with: .color(.white.opacity(0.45)), lineWidth: 1)
                 }
+            }
+            if let spotlight, let index = layout.elements.firstIndex(where: { $0.node == spotlight || $0.holds(spotlight) }) {
+                // Everything else steps back, so the eye lands on one place.
+                let path = geometry.path(for: layout.elements[index])
+                var rest = Path(CGRect(origin: .zero, size: size))
+                rest.addPath(path)
+                context.fill(rest, with: .color(Color(nsColor: .windowBackgroundColor).opacity(0.62)), style: FillStyle(eoFill: true))
+                context.stroke(path, with: .color(.accentColor), lineWidth: 4)
             }
             if let hovered, layout.elements.indices.contains(hovered) {
                 let path = geometry.path(for: layout.elements[hovered])
@@ -162,6 +171,13 @@ struct MapGeometry {
         case .node(let node): (tree.name(of: node), element.bytes.formattedBytes)
         case .smallerItems(_, let members): (DiskMapText.smallerItems(members.count), element.bytes.formattedBytes)
         }
+    }
+}
+
+extension MapElement {
+    /// `node` is drawn as part of this "smaller items" element.
+    func holds(_ node: Int) -> Bool {
+        if case .smallerItems(_, let members) = item { members.contains(node) } else { false }
     }
 }
 
