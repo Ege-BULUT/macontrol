@@ -65,3 +65,13 @@ claude mcp add macontrol -- /Applications/Macontrol.app/Contents/Helpers/mctl mc
 The skill is in `Contents/Resources/skills/macontrol`; copy or link that folder into your agent's skills folder.
 
 A terminal needs its own Full Disk Access to see everything. `mctl status` says when it is missing.
+
+## On a phone
+
+The Android app has no `mctl`. An agent on your computer reaches it over a USB cable with `adb`, and starts here:
+
+```sh
+adb shell content read --uri content://dev.macontrol.agent/help
+```
+
+It can read sizes, what Clean found and the installed apps, and it can put a plan on the phone's screen. It cannot approve, move or undo anything: every item, Safe or not, waits for the button on the phone. There is no rules file. Whoever holds a computer that the phone trusts for USB debugging can also use `adb` to delete files without macontrol, so the same limit applies as above. More in [ANDROID.md](ANDROID.md).

@@ -5,7 +5,7 @@
 <h1>macontrol</h1>
 
 <p><strong>See where your disk space went, and get it back safely.</strong><br>
-A native macOS app that maps your disk, cleans it up and removes the apps you don't want, Apple's included.<br>
+A native macOS app that maps your disk, cleans it up and removes the apps you don't want, Apple's included. On Android too.<br>
 Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111?logo=apple&logoColor=white)](#install)
@@ -128,6 +128,17 @@ macontrol comes with a command line tool, `mctl`, so an agent such as Claude Cod
 <img src="docs/assets/screenshots/terminal.png" alt="macontrol in a terminal: the section list on the left and the Disk Map as Cosmos, drawn in coloured character cells">
 
 Setup and exact limits: [docs/AGENT-ACCESS.md](docs/AGENT-ACCESS.md). For agents: [skills/macontrol/SKILL.md](skills/macontrol/SKILL.md).
+
+### On Android
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/android-dark.png">
+  <img src="docs/assets/screenshots/android-light.png" alt="macontrol on a phone: Overview, the Disk Map as Cosmos, Clean, and a plan by Claude Code waiting for an answer">
+</picture>
+
+The same sections, made for a phone: the three Disk Map views with their flights, Clean, Uninstall with leftovers, Debloat, History with undo, and plans from an agent on your computer. It asks for no internet permission.
+
+Android sets some limits: no app may look inside another app's private storage or remove what came with the phone. What works instead is in [docs/ANDROID.md](docs/ANDROID.md). There is no download yet; build it from [`android/`](android).
 
 ### Hardcore mode
 
@@ -290,6 +301,7 @@ How the pieces fit together, and why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 - [x] Admin removals through a privileged helper (0.2.0; the real root run is still to be verified)
 - [x] Removing Apple's optional apps and their content libraries (0.2.0)
 - [x] A stable signature, so Full Disk Access survives updates (0.2.0)
+- [ ] 0.3.0: macontrol on Android; it runs on an emulator, a real phone comes next
 - [ ] 0.3.0: a live map that fills in while the scan runs
 - [ ] Removing macOS's own apps from inside macontrol, once the expert guide's steps and their undo have been tested on macOS 14, 15 and 26
 - [ ] Intel and universal builds
