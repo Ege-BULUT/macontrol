@@ -1,0 +1,215 @@
+import Foundation
+import MacontrolCore
+
+public struct DuplicateFile: Sendable, Hashable, Identifiable {
+    public var url: URL
+    public var identity: FileIdentity
+    public var allocated: UInt64
+    public var created: Date?
+    public var id: URL { url }
+
+    public init(url: URL, identity: FileIdentity, allocated: UInt64, created: Date?) {
+        self.url = url
+        self.identity = identity
+        self.allocated = allocated
+        self.created = created
+    }
+}
+
+/// Files that hold the same bytes. The first is the one macontrol suggests keeping.
+public struct DuplicateGroup: Sendable, Hashable, Identifiable {
+    public var files: [DuplicateFile]
+    /// The length of each file.
+    public let size: UInt64
+    public let id: FileIdentity
+
+    public init(files: [DuplicateFile], size: UInt64) {
+        self.files = files
+        self.size = size
+        id = files[0].identity
+    }
+}
+
+public struct DuplicateScan: Sendable, Equatable {
+    /// The group with the most to gain first.
+    public var groups: [DuplicateGroup]
+    /// Files of a size that others have too, which could not be read and so are in no group.
+    public var unread: Int
+
+    public init(groups: [DuplicateGroup], unread: Int) {
+        self.groups = groups
+        self.unread = unread
+    }
+}
+
+public enum DuplicateProgress: Sendable, Equatable {
+    case listing(files: Int)
+    case comparing(done: UInt64, of: UInt64)
+}
+
+/// Finding files that hold the same bytes: same length, then the same first and last 64 KB, then a hash of everything.
+/// The hash only sorts files into groups. What proves a copy is `FileBytes.areCopies`, right before one is moved
+/// (Safety, `TrashItem.requiresCopy`).
+extension ScanEngine {
+    /// Small files are many and free little.
+    public static let smallestDuplicate: UInt64 = 1_000_000
+
+    /// Leaves out what belongs together: apps and other packages, hidden folders, code projects, and the home folder's
+    /// Library, where a file missing next to its twin breaks something. Also files with several names, because taking one
+    /// name away frees nothing, and files that are only in the cloud.
+    public func duplicates(
+        in folder: URL, minimumSize: UInt64 = ScanEngine.smallestDuplicate,
+        progress: @escaping @Sendable (DuplicateProgress) -> Void = { _ in }
+    ) async throws -> DuplicateScan {
+        var tree: ScanTree?
+        for try await event in scan(folder) {
+            switch event {
+            case .progress(let state): progress(.listing(files: state.filesVisited))
+            case .completed(let completed): tree = completed
+            }
+        }
+        guard let tree else { throw CancellationError() }
+        return try await Self.onOwnThread { try Self.group(tree, minimumSize: max(minimumSize, 1), cancellation: $0, progress: progress) }
+    }
+
+    private static func group(
+        _ tree: ScanTree, minimumSize: UInt64, cancellation: Cancellation, progress: @escaping @Sendable (DuplicateProgress) -> Void
+    ) throws -> DuplicateScan {
+        let sizes = Dictionary(grouping: candidates(in: tree, minimumSize: minimumSize), by: tree.logicalSize)
+            .filter { $1.count > 1 }.sorted { $0.key * UInt64($0.value.count) > $1.key * UInt64($1.value.count) }
+        let work = DuplicateWork(total: sizes.reduce(0) { $0 + $1.key * UInt64($1.value.count) }, progress: progress)
+        DispatchQueue.concurrentPerform(iterations: sizes.count) { index in
+            let (size, nodes) = sizes[index]
+            guard !cancellation.isCancelled else { return }
+            let files = nodes.map { (url: tree.url(of: $0), node: $0) }
+            var unread = 0
+            func sorted(_ files: [(url: URL, node: Int)], by hash: (URL) -> Int?) -> [[(url: URL, node: Int)]] {
+                var groups: [Int: [(url: URL, node: Int)]] = [:]
+                for file in files where !cancellation.isCancelled {
+                    if let hash = hash(file.url) { groups[hash, default: []].append(file) } else { unread += 1 }
+                }
+                return groups.values.filter { $0.count > 1 }
+            }
+            let alike = sorted(files) { endsHash(of: $0, size: size) }
+            work.add(done: size * UInt64(files.count - alike.reduce(0) { $0 + $1.count }))
+            let groups = alike.flatMap { sorted($0) { hash(of: $0, size: size, cancellation: cancellation) { work.add(done: $0) } } }
+            work.add(groups.map { files in
+                DuplicateGroup(files: files.map { file in
+                    DuplicateFile(
+                        url: file.url, identity: tree.identity(of: file.node), allocated: tree.allocatedSize(of: file.node),
+                        created: (try? file.url.resourceValues(forKeys: [.creationDateKey]))?.creationDate
+                    )
+                }.sorted(by: isBetterToKeep), size: size)
+            }, unread: unread)
+        }
+        if cancellation.isCancelled { throw CancellationError() }
+        return work.result
+    }
+
+    /// Nodes of the files worth comparing.
+    private static func candidates(in tree: ScanTree, minimumSize: UInt64) -> [Int] {
+        let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(systemFolder).path
+        var found: [Int] = [], folders = [ScanTree.root]
+        while let folder = folders.popLast() {
+            let children = tree.children(of: folder)
+            // The root was the user's choice.
+            guard folder == ScanTree.root || !children.contains(where: { tree.name(of: $0) == ".git" }) else { continue }
+            for child in children {
+                let flags = tree.flags(of: child)
+                if flags.contains(.directory) {
+                    let name = tree.name(of: child)
+                    guard flags.isDisjoint(with: [.package, .mountPoint, .systemProtected]), !name.hasPrefix("."), name != "node_modules",
+                          name != systemFolder || tree.url(of: child).path != library else { continue }
+                    folders.append(child)
+                } else if flags.isDisjoint(with: [.symlink, .dataless, .hardLinked, .systemProtected]), tree.logicalSize(of: child) >= minimumSize,
+                          !tree.name(of: child).hasPrefix(".") {
+                    found.append(child)
+                }
+            }
+        }
+        return found
+    }
+
+    #if os(Windows)
+    private static let systemFolder = "AppData"
+    #else
+    private static let systemFolder = "Library"
+    #endif
+
+    /// A file someone filed beats one that still lies in Downloads, a plain name beats "report copy", then the older one.
+    static func isBetterToKeep(_ a: DuplicateFile, _ b: DuplicateFile) -> Bool {
+        func rank(_ file: DuplicateFile) -> (Int, Int, Date, String) {
+            let name = file.url.deletingPathExtension().lastPathComponent.lowercased()
+            let isNamedAsCopy = name.contains(/[ _-](copy|kopya)|\(\d+\)$| \d$/)
+            return (file.url.pathComponents.contains("Downloads") ? 1 : 0, isNamedAsCopy ? 1 : 0, file.created ?? .distantFuture, file.url.path)
+        }
+        return rank(a) < rank(b)
+    }
+
+    private static let end = 1 << 16
+
+    private static func endsHash(of url: URL, size: UInt64) -> Int? {
+        guard let file = FileBytes(url), file.size == size else { return nil }
+        return withUnsafeTemporaryAllocation(byteCount: end, alignment: 16) { buffer in
+            var hasher = Hasher()
+            for offset in [0, size > UInt64(end) ? size - UInt64(end) : 0] {
+                guard let count = file.read(at: offset, into: buffer) else { return nil }
+                hasher.combine(bytes: UnsafeRawBufferPointer(rebasing: buffer[..<count]))
+            }
+            return hasher.finalize()
+        }
+    }
+
+    private static func hash(of url: URL, size: UInt64, cancellation: Cancellation, read: (UInt64) -> Void) -> Int? {
+        guard let file = FileBytes(url), file.size == size else { return nil }
+        let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: 1 << 20, alignment: 16)
+        defer { buffer.deallocate() }
+        var hasher = Hasher(), offset: UInt64 = 0
+        while offset < size {
+            guard !cancellation.isCancelled, let count = file.read(at: offset, into: buffer), count > 0 else { return nil }
+            hasher.combine(bytes: UnsafeRawBufferPointer(rebasing: buffer[..<count]))
+            offset += UInt64(count)
+            read(UInt64(count))
+        }
+        return hasher.finalize()
+    }
+}
+
+/// What the threads that compare found so far.
+private final class DuplicateWork: @unchecked Sendable {
+    // @unchecked: everything that changes is guarded by `lock`.
+    private let lock = NSLock()
+    private let total: UInt64
+    private let progress: @Sendable (DuplicateProgress) -> Void
+    private var done: UInt64 = 0, told = Date.distantPast
+    private var groups: [DuplicateGroup] = [], unread = 0
+
+    init(total: UInt64, progress: @escaping @Sendable (DuplicateProgress) -> Void) {
+        (self.total, self.progress) = (total, progress)
+    }
+
+    /// Tells about ten times a second at most.
+    func add(done bytes: UInt64) {
+        let news: DuplicateProgress? = lock.withLock {
+            done += bytes
+            guard Date().timeIntervalSince(told) > 0.1 else { return nil }
+            told = Date()
+            return .comparing(done: min(done, total), of: total)
+        }
+        if let news { progress(news) }
+    }
+
+    func add(_ found: [DuplicateGroup], unread: Int) {
+        lock.withLock {
+            groups += found
+            self.unread += unread
+        }
+    }
+
+    var result: DuplicateScan {
+        func gain(_ group: DuplicateGroup) -> UInt64 { group.size * UInt64(group.files.count - 1) }
+        return lock.withLock {
+            DuplicateScan(groups: groups.sorted { (gain($0), $1.files[0].url.path) > (gain($1), $0.files[0].url.path) }, unread: unread)
+        }
+    }
+}

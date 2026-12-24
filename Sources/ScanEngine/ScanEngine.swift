@@ -124,7 +124,7 @@ public final class ScanEngine: Sendable {
     // MARK: Plumbing
 
     /// Runs blocking file-system work on a thread of its own, never on the cooperative pool.
-    private static func onOwnThread<T: Sendable>(_ work: @escaping @Sendable (Cancellation) throws -> T) async throws -> T {
+    static func onOwnThread<T: Sendable>(_ work: @escaping @Sendable (Cancellation) throws -> T) async throws -> T {
         let cancellation = Cancellation()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in

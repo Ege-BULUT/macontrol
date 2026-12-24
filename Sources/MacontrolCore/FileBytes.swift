@@ -1,0 +1,87 @@
+#if os(macOS)
+import Darwin
+#else
+import WinSDK
+#endif
+import Foundation
+
+/// The bytes of one regular file, read in fixed steps. Never through a link at `url`, and never a file that is only in
+/// the cloud, because reading it would download it.
+public final class FileBytes {
+    public let identity: FileIdentity
+    public let size: UInt64
+    #if os(Windows)
+    private let file: WindowsFile
+    #else
+    private let descriptor: Int32
+    #endif
+
+    public init?(_ url: URL) {
+        #if os(Windows)
+        // FILE_READ_DATA. A cloud placeholder is a link, or says that its data is offline or recalled on reading.
+        guard let file = try? WindowsFile(url.path, access: WindowsFile.readAttributes | 0x1),
+              !file.isFolder, !file.isLink, file.attributes & 0x40_1000 == 0 else { return nil }
+        self.file = file
+        (identity, size) = (file.identity, file.size)
+        #else
+        // O_NONBLOCK: a pipe with this name must not hold the caller.
+        let opened = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard opened >= 0 else { return nil }
+        var info = stat()
+        guard fstat(opened, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_flags & UInt32(SF_DATALESS) == 0 else {
+            close(opened)
+            return nil
+        }
+        descriptor = opened
+        identity = FileIdentity(device: info.st_dev, inode: info.st_ino)
+        size = UInt64(info.st_size)
+        #endif
+    }
+
+    #if os(macOS)
+    deinit { close(descriptor) }
+    #endif
+
+    /// Fills `buffer` from `offset` on and returns how much there was: less than the buffer only at the end of the file,
+    /// nil when it could not be read.
+    public func read(at offset: UInt64, into buffer: UnsafeMutableRawBufferPointer) -> Int? {
+        var filled = 0
+        while filled < buffer.count {
+            let position = offset + UInt64(filled), space = buffer.baseAddress! + filled
+            #if os(Windows)
+            var place = OVERLAPPED(), count: DWORD = 0
+            place.Offset = DWORD(truncatingIfNeeded: position)
+            place.OffsetHigh = DWORD(truncatingIfNeeded: position >> 32)
+            guard ReadFile(file.handle, space, DWORD(buffer.count - filled), &count, &place) else {
+                // ERROR_HANDLE_EOF.
+                return GetLastError() == 38 ? filled : nil
+            }
+            #else
+            let count = pread(descriptor, space, buffer.count - filled, off_t(position))
+            if count < 0 && errno == EINTR { continue }
+            guard count >= 0 else { return nil }
+            #endif
+            guard count > 0 else { return filled }
+            filled += Int(count)
+        }
+        return filled
+    }
+
+    /// Whether `a` and `b` are two files, not two names of one, that hold exactly the same bytes right now. False when
+    /// either can't be read.
+    public static func areCopies(_ a: URL, _ b: URL) -> Bool {
+        guard let a = FileBytes(a), let b = FileBytes(b), a.identity != b.identity, a.size == b.size else { return false }
+        let step = 1 << 20
+        let buffers = UnsafeMutableRawBufferPointer.allocate(byteCount: step * 2, alignment: 16)
+        defer { buffers.deallocate() }
+        let first = UnsafeMutableRawBufferPointer(rebasing: buffers[..<step]), second = UnsafeMutableRawBufferPointer(rebasing: buffers[step...])
+        var offset: UInt64 = 0
+        while true {
+            guard let count = a.read(at: offset, into: first), count == b.read(at: offset, into: second),
+                  memcmp(first.baseAddress!, second.baseAddress!, count) == 0 else { return false }
+            offset += UInt64(count)
+            // A file that shrank or grew while it was read is not the one that was compared.
+            if count < step { return offset == a.size }
+        }
+    }
+}

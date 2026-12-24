@@ -4,7 +4,7 @@ import MacontrolCore
 
 /// One Safety batch. Per item, in order: `requiresGone`, leave it if the batch keeps it, skip it if a selected
 /// ancestor already went (F-0050), apply the protected-path policy, check that no link leads elsewhere on the way,
-/// re-check its identity, then remove it around kept descendants and journal it. `.trash` moves it to the Trash (v1).
+/// re-check its identity, compare it with its `requiresCopy`, then remove it around kept descendants and journal it. `.trash` moves it to the Trash (v1).
 /// `.permanent` deletes a file in place, and moves a folder to the Trash first and erases it there, so a stop halfway
 /// leaves the rest in the Trash, never a half-deleted folder at its place (DESIGN-debloat D3).
 struct TrashBatch {
@@ -147,6 +147,7 @@ struct TrashBatch {
         case .success(let checked): identity = checked
         case .failure(let reason): return [.refused(item.url, reason)]
         }
+        if let copy = item.requiresCopy, !FileBytes.areCopies(URL(fileURLWithPath: path), copy) { return [.noCopyLeft(item, copy)] }
 
         let inside = keep.filter { $0.hasPrefix(lowered + "/") }
         if inside.isEmpty { return [sink(item.url, canonical: path, identity: identity, allocated: item.allocated)] }

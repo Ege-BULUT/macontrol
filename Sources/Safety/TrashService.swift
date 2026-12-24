@@ -95,6 +95,8 @@ public actor TrashService {
         }
         var passes = run.firstPass(items)
         var notes: [URL: String] = [:]
+        // The helper does not compare files, so a duplicate that needs it stays refused.
+        passes.setAside.removeAll { items[$0].requiresCopy != nil }
         if let administrator, !passes.setAside.isEmpty {
             let routed = await route(passes.setAside.map { items[$0] }, mode, administrator, run.id, journalURL, home, restorePoint)
             // An item the route did not answer keeps its refusal.
