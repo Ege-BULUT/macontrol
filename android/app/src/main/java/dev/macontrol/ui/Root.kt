@@ -114,7 +114,9 @@ fun Root(model: Model, activity: MainActivity) = MacontrolTheme {
             Column(Modifier.weight(1f)) {
                 val sides = if (isWide) WindowInsetsSides.Vertical + WindowInsetsSides.End else WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                 Column(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(sides))) {
-                    TopBar(model, if (app != null) "App" else page.title, if (app != null) ({ app = null }) else if (page == Page.AGENT) ({ page = Page.OVERVIEW }) else null) { isAsking = true }
+                    // Startup and Memory show nothing from the scan. A new one would only take the list of copies away.
+                    val again = if (page == Page.STARTUP || page == Page.MEMORY) model::refresh else model::scan
+                    TopBar(model, if (app != null) "App" else page.title, again, if (app != null) ({ app = null }) else if (page == Page.AGENT) ({ page = Page.OVERVIEW }) else null) { isAsking = true }
                     if (model.isHardcore) HardcoreBanner { model.isHardcore = false }
                     Box(Modifier.weight(1f)) {
                         val id = app
@@ -155,12 +157,12 @@ private fun TabIcon(tab: Tab, model: Model) =
 private fun TabName(tab: Tab) = Text(tab.title, fontSize = with(LocalDensity.current) { (12.dp * fontScale.coerceAtMost(1.1f)).toSp() }, maxLines = 1, softWrap = false)
 
 @Composable
-private fun TopBar(model: Model, title: String, back: (() -> Unit)?, ask: () -> Unit) = Row(
+private fun TopBar(model: Model, title: String, again: () -> Unit, back: (() -> Unit)?, ask: () -> Unit) = Row(
     Modifier.fillMaxWidth().padding(start = if (back != null) 4.dp else EDGE, end = 4.dp).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     if (back != null) ToolButton(Icons.back, "Back", onClick = back)
     Text(title, Modifier.weight(1f).semantics { heading() }, colors.text, style = Type.title)
-    ToolButton(Icons.again, "Scan again", isEnabled = model.progress == null) { model.scan() }
+    ToolButton(Icons.again, "Scan again", isEnabled = model.progress == null, onClick = again)
     Box(Modifier.semantics { stateDescription = if (model.isHardcore) "On, deletions are permanent" else "Off, deletions go to the Trash" }) {
         ToolButton(if (model.isHardcore) Icons.flameOn else Icons.flame, "Hardcore mode", if (model.isHardcore) colors.dangerText else colors.quiet) { if (model.isHardcore) model.isHardcore = false else ask() }
     }
