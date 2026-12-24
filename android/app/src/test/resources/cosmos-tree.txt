@@ -1,0 +1,1073 @@
+0 1 2 3 4 5 6 7 8 9 10 11
+0	1	0	DCIM
+1	1	0	Android
+2	1	0	Download
+3	1	0	WhatsApp Media
+4	1	0	Müzik
+5	1	0	very-long.name_of a folder
+6	1	0	DCIM
+7	1	0	Android
+8	1	0	Download
+9	1	0	WhatsApp Media
+10	1	0	Müzik
+11	1	0	very-long.name_of a folder
+12	0	2232142	backup.zip
+12	0	332446	ticket.pdf
+12	0	93562	Çağrı kaydı.m4a
+12	0	42574	IMG_20260102.jpg
+11	1	0	DCIM
+17	0	1116071	backup.zip
+17	0	166223	ticket.pdf
+17	0	46781	Çağrı kaydı.m4a
+17	0	21287	IMG_20260102.jpg
+11	1	0	Android
+22	0	744047	backup.zip
+22	0	110815	ticket.pdf
+22	0	31187	Çağrı kaydı.m4a
+22	0	14191	IMG_20260102.jpg
+11	1	0	Download3
+27	0	558035	backup.zip
+27	0	83111	ticket.pdf
+27	0	23390	Çağrı kaydı.m4a
+27	0	10643	IMG_20260102.jpg
+11	1	0	WhatsApp Media4
+32	0	446428	backup.zip
+32	0	66489	ticket.pdf
+32	0	18712	Çağrı kaydı.m4a
+32	0	8514	IMG_20260102.jpg
+11	0	4464285	IMG_20260102.jpg
+11	0	664893	msgstore.db
+11	0	187125	notes
+11	0	85149	clip.mp4
+10	1	0	very-long.name_of a folder
+41	1	0	very-long.name_of a folder
+42	0	7812500	IMG_20260102.jpg
+41	1	0	DCIM
+44	0	3906250	backup.zip
+41	1	0	Android
+46	0	2604166	song.mp3
+41	0	2232142	IMG_20260102.jpg
+41	0	332446	msgstore.db
+41	0	93562	notes
+41	0	42574	clip.mp4
+10	1	0	DCIM
+52	1	0	very-long.name_of a folder
+53	0	5208333	IMG_20260102.jpg
+52	1	0	DCIM
+55	0	2604166	backup.zip
+52	1	0	Android
+57	0	1736111	song.mp3
+52	0	1488095	IMG_20260102.jpg
+52	0	221631	msgstore.db
+52	0	62375	notes
+52	0	28383	clip.mp4
+10	1	0	Android3
+63	1	0	very-long.name_of a folder
+64	0	3906250	IMG_20260102.jpg
+63	1	0	DCIM
+66	0	1953125	backup.zip
+63	1	0	Android
+68	0	1302083	song.mp3
+63	0	1116071	IMG_20260102.jpg
+63	0	166223	msgstore.db
+63	0	46781	notes
+63	0	21287	clip.mp4
+10	1	0	Download4
+74	1	0	very-long.name_of a folder
+75	0	3125000	IMG_20260102.jpg
+74	1	0	DCIM
+77	0	1562500	backup.zip
+74	1	0	Android
+79	0	1041666	song.mp3
+74	0	892857	IMG_20260102.jpg
+74	0	132978	msgstore.db
+74	0	37425	notes
+74	0	17029	clip.mp4
+10	0	8928571	clip.mp4
+10	0	1329787	song.mp3
+10	0	374251	lib.so
+10	0	170299	map_tiles-2.pack
+9	1	0	Müzik
+89	1	0	Müzik
+90	0	15625000	clip.mp4
+89	1	0	very-long.name_of a folder
+92	0	7812500	IMG_20260102.jpg
+89	1	0	DCIM
+94	0	5208333	backup.zip
+89	0	4464285	clip.mp4
+89	0	664893	song.mp3
+89	0	187125	lib.so
+89	0	85149	map_tiles-2.pack
+9	1	0	very-long.name_of a folder
+100	1	0	Müzik
+101	0	10416666	clip.mp4
+100	1	0	very-long.name_of a folder
+103	0	5208333	IMG_20260102.jpg
+100	1	0	DCIM
+105	0	3472222	backup.zip
+100	0	2976190	clip.mp4
+100	0	443262	song.mp3
+100	0	124750	lib.so
+100	0	56766	map_tiles-2.pack
+9	1	0	DCIM3
+111	1	0	Müzik
+112	0	7812500	clip.mp4
+111	1	0	very-long.name_of a folder
+114	0	3906250	IMG_20260102.jpg
+111	1	0	DCIM
+116	0	2604166	backup.zip
+111	0	2232142	clip.mp4
+111	0	332446	song.mp3
+111	0	93562	lib.so
+111	0	42574	map_tiles-2.pack
+9	1	0	Android4
+122	1	0	Müzik
+123	0	6250000	clip.mp4
+122	1	0	very-long.name_of a folder
+125	0	3125000	IMG_20260102.jpg
+122	1	0	DCIM
+127	0	2083333	backup.zip
+122	0	1785714	clip.mp4
+122	0	265957	song.mp3
+122	0	74850	lib.so
+122	0	34059	map_tiles-2.pack
+9	0	17857142	map_tiles-2.pack
+9	0	2659574	backup.zip
+9	0	748502	ticket.pdf
+9	0	340599	Çağrı kaydı.m4a
+9	0	193199	IMG_20260102.jpg
+9	0	124131	msgstore.db
+9	0	86385	notes
+9	0	63548	clip.mp4
+9	0	48694	song.mp3
+9	0	38497	lib.so
+9	0	31195	map_tiles-2.pack.10
+9	0	25789	backup.zip.11
+9	0	21675	ticket.pdf.12
+9	0	18471	Çağrı kaydı.m4a.13
+9	0	15929	IMG_20260102.jpg.14
+9	0	13878	msgstore.db.15
+8	1	0	WhatsApp Media
+149	1	0	WhatsApp Media
+150	1	0	Müzik
+151	0	15625000	clip.mp4
+150	1	0	very-long.name_of a folder
+153	0	7812500	IMG_20260102.jpg
+150	1	0	DCIM
+155	0	5208333	backup.zip
+150	0	4464285	clip.mp4
+150	0	664893	song.mp3
+150	0	187125	lib.so
+150	0	85149	map_tiles-2.pack
+149	1	0	Müzik
+161	1	0	Müzik
+162	0	7812500	clip.mp4
+161	1	0	very-long.name_of a folder
+164	0	3906250	IMG_20260102.jpg
+161	1	0	DCIM
+166	0	2604166	backup.zip
+161	0	2232142	clip.mp4
+161	0	332446	song.mp3
+161	0	93562	lib.so
+161	0	42574	map_tiles-2.pack
+149	1	0	very-long.name_of a folder
+172	1	0	Müzik
+173	0	5208333	clip.mp4
+172	1	0	very-long.name_of a folder
+175	0	2604166	IMG_20260102.jpg
+172	1	0	DCIM
+177	0	1736111	backup.zip
+172	0	1488095	clip.mp4
+172	0	221631	song.mp3
+172	0	62375	lib.so
+172	0	28383	map_tiles-2.pack
+149	0	8928571	map_tiles-2.pack
+149	0	1329787	backup.zip
+149	0	374251	ticket.pdf
+149	0	170299	Çağrı kaydı.m4a
+149	0	96599	IMG_20260102.jpg
+149	0	62065	msgstore.db
+149	0	43192	notes
+149	0	31774	clip.mp4
+149	0	24347	song.mp3
+149	0	19248	lib.so
+149	0	15597	map_tiles-2.pack.10
+149	0	12894	backup.zip.11
+149	0	10837	ticket.pdf.12
+149	0	9235	Çağrı kaydı.m4a.13
+149	0	7964	IMG_20260102.jpg.14
+149	0	6939	msgstore.db.15
+8	1	0	Müzik
+199	1	0	WhatsApp Media
+200	1	0	Müzik
+201	0	10416666	clip.mp4
+200	1	0	very-long.name_of a folder
+203	0	5208333	IMG_20260102.jpg
+200	1	0	DCIM
+205	0	3472222	backup.zip
+200	0	2976190	clip.mp4
+200	0	443262	song.mp3
+200	0	124750	lib.so
+200	0	56766	map_tiles-2.pack
+199	1	0	Müzik
+211	1	0	Müzik
+212	0	5208333	clip.mp4
+211	1	0	very-long.name_of a folder
+214	0	2604166	IMG_20260102.jpg
+211	1	0	DCIM
+216	0	1736111	backup.zip
+211	0	1488095	clip.mp4
+211	0	221631	song.mp3
+211	0	62375	lib.so
+211	0	28383	map_tiles-2.pack
+199	1	0	very-long.name_of a folder
+222	1	0	Müzik
+223	0	3472222	clip.mp4
+222	1	0	very-long.name_of a folder
+225	0	1736111	IMG_20260102.jpg
+222	1	0	DCIM
+227	0	1157407	backup.zip
+222	0	992063	clip.mp4
+222	0	147754	song.mp3
+222	0	41583	lib.so
+222	0	18922	map_tiles-2.pack
+199	0	5952380	map_tiles-2.pack
+199	0	886524	backup.zip
+199	0	249500	ticket.pdf
+199	0	113533	Çağrı kaydı.m4a
+199	0	64399	IMG_20260102.jpg
+199	0	41377	msgstore.db
+199	0	28795	notes
+199	0	21182	clip.mp4
+199	0	16231	song.mp3
+199	0	12832	lib.so
+199	0	10398	map_tiles-2.pack.10
+199	0	8596	backup.zip.11
+199	0	7225	ticket.pdf.12
+199	0	6157	Çağrı kaydı.m4a.13
+199	0	5309	IMG_20260102.jpg.14
+199	0	4626	msgstore.db.15
+8	1	0	very-long.name_of a folder3
+249	1	0	WhatsApp Media
+250	1	0	Müzik
+251	0	7812500	clip.mp4
+250	1	0	very-long.name_of a folder
+253	0	3906250	IMG_20260102.jpg
+250	1	0	DCIM
+255	0	2604166	backup.zip
+250	0	2232142	clip.mp4
+250	0	332446	song.mp3
+250	0	93562	lib.so
+250	0	42574	map_tiles-2.pack
+249	1	0	Müzik
+261	1	0	Müzik
+262	0	3906250	clip.mp4
+261	1	0	very-long.name_of a folder
+264	0	1953125	IMG_20260102.jpg
+261	1	0	DCIM
+266	0	1302083	backup.zip
+261	0	1116071	clip.mp4
+261	0	166223	song.mp3
+261	0	46781	lib.so
+261	0	21287	map_tiles-2.pack
+249	1	0	very-long.name_of a folder
+272	1	0	Müzik
+273	0	2604166	clip.mp4
+272	1	0	very-long.name_of a folder
+275	0	1302083	IMG_20260102.jpg
+272	1	0	DCIM
+277	0	868055	backup.zip
+272	0	744047	clip.mp4
+272	0	110815	song.mp3
+272	0	31187	lib.so
+272	0	14191	map_tiles-2.pack
+249	0	4464285	map_tiles-2.pack
+249	0	664893	backup.zip
+249	0	187125	ticket.pdf
+249	0	85149	Çağrı kaydı.m4a
+249	0	48299	IMG_20260102.jpg
+249	0	31032	msgstore.db
+249	0	21596	notes
+249	0	15887	clip.mp4
+249	0	12173	song.mp3
+249	0	9624	lib.so
+249	0	7798	map_tiles-2.pack.10
+249	0	6447	backup.zip.11
+249	0	5418	ticket.pdf.12
+249	0	4617	Çağrı kaydı.m4a.13
+249	0	3982	IMG_20260102.jpg.14
+249	0	3469	msgstore.db.15
+8	1	0	DCIM4
+299	1	0	WhatsApp Media
+300	1	0	Müzik
+301	0	6250000	clip.mp4
+300	1	0	very-long.name_of a folder
+303	0	3125000	IMG_20260102.jpg
+300	1	0	DCIM
+305	0	2083333	backup.zip
+300	0	1785714	clip.mp4
+300	0	265957	song.mp3
+300	0	74850	lib.so
+300	0	34059	map_tiles-2.pack
+299	1	0	Müzik
+311	1	0	Müzik
+312	0	3125000	clip.mp4
+311	1	0	very-long.name_of a folder
+314	0	1562500	IMG_20260102.jpg
+311	1	0	DCIM
+316	0	1041666	backup.zip
+311	0	892857	clip.mp4
+311	0	132978	song.mp3
+311	0	37425	lib.so
+311	0	17029	map_tiles-2.pack
+299	1	0	very-long.name_of a folder
+322	1	0	Müzik
+323	0	2083333	clip.mp4
+322	1	0	very-long.name_of a folder
+325	0	1041666	IMG_20260102.jpg
+322	1	0	DCIM
+327	0	694444	backup.zip
+322	0	595238	clip.mp4
+322	0	88652	song.mp3
+322	0	24950	lib.so
+322	0	11353	map_tiles-2.pack
+299	0	3571428	map_tiles-2.pack
+299	0	531914	backup.zip
+299	0	149700	ticket.pdf
+299	0	68119	Çağrı kaydı.m4a
+299	0	38639	IMG_20260102.jpg
+299	0	24826	msgstore.db
+299	0	17277	notes
+299	0	12709	clip.mp4
+299	0	9738	song.mp3
+299	0	7699	lib.so
+299	0	6239	map_tiles-2.pack.10
+299	0	5157	backup.zip.11
+299	0	4335	ticket.pdf.12
+299	0	3694	Çağrı kaydı.m4a.13
+299	0	3185	IMG_20260102.jpg.14
+299	0	2775	msgstore.db.15
+8	0	35714285	Çağrı kaydı.m4a
+8	0	5319148	IMG_20260102.jpg
+8	0	1497005	msgstore.db
+8	0	681198	notes
+7	1	0	Download
+353	1	0	Download
+354	0	62500000	Çağrı kaydı.m4a
+353	1	0	WhatsApp Media
+356	0	31250000	map_tiles-2.pack
+353	1	0	Müzik
+358	0	20833333	clip.mp4
+353	0	17857142	Çağrı kaydı.m4a
+353	0	2659574	IMG_20260102.jpg
+353	0	748502	msgstore.db
+353	0	340599	notes
+7	1	0	WhatsApp Media
+364	1	0	Download
+365	0	41666666	Çağrı kaydı.m4a
+364	1	0	WhatsApp Media
+367	0	20833333	map_tiles-2.pack
+364	1	0	Müzik
+369	0	13888888	clip.mp4
+364	0	11904761	Çağrı kaydı.m4a
+364	0	1773049	IMG_20260102.jpg
+364	0	499001	msgstore.db
+364	0	227066	notes
+7	1	0	Müzik3
+375	1	0	Download
+376	0	31250000	Çağrı kaydı.m4a
+375	1	0	WhatsApp Media
+378	0	15625000	map_tiles-2.pack
+375	1	0	Müzik
+380	0	10416666	clip.mp4
+375	0	8928571	Çağrı kaydı.m4a
+375	0	1329787	IMG_20260102.jpg
+375	0	374251	msgstore.db
+375	0	170299	notes
+7	1	0	very-long.name_of a folder4
+386	1	0	Download
+387	0	25000000	Çağrı kaydı.m4a
+386	1	0	WhatsApp Media
+389	0	12500000	map_tiles-2.pack
+386	1	0	Müzik
+391	0	8333333	clip.mp4
+386	0	7142857	Çağrı kaydı.m4a
+386	0	1063829	IMG_20260102.jpg
+386	0	299401	msgstore.db
+386	0	136239	notes
+7	0	71428571	notes
+7	0	10638297	clip.mp4
+7	0	2994011	song.mp3
+7	0	1362397	lib.so
+6	1	0	Android
+401	1	0	Android
+402	0	125000000	notes
+401	1	0	Download
+404	0	62500000	Çağrı kaydı.m4a
+401	1	0	WhatsApp Media
+406	0	41666666	map_tiles-2.pack
+401	0	35714285	notes
+401	0	5319148	clip.mp4
+401	0	1497005	song.mp3
+401	0	681198	lib.so
+6	1	0	Download
+412	1	0	Android
+413	0	83333333	notes
+412	1	0	Download
+415	0	41666666	Çağrı kaydı.m4a
+412	1	0	WhatsApp Media
+417	0	27777777	map_tiles-2.pack
+412	0	23809523	notes
+412	0	3546099	clip.mp4
+412	0	998003	song.mp3
+412	0	454132	lib.so
+6	1	0	WhatsApp Media3
+423	1	0	Android
+424	0	62500000	notes
+423	1	0	Download
+426	0	31250000	Çağrı kaydı.m4a
+423	1	0	WhatsApp Media
+428	0	20833333	map_tiles-2.pack
+423	0	17857142	notes
+423	0	2659574	clip.mp4
+423	0	748502	song.mp3
+423	0	340599	lib.so
+6	1	0	Müzik4
+434	1	0	Android
+435	0	50000000	notes
+434	1	0	Download
+437	0	25000000	Çağrı kaydı.m4a
+434	1	0	WhatsApp Media
+439	0	16666666	map_tiles-2.pack
+434	0	14285714	notes
+434	0	2127659	clip.mp4
+434	0	598802	song.mp3
+434	0	272479	lib.so
+6	0	142857142	lib.so
+6	0	21276595	map_tiles-2.pack
+6	0	5988023	backup.zip
+6	0	2724795	ticket.pdf
+5	1	0	DCIM
+449	1	0	DCIM
+450	1	0	Android
+451	0	125000000	notes
+450	1	0	Download
+453	0	62500000	Çağrı kaydı.m4a
+450	1	0	WhatsApp Media
+455	0	41666666	map_tiles-2.pack
+450	0	35714285	notes
+450	0	5319148	clip.mp4
+450	0	1497005	song.mp3
+450	0	681198	lib.so
+449	1	0	Android
+461	1	0	Android
+462	0	62500000	notes
+461	1	0	Download
+464	0	31250000	Çağrı kaydı.m4a
+461	1	0	WhatsApp Media
+466	0	20833333	map_tiles-2.pack
+461	0	17857142	notes
+461	0	2659574	clip.mp4
+461	0	748502	song.mp3
+461	0	340599	lib.so
+449	1	0	Download
+472	1	0	Android
+473	0	41666666	notes
+472	1	0	Download
+475	0	20833333	Çağrı kaydı.m4a
+472	1	0	WhatsApp Media
+477	0	13888888	map_tiles-2.pack
+472	0	11904761	notes
+472	0	1773049	clip.mp4
+472	0	499001	song.mp3
+472	0	227066	lib.so
+449	0	71428571	lib.so
+449	0	10638297	map_tiles-2.pack
+449	0	2994011	backup.zip
+449	0	1362397	ticket.pdf
+5	1	0	Android
+487	1	0	DCIM
+488	1	0	Android
+489	0	83333333	notes
+488	1	0	Download
+491	0	41666666	Çağrı kaydı.m4a
+488	1	0	WhatsApp Media
+493	0	27777777	map_tiles-2.pack
+488	0	23809523	notes
+488	0	3546099	clip.mp4
+488	0	998003	song.mp3
+488	0	454132	lib.so
+487	1	0	Android
+499	1	0	Android
+500	0	41666666	notes
+499	1	0	Download
+502	0	20833333	Çağrı kaydı.m4a
+499	1	0	WhatsApp Media
+504	0	13888888	map_tiles-2.pack
+499	0	11904761	notes
+499	0	1773049	clip.mp4
+499	0	499001	song.mp3
+499	0	227066	lib.so
+487	1	0	Download
+510	1	0	Android
+511	0	27777777	notes
+510	1	0	Download
+513	0	13888888	Çağrı kaydı.m4a
+510	1	0	WhatsApp Media
+515	0	9259259	map_tiles-2.pack
+510	0	7936507	notes
+510	0	1182033	clip.mp4
+510	0	332667	song.mp3
+510	0	151377	lib.so
+487	0	47619047	lib.so
+487	0	7092198	map_tiles-2.pack
+487	0	1996007	backup.zip
+487	0	908265	ticket.pdf
+5	1	0	Download3
+525	1	0	DCIM
+526	1	0	Android
+527	0	62500000	notes
+526	1	0	Download
+529	0	31250000	Çağrı kaydı.m4a
+526	1	0	WhatsApp Media
+531	0	20833333	map_tiles-2.pack
+526	0	17857142	notes
+526	0	2659574	clip.mp4
+526	0	748502	song.mp3
+526	0	340599	lib.so
+525	1	0	Android
+537	1	0	Android
+538	0	31250000	notes
+537	1	0	Download
+540	0	15625000	Çağrı kaydı.m4a
+537	1	0	WhatsApp Media
+542	0	10416666	map_tiles-2.pack
+537	0	8928571	notes
+537	0	1329787	clip.mp4
+537	0	374251	song.mp3
+537	0	170299	lib.so
+525	1	0	Download
+548	1	0	Android
+549	0	20833333	notes
+548	1	0	Download
+551	0	10416666	Çağrı kaydı.m4a
+548	1	0	WhatsApp Media
+553	0	6944444	map_tiles-2.pack
+548	0	5952380	notes
+548	0	886524	clip.mp4
+548	0	249500	song.mp3
+548	0	113533	lib.so
+525	0	35714285	lib.so
+525	0	5319148	map_tiles-2.pack
+525	0	1497005	backup.zip
+525	0	681198	ticket.pdf
+5	1	0	WhatsApp Media4
+563	1	0	DCIM
+564	1	0	Android
+565	0	50000000	notes
+564	1	0	Download
+567	0	25000000	Çağrı kaydı.m4a
+564	1	0	WhatsApp Media
+569	0	16666666	map_tiles-2.pack
+564	0	14285714	notes
+564	0	2127659	clip.mp4
+564	0	598802	song.mp3
+564	0	272479	lib.so
+563	1	0	Android
+575	1	0	Android
+576	0	25000000	notes
+575	1	0	Download
+578	0	12500000	Çağrı kaydı.m4a
+575	1	0	WhatsApp Media
+580	0	8333333	map_tiles-2.pack
+575	0	7142857	notes
+575	0	1063829	clip.mp4
+575	0	299401	song.mp3
+575	0	136239	lib.so
+563	1	0	Download
+586	1	0	Android
+587	0	16666666	notes
+586	1	0	Download
+589	0	8333333	Çağrı kaydı.m4a
+586	1	0	WhatsApp Media
+591	0	5555555	map_tiles-2.pack
+586	0	4761904	notes
+586	0	709219	clip.mp4
+586	0	199600	song.mp3
+586	0	90826	lib.so
+563	0	28571428	lib.so
+563	0	4255319	map_tiles-2.pack
+563	0	1197604	backup.zip
+563	0	544959	ticket.pdf
+5	0	285714285	ticket.pdf
+5	0	42553191	Çağrı kaydı.m4a
+5	0	11976047	IMG_20260102.jpg
+5	0	5449591	msgstore.db
+5	0	3091190	notes
+5	0	1986097	clip.mp4
+5	0	1382170	song.mp3
+5	0	1016776	lib.so
+5	0	779119	map_tiles-2.pack
+5	0	615953	backup.zip
+5	0	499126	ticket.pdf.10
+5	0	412626	Çağrı kaydı.m4a.11
+5	0	346800	IMG_20260102.jpg.12
+5	0	295551	msgstore.db.13
+5	0	254874	notes.14
+5	0	222049	clip.mp4.15
+4	1	0	very-long.name_of a folder
+617	1	0	very-long.name_of a folder
+618	0	500000000	ticket.pdf
+617	1	0	DCIM
+620	0	250000000	lib.so
+617	1	0	Android
+622	0	166666666	notes
+617	0	142857142	ticket.pdf
+617	0	21276595	Çağrı kaydı.m4a
+617	0	5988023	IMG_20260102.jpg
+617	0	2724795	msgstore.db
+617	0	1545595	notes
+617	0	993048	clip.mp4
+617	0	691085	song.mp3
+617	0	508388	lib.so
+617	0	389559	map_tiles-2.pack
+617	0	307976	backup.zip
+617	0	249563	ticket.pdf.10
+617	0	206313	Çağrı kaydı.m4a.11
+617	0	173400	IMG_20260102.jpg.12
+617	0	147775	msgstore.db.13
+617	0	127437	notes.14
+617	0	111024	clip.mp4.15
+4	1	0	DCIM
+640	1	0	very-long.name_of a folder
+641	0	333333333	ticket.pdf
+640	1	0	DCIM
+643	0	166666666	lib.so
+640	1	0	Android
+645	0	111111111	notes
+640	0	95238095	ticket.pdf
+640	0	14184397	Çağrı kaydı.m4a
+640	0	3992015	IMG_20260102.jpg
+640	0	1816530	msgstore.db
+640	0	1030396	notes
+640	0	662032	clip.mp4
+640	0	460723	song.mp3
+640	0	338925	lib.so
+640	0	259706	map_tiles-2.pack
+640	0	205317	backup.zip
+640	0	166375	ticket.pdf.10
+640	0	137542	Çağrı kaydı.m4a.11
+640	0	115600	IMG_20260102.jpg.12
+640	0	98517	msgstore.db.13
+640	0	84958	notes.14
+640	0	74016	clip.mp4.15
+4	1	0	Android3
+663	1	0	very-long.name_of a folder
+664	0	250000000	ticket.pdf
+663	1	0	DCIM
+666	0	125000000	lib.so
+663	1	0	Android
+668	0	83333333	notes
+663	0	71428571	ticket.pdf
+663	0	10638297	Çağrı kaydı.m4a
+663	0	2994011	IMG_20260102.jpg
+663	0	1362397	msgstore.db
+663	0	772797	notes
+663	0	496524	clip.mp4
+663	0	345542	song.mp3
+663	0	254194	lib.so
+663	0	194779	map_tiles-2.pack
+663	0	153988	backup.zip
+663	0	124781	ticket.pdf.10
+663	0	103156	Çağrı kaydı.m4a.11
+663	0	86700	IMG_20260102.jpg.12
+663	0	73887	msgstore.db.13
+663	0	63718	notes.14
+663	0	55512	clip.mp4.15
+4	1	0	Download4
+686	1	0	very-long.name_of a folder
+687	0	200000000	ticket.pdf
+686	1	0	DCIM
+689	0	100000000	lib.so
+686	1	0	Android
+691	0	66666666	notes
+686	0	57142857	ticket.pdf
+686	0	8510638	Çağrı kaydı.m4a
+686	0	2395209	IMG_20260102.jpg
+686	0	1089918	msgstore.db
+686	0	618238	notes
+686	0	397219	clip.mp4
+686	0	276434	song.mp3
+686	0	203355	lib.so
+686	0	155823	map_tiles-2.pack
+686	0	123190	backup.zip
+686	0	99825	ticket.pdf.10
+686	0	82525	Çağrı kaydı.m4a.11
+686	0	69360	IMG_20260102.jpg.12
+686	0	59110	msgstore.db.13
+686	0	50974	notes.14
+686	0	44409	clip.mp4.15
+4	0	571428571	msgstore.db
+4	0	85106382	notes
+4	0	23952095	clip.mp4
+4	0	10899182	song.mp3
+3	1	0	Müzik
+713	1	0	Müzik
+714	0	1000000000	msgstore.db
+713	1	0	very-long.name_of a folder
+716	0	500000000	ticket.pdf
+713	1	0	DCIM
+718	0	333333333	lib.so
+713	0	285714285	msgstore.db
+713	0	42553191	notes
+713	0	11976047	clip.mp4
+713	0	5449591	song.mp3
+3	1	0	very-long.name_of a folder
+724	1	0	Müzik
+725	0	666666666	msgstore.db
+724	1	0	very-long.name_of a folder
+727	0	333333333	ticket.pdf
+724	1	0	DCIM
+729	0	222222222	lib.so
+724	0	190476190	msgstore.db
+724	0	28368794	notes
+724	0	7984031	clip.mp4
+724	0	3633060	song.mp3
+3	1	0	DCIM3
+735	1	0	Müzik
+736	0	500000000	msgstore.db
+735	1	0	very-long.name_of a folder
+738	0	250000000	ticket.pdf
+735	1	0	DCIM
+740	0	166666666	lib.so
+735	0	142857142	msgstore.db
+735	0	21276595	notes
+735	0	5988023	clip.mp4
+735	0	2724795	song.mp3
+3	1	0	Android4
+746	1	0	Müzik
+747	0	400000000	msgstore.db
+746	1	0	very-long.name_of a folder
+749	0	200000000	ticket.pdf
+746	1	0	DCIM
+751	0	133333333	lib.so
+746	0	114285714	msgstore.db
+746	0	17021276	notes
+746	0	4790419	clip.mp4
+746	0	2179836	song.mp3
+3	0	1142857142	song.mp3
+3	0	170212765	lib.so
+3	0	47904191	map_tiles-2.pack
+3	0	21798365	backup.zip
+2	1	0	WhatsApp Media
+761	1	0	WhatsApp Media
+762	1	0	Müzik
+763	0	1000000000	msgstore.db
+762	1	0	very-long.name_of a folder
+765	0	500000000	ticket.pdf
+762	1	0	DCIM
+767	0	333333333	lib.so
+762	0	285714285	msgstore.db
+762	0	42553191	notes
+762	0	11976047	clip.mp4
+762	0	5449591	song.mp3
+761	1	0	Müzik
+773	1	0	Müzik
+774	0	500000000	msgstore.db
+773	1	0	very-long.name_of a folder
+776	0	250000000	ticket.pdf
+773	1	0	DCIM
+778	0	166666666	lib.so
+773	0	142857142	msgstore.db
+773	0	21276595	notes
+773	0	5988023	clip.mp4
+773	0	2724795	song.mp3
+761	1	0	very-long.name_of a folder
+784	1	0	Müzik
+785	0	333333333	msgstore.db
+784	1	0	very-long.name_of a folder
+787	0	166666666	ticket.pdf
+784	1	0	DCIM
+789	0	111111111	lib.so
+784	0	95238095	msgstore.db
+784	0	14184397	notes
+784	0	3992015	clip.mp4
+784	0	1816530	song.mp3
+761	0	571428571	song.mp3
+761	0	85106382	lib.so
+761	0	23952095	map_tiles-2.pack
+761	0	10899182	backup.zip
+2	1	0	Müzik
+799	1	0	WhatsApp Media
+800	1	0	Müzik
+801	0	666666666	msgstore.db
+800	1	0	very-long.name_of a folder
+803	0	333333333	ticket.pdf
+800	1	0	DCIM
+805	0	222222222	lib.so
+800	0	190476190	msgstore.db
+800	0	28368794	notes
+800	0	7984031	clip.mp4
+800	0	3633060	song.mp3
+799	1	0	Müzik
+811	1	0	Müzik
+812	0	333333333	msgstore.db
+811	1	0	very-long.name_of a folder
+814	0	166666666	ticket.pdf
+811	1	0	DCIM
+816	0	111111111	lib.so
+811	0	95238095	msgstore.db
+811	0	14184397	notes
+811	0	3992015	clip.mp4
+811	0	1816530	song.mp3
+799	1	0	very-long.name_of a folder
+822	1	0	Müzik
+823	0	222222222	msgstore.db
+822	1	0	very-long.name_of a folder
+825	0	111111111	ticket.pdf
+822	1	0	DCIM
+827	0	74074074	lib.so
+822	0	63492063	msgstore.db
+822	0	9456264	notes
+822	0	2661343	clip.mp4
+822	0	1211020	song.mp3
+799	0	380952380	song.mp3
+799	0	56737588	lib.so
+799	0	15968063	map_tiles-2.pack
+799	0	7266121	backup.zip
+2	1	0	very-long.name_of a folder3
+837	1	0	WhatsApp Media
+838	1	0	Müzik
+839	0	500000000	msgstore.db
+838	1	0	very-long.name_of a folder
+841	0	250000000	ticket.pdf
+838	1	0	DCIM
+843	0	166666666	lib.so
+838	0	142857142	msgstore.db
+838	0	21276595	notes
+838	0	5988023	clip.mp4
+838	0	2724795	song.mp3
+837	1	0	Müzik
+849	1	0	Müzik
+850	0	250000000	msgstore.db
+849	1	0	very-long.name_of a folder
+852	0	125000000	ticket.pdf
+849	1	0	DCIM
+854	0	83333333	lib.so
+849	0	71428571	msgstore.db
+849	0	10638297	notes
+849	0	2994011	clip.mp4
+849	0	1362397	song.mp3
+837	1	0	very-long.name_of a folder
+860	1	0	Müzik
+861	0	166666666	msgstore.db
+860	1	0	very-long.name_of a folder
+863	0	83333333	ticket.pdf
+860	1	0	DCIM
+865	0	55555555	lib.so
+860	0	47619047	msgstore.db
+860	0	7092198	notes
+860	0	1996007	clip.mp4
+860	0	908265	song.mp3
+837	0	285714285	song.mp3
+837	0	42553191	lib.so
+837	0	11976047	map_tiles-2.pack
+837	0	5449591	backup.zip
+2	1	0	DCIM4
+875	1	0	WhatsApp Media
+876	1	0	Müzik
+877	0	400000000	msgstore.db
+876	1	0	very-long.name_of a folder
+879	0	200000000	ticket.pdf
+876	1	0	DCIM
+881	0	133333333	lib.so
+876	0	114285714	msgstore.db
+876	0	17021276	notes
+876	0	4790419	clip.mp4
+876	0	2179836	song.mp3
+875	1	0	Müzik
+887	1	0	Müzik
+888	0	200000000	msgstore.db
+887	1	0	very-long.name_of a folder
+890	0	100000000	ticket.pdf
+887	1	0	DCIM
+892	0	66666666	lib.so
+887	0	57142857	msgstore.db
+887	0	8510638	notes
+887	0	2395209	clip.mp4
+887	0	1089918	song.mp3
+875	1	0	very-long.name_of a folder
+898	1	0	Müzik
+899	0	133333333	msgstore.db
+898	1	0	very-long.name_of a folder
+901	0	66666666	ticket.pdf
+898	1	0	DCIM
+903	0	44444444	lib.so
+898	0	38095238	msgstore.db
+898	0	5673758	notes
+898	0	1596806	clip.mp4
+898	0	726612	song.mp3
+875	0	228571428	song.mp3
+875	0	34042553	lib.so
+875	0	9580838	map_tiles-2.pack
+875	0	4359673	backup.zip
+2	0	2285714285	backup.zip
+2	0	340425531	ticket.pdf
+2	0	95808383	Çağrı kaydı.m4a
+2	0	43596730	IMG_20260102.jpg
+1	1	0	Download
+917	1	0	Download
+918	0	4000000000	backup.zip
+917	1	0	WhatsApp Media
+920	0	2000000000	song.mp3
+917	1	0	Müzik
+922	0	1333333333	msgstore.db
+917	0	1142857142	backup.zip
+917	0	170212765	ticket.pdf
+917	0	47904191	Çağrı kaydı.m4a
+917	0	21798365	IMG_20260102.jpg
+1	1	0	WhatsApp Media
+928	1	0	Download
+929	0	2666666666	backup.zip
+928	1	0	WhatsApp Media
+931	0	1333333333	song.mp3
+928	1	0	Müzik
+933	0	888888888	msgstore.db
+928	0	761904761	backup.zip
+928	0	113475177	ticket.pdf
+928	0	31936127	Çağrı kaydı.m4a
+928	0	14532243	IMG_20260102.jpg
+1	1	0	Müzik3
+939	1	0	Download
+940	0	2000000000	backup.zip
+939	1	0	WhatsApp Media
+942	0	1000000000	song.mp3
+939	1	0	Müzik
+944	0	666666666	msgstore.db
+939	0	571428571	backup.zip
+939	0	85106382	ticket.pdf
+939	0	23952095	Çağrı kaydı.m4a
+939	0	10899182	IMG_20260102.jpg
+1	1	0	very-long.name_of a folder4
+950	1	0	Download
+951	0	1600000000	backup.zip
+950	1	0	WhatsApp Media
+953	0	800000000	song.mp3
+950	1	0	Müzik
+955	0	533333333	msgstore.db
+950	0	457142857	backup.zip
+950	0	68085106	ticket.pdf
+950	0	19161676	Çağrı kaydı.m4a
+950	0	8719346	IMG_20260102.jpg
+1	0	4571428571	IMG_20260102.jpg
+1	0	680851063	msgstore.db
+1	0	191616766	notes
+1	0	87193460	clip.mp4
+1	0	49459041	song.mp3
+1	0	31777557	lib.so
+1	0	22114720	map_tiles-2.pack
+1	0	16268429	backup.zip
+1	0	12465913	ticket.pdf
+1	0	9855251	Çağrı kaydı.m4a
+1	0	7986024	IMG_20260102.jpg.10
+1	0	6602021	msgstore.db.11
+1	0	5548812	notes.12
+1	0	4728831	clip.mp4.13
+1	0	4077991	song.mp3.14
+1	0	3552792	lib.so.15
+0	1	0	Android
+977	1	0	Android
+978	0	8000000000	IMG_20260102.jpg
+977	1	0	Download
+980	0	4000000000	backup.zip
+977	1	0	WhatsApp Media
+982	0	2666666666	song.mp3
+977	0	2285714285	IMG_20260102.jpg
+977	0	340425531	msgstore.db
+977	0	95808383	notes
+977	0	43596730	clip.mp4
+977	0	24729520	song.mp3
+977	0	15888778	lib.so
+977	0	11057360	map_tiles-2.pack
+977	0	8134214	backup.zip
+977	0	6232956	ticket.pdf
+977	0	4927625	Çağrı kaydı.m4a
+977	0	3993012	IMG_20260102.jpg.10
+977	0	3301010	msgstore.db.11
+977	0	2774406	notes.12
+977	0	2364415	clip.mp4.13
+977	0	2038995	song.mp3.14
+977	0	1776396	lib.so.15
+0	1	0	Download
+1000	1	0	Android
+1001	0	5333333333	IMG_20260102.jpg
+1000	1	0	Download
+1003	0	2666666666	backup.zip
+1000	1	0	WhatsApp Media
+1005	0	1777777777	song.mp3
+1000	0	1523809523	IMG_20260102.jpg
+1000	0	226950354	msgstore.db
+1000	0	63872255	notes
+1000	0	29064486	clip.mp4
+1000	0	16486347	song.mp3
+1000	0	10592519	lib.so
+1000	0	7371573	map_tiles-2.pack
+1000	0	5422809	backup.zip
+1000	0	4155304	ticket.pdf
+1000	0	3285083	Çağrı kaydı.m4a
+1000	0	2662008	IMG_20260102.jpg.10
+1000	0	2200673	msgstore.db.11
+1000	0	1849604	notes.12
+1000	0	1576277	clip.mp4.13
+1000	0	1359330	song.mp3.14
+1000	0	1184264	lib.so.15
+0	1	0	WhatsApp Media3
+1023	1	0	Android
+1024	0	4000000000	IMG_20260102.jpg
+1023	1	0	Download
+1026	0	2000000000	backup.zip
+1023	1	0	WhatsApp Media
+1028	0	1333333333	song.mp3
+1023	0	1142857142	IMG_20260102.jpg
+1023	0	170212765	msgstore.db
+1023	0	47904191	notes
+1023	0	21798365	clip.mp4
+1023	0	12364760	song.mp3
+1023	0	7944389	lib.so
+1023	0	5528680	map_tiles-2.pack
+1023	0	4067107	backup.zip
+1023	0	3116478	ticket.pdf
+1023	0	2463812	Çağrı kaydı.m4a
+1023	0	1996506	IMG_20260102.jpg.10
+1023	0	1650505	msgstore.db.11
+1023	0	1387203	notes.12
+1023	0	1182207	clip.mp4.13
+1023	0	1019497	song.mp3.14
+1023	0	888198	lib.so.15
+0	1	0	Müzik4
+1046	1	0	Android
+1047	0	3200000000	IMG_20260102.jpg
+1046	1	0	Download
+1049	0	1600000000	backup.zip
+1046	1	0	WhatsApp Media
+1051	0	1066666666	song.mp3
+1046	0	914285714	IMG_20260102.jpg
+1046	0	136170212	msgstore.db
+1046	0	38323353	notes
+1046	0	17438692	clip.mp4
+1046	0	9891808	song.mp3
+1046	0	6355511	lib.so
+1046	0	4422944	map_tiles-2.pack
+1046	0	3253685	backup.zip
+1046	0	2493182	ticket.pdf
+1046	0	1971050	Çağrı kaydı.m4a
+1046	0	1597204	IMG_20260102.jpg.10
+1046	0	1320404	msgstore.db.11
+1046	0	1109762	notes.12
+1046	0	945766	clip.mp4.13
+1046	0	815598	song.mp3.14
+1046	0	710558	lib.so.15
+0	0	9142857142	clip.mp4
+0	0	1361702127	song.mp3
+0	0	383233532	lib.so
+0	0	174386920	map_tiles-2.pack
