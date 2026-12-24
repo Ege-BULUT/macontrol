@@ -1,6 +1,6 @@
 import Foundation
-import MacontrolCore
-import ScanEngine
+@testable import MacontrolCore
+@testable import ScanEngine
 import Testing
 import TestSupport
 
@@ -57,6 +57,17 @@ import TestSupport
         try file("tools/one.dylib")
         try tmp.symlink("link.dat", to: tmp.url.appendingPathComponent("one.dat").path)
         #expect(try await ScanEngine().duplicates(in: tmp.url, minimumSize: 1000).groups.isEmpty)
+    }
+
+    /// The bug it catches: a scan of the whole disk offers the parts of programs.
+    @Test func leavesOutWhereProgramsAre() async throws {
+        try file("in/Programs/one.dat")
+        try file("in/two.dat")
+        let tree = try await Fixtures.scanTree(tmp.url.appendingPathComponent("in"))
+        #expect(ScanEngine.candidates(in: tree, minimumSize: 1000, programs: []).count == 2)
+        // The same folder under another spelling.
+        let programs = tmp.url.appendingPathComponent("in/../in/Programs")
+        #expect(ScanEngine.candidates(in: tree, minimumSize: 1000, programs: [programs]).map(tree.name(of:)) == ["two.dat"])
     }
 
     /// Taking away one name of a file frees nothing.
@@ -124,16 +135,14 @@ import TestSupport
         #expect(!moved.isStill(at: url), "another file in its place")
     }
 
-    /// Without the last look: the file that stays is deleted while both are read, an open file can still be read to its
-    /// end, and the other one goes as well.
-    @Test func aFileDeletedDuringTheComparisonIsNoCopy() throws {
-        let files = try ["one.bin", "two.bin"].map { name in
-            let url = try tmp.file(name)
-            // All holes, so it takes no space, and reading it takes long enough.
-            try #require(truncate(url.path, 2_000_000_000) == 0)
-            return url
-        }
-        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(20)) { try? FileManager.default.removeItem(at: files[1]) }
-        #expect(!FileBytes.areCopies(files[0], files[1]))
+    /// Without the last look: one of them is deleted or replaced while both are read, an open file can still be read to
+    /// its end, and the only copy left goes as well.
+    @Test(arguments: [0, 1]) func aFileThatChangesDuringTheComparisonIsNoCopy(which: Int) throws {
+        func files() throws -> [URL] { try [file("one.dat"), file("two.dat")] }
+        let one = try files()
+        #expect(FileBytes.areCopies(one[0], one[1], identity: nil) {})
+        #expect(!FileBytes.areCopies(one[0], one[1], identity: nil) { try? FileManager.default.removeItem(at: one[which]) })
+        let other = try files()
+        #expect(!FileBytes.areCopies(other[0], other[1], identity: nil) { try? Data(contentsOf: other[which]).write(to: other[which], options: .atomic) })
     }
 }

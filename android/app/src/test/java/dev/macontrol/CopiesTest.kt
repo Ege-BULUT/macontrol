@@ -19,11 +19,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CancellationException
-import kotlin.concurrent.thread
 
 /** Everything happens in a temporary folder. */
 class CopiesTest {
@@ -132,13 +130,13 @@ class CopiesTest {
         assertTrue(CopyFinder.areCopies(file("g", 0), file("h", 0)))
     }
 
-    /** Without the last look: the file that stays is deleted while both are read, and the other one goes as well. */
+    /** Without the last look: one of them is deleted while both are read, and the only copy left goes as well. */
     @Test fun aFileDeletedDuringTheComparisonIsNoCopy() {
-        val files = listOf("one.bin", "two.bin").map { name -> storage.resolve(name).also { path -> RandomAccessFile(path.toFile(), "rw").use { it.setLength(3_000_000_000) } } }
-        val other = thread { Thread.sleep(50); Files.delete(files[1]) }
-        assertFalse(CopyFinder.areCopies(files[0], files[1]))
-        other.join()
-        assertTrue(Files.exists(files[0]))
+        for (which in 0..1) {
+            val files = listOf(file("one.bin"), file("two.bin"))
+            assertTrue(CopyFinder.areCopies(files[0], files[1]) {})
+            assertFalse(CopyFinder.areCopies(files[0], files[1]) { Files.delete(files[which]) })
+        }
     }
 
     /** The bug it catches: the last copy goes, because the one that was to stay changed or went away after the scan. */

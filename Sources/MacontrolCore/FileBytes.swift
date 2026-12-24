@@ -89,8 +89,14 @@ public final class FileBytes {
     /// Whether `one` and `other` are two files, not two names of one, that hold exactly the same bytes, and that are both
     /// still in their places at the end. False when either can't be read, or when `one` is not the file `identity` says.
     public static func areCopies(_ one: URL, _ other: URL, identity: FileIdentity? = nil) -> Bool {
+        areCopies(one, other, identity: identity) {}
+    }
+
+    /// `afterOpening` lets a test change something at a moment that is otherwise too short to hit.
+    static func areCopies(_ one: URL, _ other: URL, identity: FileIdentity?, afterOpening: () -> Void) -> Bool {
         guard let a = FileBytes(one, isSteady: true), let b = FileBytes(other, isSteady: true), a.identity == identity ?? a.identity,
               a.identity != b.identity, a.size == b.size else { return false }
+        afterOpening()
         let step = 1 << 20
         let buffers = UnsafeMutableRawBufferPointer.allocate(byteCount: step * 2, alignment: 16)
         defer { buffers.deallocate() }

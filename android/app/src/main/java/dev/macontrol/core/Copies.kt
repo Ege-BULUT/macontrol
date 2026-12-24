@@ -138,11 +138,15 @@ class CopyFinder(private val tree: ScanTree, private val isCancelled: () -> Bool
          * Whether these are two files, not two names of one, that hold exactly the same bytes, and that are both still in
          * their places at the end: an open file can be read to its end after someone deleted it. False when either can't be read.
          */
-        fun areCopies(a: Path, b: Path): Boolean = try {
+        fun areCopies(a: Path, b: Path) = areCopies(a, b) {}
+
+        /** `afterOpening` lets a test change something at a moment that is otherwise too short to hit. */
+        internal fun areCopies(a: Path, b: Path, afterOpening: () -> Unit): Boolean = try {
             val (first, second) = Stamp.of(a) to Stamp.of(b)
             if (first == null || second == null || first.isFolder || second.isFolder || first.size != second.size || Files.isSameFile(a, b)) false
             else open(a).use { one ->
                 open(b).use { two ->
+                    afterOpening()
                     val (left, right) = ByteArray(STEP) to ByteArray(STEP)
                     var isSame = true
                     var total = 0L

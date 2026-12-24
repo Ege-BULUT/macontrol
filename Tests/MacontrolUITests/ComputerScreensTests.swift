@@ -179,6 +179,18 @@ import TestSupport
         await model.confirmReview()
         #expect(machine.asked.isEmpty)
     }
+
+    /// Without it: a ticked app that ended on its own is ticked again when the person opens it anew.
+    @Test func anAppThatEndedIsNoLongerTicked() async {
+        let machine = Machine(), model = model(machine)
+        await model.refresh()
+        model.toggle(["/A/Big.app"])
+        machine.closable = [2]
+        await model.refresh()
+        machine.closable = [1, 2]
+        await model.refresh()
+        #expect(model.rows[0].canQuit && model.chosen.isEmpty)
+    }
 }
 
 @Suite struct StartupModelTests {

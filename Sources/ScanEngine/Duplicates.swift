@@ -110,9 +110,9 @@ extension ScanEngine {
     }
 
     /// Nodes of the files worth comparing.
-    private static func candidates(in tree: ScanTree, minimumSize: UInt64) -> [Int] {
+    static func candidates(in tree: ScanTree, minimumSize: UInt64, programs: [URL] = [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(systemFolder)] + sharedFolders) -> [Int] {
         // By identity: a path has many spellings.
-        let programs = Set(([FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(systemFolder)] + sharedFolders).compactMap(FileIdentity.init(url:)))
+        let programs = Set(programs.compactMap(FileIdentity.init(url:)))
         var found: [Int] = [], folders = [ScanTree.root]
         while let folder = folders.popLast() {
             let children = tree.children(of: folder)
