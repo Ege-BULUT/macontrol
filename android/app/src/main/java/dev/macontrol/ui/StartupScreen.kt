@@ -27,7 +27,7 @@ import kotlinx.coroutines.delay
 private fun words(state: Starter.State) = when (state) {
     Starter.State.STARTS -> "Starts with the phone"
     Starter.State.STOPPED -> "Stopped until you open it"
-    Starter.State.LIMITED -> "Starts with the phone, background use is off"
+    Starter.State.LIMITED -> "May start with the phone, background use is off"
 }
 
 /** The apps that start with the phone. No app may switch that for another one, so this leads to the page where the person can. */
@@ -41,7 +41,7 @@ fun StartupScreen(model: Model, actions: Actions) = Column(Modifier.fillMaxSize(
         item("head") {
             Column(Modifier.padding(horizontal = EDGE, vertical = 14.dp)) {
                 Text(if (starting.isEmpty()) "None of your apps starts with the phone" else "${countText(starting.size, "app")} of yours ${if (starting.size == 1) "starts" else "start"} with the phone", color = colors.text, style = Type.heading)
-                Quiet("Android lets only you change this. Pick an app to see how.")
+                Quiet("Android lets only you change this. Pick an app to see how. Some phone makers hold apps back on their own, which macontrol can't see.")
             }
         }
         for ((title, section) in listOf("Your apps" to starting, "Stopped" to stopped, "Came with the phone" to all.filter { it.isSystem })) if (section.isNotEmpty()) {
@@ -69,8 +69,8 @@ fun StartupCard(app: Starter, actions: Actions) = Card(Modifier.padding(horizont
     Quiet(
         when (app.state) {
             Starter.State.STOPPED -> "Android does not start it with the phone, and it gets no messages, until you open it again."
-            Starter.State.LIMITED -> "Android still starts it, but lets it do little until you open it. Force stop on Android's page keeps it from starting at all until then."
-            Starter.State.STARTS -> "Android's page for it has two ways to hold it back. Force stop keeps it from starting until you next open it. With background usage turned off, under battery usage, it still starts " +
+            Starter.State.LIMITED -> "Android may still start it, but lets it do little until you open it. Force stop on Android's page keeps it from starting at all until then."
+            Starter.State.STARTS -> "Android's page for it has two ways to hold it back. Force stop keeps it from starting until you next open it. With background usage turned off, under battery usage, it may still start " +
                 "but can do little until you open it. Either way its messages may come late, or only when you open it."
         },
         Modifier.padding(top = 6.dp),
@@ -100,7 +100,7 @@ fun MemoryScreen(model: Model, actions: Actions) = Column(Modifier.fillMaxSize()
             Column {
                 SectionTitle("Opened in the last day", recent?.let { countText(it.size, "app") })
                 Quiet(
-                    "Android tells no app how much memory another one holds, and lets none close another. You can: Force stop on Android's page ends an app. It gets no messages until you open it again.",
+                    "Android tells no app how much memory another one holds, and macontrol closes none. You can: Force stop on Android's page ends an app. It gets no messages until you open it again.",
                     Modifier.padding(horizontal = EDGE).padding(bottom = 12.dp),
                 )
                 if (recent == null) SideButton("Allow Usage Access…", Modifier.padding(horizontal = EDGE)) { actions.askForUsage() } else Line()

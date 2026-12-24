@@ -34,47 +34,57 @@ class Copies(val groups: List<CopyGroup>, /** Files of a size that others have t
  */
 class CopyFinder(private val tree: ScanTree, private val isCancelled: () -> Boolean = { false }) {
     // ponytail: one file after another. Reading several at once would help on fast storage with many large copies.
+    /** `onProgress` hears about it for every 8 MB or so. */
     fun find(smallest: Long = SMALLEST, onProgress: (done: Long, of: Long) -> Unit = { _, _ -> }): Copies {
         val sizes = candidates(smallest).groupBy(tree::size).filterValues { it.size > 1 }
         val total = sizes.entries.sumOf { it.key * it.value.size }
-        var done = 0L
+        var before = 0L
         var unread = 0
+        onProgress(0, total)
         val groups = ArrayList<CopyGroup>()
         for ((size, nodes) in sizes.entries.sortedByDescending { it.key * it.value.size }) {
+            var read = 0L
             fun sorted(nodes: List<Int>, isWhole: Boolean) = nodes.groupBy { node ->
                 if (isCancelled()) throw CancellationException()
-                try { hash(Paths.get(tree.filePath(node)), size, isWhole) } catch (_: IOException) { null.also { unread++ } }
+                val told = { count: Int -> if (isWhole) { read += count; if (read % (8 * STEP) < count) onProgress(before + read, total) } }
+                try { hash(Paths.get(tree.filePath(node)), size, isWhole, told) } catch (_: IOException) { null.also { unread++ } }
             }.filter { it.key != null && it.value.size > 1 }.values
             val alike = sorted(nodes, isWhole = false)
             // Files that fit into their two ends were read completely.
             val same = if (size <= 2 * END) alike else alike.flatMap { sorted(it, isWhole = true) }
             groups += same.map { files -> CopyGroup(files.sortedWith(better), size) }
-            done += size * nodes.size
-            onProgress(done, total)
+            before += size * nodes.size
+            onProgress(before, total)
         }
         return Copies(groups.sortedByDescending { it.size * (it.files.size - 1) }, unread)
     }
 
-    /** Not what is hidden, what apps keep for themselves, or what is in the Trash already. */
+    /** Not what is hidden, what apps keep for themselves, the parts of a program, or what is in the Trash already. */
     private fun candidates(smallest: Long): List<Int> {
         val found = ArrayList<Int>()
         val open = ArrayList(listOf(0))
         while (open.isNotEmpty()) {
             val folder = open.removeAt(open.lastIndex)
-            for (child in tree.children(folder)) {
+            val children = tree.children(folder)
+            // A code project, where a file missing next to its twin breaks something.
+            if (folder != 0 && children.any { tree.name(it) == ".git" }) continue
+            for (child in children) {
                 val name = tree.name(child)
                 if (name.startsWith('.') || tree.has(child, Flag.REPORTED)) continue
-                if (!tree.has(child, Flag.FOLDER)) { if (tree.size(child) >= smallest) found.add(child) }
+                if (!tree.has(child, Flag.FOLDER)) { if (tree.size(child) >= smallest && name.substringAfterLast('.', "").lowercase() !in PROGRAM_PARTS) found.add(child) }
                 else if (!(folder == 0 && name == TRASH_FOLDER) && name.lowercase() !in APPS_OWN) open.add(child)
             }
         }
         return found
     }
 
-    /** A file in the gallery or in Documents beats one in Download or in an app's folder, a plain name beats "photo (1)", then the older one. */
-    private val better = compareBy<Int>({ if (tree.name(tree.path(it)[1]).lowercase() in FILED) 0 else 1 }, { if (NAMED_AS_COPY in tree.name(it).lowercase().substringBeforeLast('.')) 1 else 0 }, tree::changed, tree::filePath)
+    /**
+     * A file in the gallery or in Documents beats one in Download, a plain name beats "photo (1)", then the older one. Last of
+     * all what lies in an app's own folder: Android deletes that together with the app.
+     */
+    private val better = compareBy<Int>({ when (tree.name(tree.path(it)[1]).lowercase()) { in FILED -> 0; "android" -> 2; else -> 1 } }, { if (NAMED_AS_COPY in tree.name(it).lowercase().substringBeforeLast('.')) 1 else 0 }, tree::changed, tree::filePath)
 
-    private fun hash(path: Path, size: Long, isWhole: Boolean): String = open(path).use { stream ->
+    private fun hash(path: Path, size: Long, isWhole: Boolean, told: (Int) -> Unit): String = open(path).use { stream ->
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(if (isWhole) STEP else END)
         if (isWhole || size <= 2 * END) {
@@ -85,6 +95,7 @@ class CopyFinder(private val tree: ScanTree, private val isCancelled: () -> Bool
                 if (count == 0) throw IOException("It became shorter")
                 digest.update(buffer, 0, count)
                 left -= count
+                told(count)
             }
         } else {
             digest.update(buffer, 0, stream.fill(buffer))
@@ -105,7 +116,8 @@ class CopyFinder(private val tree: ScanTree, private val isCancelled: () -> Bool
         private const val END = 1 shl 16
         internal const val STEP = 1 shl 20
         /** Folders whose files an app looks for by name, such as WhatsApp's backups. */
-        private val APPS_OWN = setOf("databases", "cache", "caches", "tempcache", "imagecache", "image_cache")
+        private val APPS_OWN = setOf("databases", "cache", "caches", "tempcache", "imagecache", "image_cache", "node_modules", "\$recycle.bin")
+        private val PROGRAM_PARTS = setOf("a", "aar", "dll", "dylib", "jar", "lib", "node", "o", "so")
         private val FILED = setOf("dcim", "pictures", "movies", "music", "documents", "recordings", "audiobooks", "podcasts")
         private val NAMED_AS_COPY = Regex("""[ _-](copy|kopya)|\(\d+\)$|~\d+$""")
 
@@ -122,7 +134,10 @@ class CopyFinder(private val tree: ScanTree, private val isCancelled: () -> Bool
             return filled
         }
 
-        /** Whether these are two files, not two names of one, that hold exactly the same bytes right now. False when either can't be read. */
+        /**
+         * Whether these are two files, not two names of one, that hold exactly the same bytes, and that are both still in
+         * their places at the end: an open file can be read to its end after someone deleted it. False when either can't be read.
+         */
         fun areCopies(a: Path, b: Path): Boolean = try {
             val (first, second) = Stamp.of(a) to Stamp.of(b)
             if (first == null || second == null || first.isFolder || second.isFolder || first.size != second.size || Files.isSameFile(a, b)) false
@@ -137,7 +152,7 @@ class CopyFinder(private val tree: ScanTree, private val isCancelled: () -> Bool
                         total += count
                         if (count < STEP) break
                     }
-                    isSame && total == first.size
+                    isSame && total == first.size && Stamp.of(a) == first && Stamp.of(b) == second
                 }
             }
         } catch (_: IOException) {

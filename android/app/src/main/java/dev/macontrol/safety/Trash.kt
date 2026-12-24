@@ -57,6 +57,9 @@ class Entry(
             !Files.exists(trashed, NOFOLLOW_LINKS) -> State.GONE
             else -> if (isPermanent) State.PARTLY_DELETED else State.IN_TRASH
         }
+
+    /** The state when History was read, for the screen: asking for thousands of files while drawing would hold it up. */
+    val shown: State by lazy { state }
 }
 
 /**

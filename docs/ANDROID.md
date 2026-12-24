@@ -14,11 +14,11 @@ Download `macontrol-android-<version>.apk` from the [releases](https://github.co
 |---|---|---|
 | Disk Map: Sunburst, Treemap, Cosmos, flights, Discard Pile | Yes | Yes, for your files and memory cards. Android closes each app's private storage to every other app |
 | Clean | Caches, logs, build data | Thumbnails, app installers, unfinished downloads, messaging media, logs, folders of removed apps. Caches inside apps go all at once, through Android's own dialog |
-| Duplicates | Your home folder or any folder | Your files, of 100 KB and more. Hidden files and apps' caches and databases are left out |
+| Duplicates | Your home folder or any folder | Your files, of 100 KB and more. Hidden files, code projects and apps' caches and databases are left out |
 | Uninstall | With leftovers | With leftovers. Android asks once more |
 | Debloat | Removes Apple's optional apps | Android lets no app remove what came with the phone. macontrol opens the page where you can disable it, and shows the `adb` command that removes it for you |
 | Startup | A switch for each item | A list of the apps that start with the phone. Android lets no app switch that, so macontrol opens the page where you can |
-| Memory | What each program holds, and a way to quit apps | How much is available, and the apps you opened in the last day. Android tells no app what another one holds and lets none close another; Force stop on Android's page does |
+| Memory | What each program holds, and a way to quit apps | How much is available, and the apps you opened in the last day. Android tells no app what another one holds, and since Android 14 lets none close another; Force stop on Android's page does |
 | History and undo, hardcore mode | Yes | Yes |
 | Agents | `mctl` and MCP | Over a USB cable, with `adb` |
 | Administrator removals, restore points, rules file, terminal | Yes | No |
@@ -40,9 +40,9 @@ A chat shows a photo from its own folder. If that is the copy you remove, the ch
 Tried on an emulator with Android 16, with two small test apps:
 
 - After **Force stop** on Android's page for the app, it did not start with the phone. That holds until you open the app again.
-- With its **background usage turned off**, it still started. Android only limits what it can do after that.
+- With its **background usage turned off**, it still started. Android only limits what it can do after that. Other versions may hold it back.
 
-macontrol says which of the two an app is in. Messages and reminders from such an app may come late, or only when you open it.
+macontrol says which of the two an app is in. Some phone makers hold apps back on their own as well; macontrol can't see that. Messages and reminders from such an app may come late, or only when you open it.
 
 ## What it never moves
 

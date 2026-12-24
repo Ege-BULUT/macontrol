@@ -248,7 +248,8 @@ class Model(private val app: Application) {
         tickedCopies = emptySet()
         comparing = 0L to 0L
         copyJob = scope.launch {
-            val found = withContext(Dispatchers.IO) { CopyFinder(tree) { !isActive }.find { done, of -> scope.launch { if (isActive && comparing != null) comparing = done to of } } }
+            val search = coroutineContext[Job]!!
+            val found = withContext(Dispatchers.IO) { CopyFinder(tree) { !search.isActive }.find { done, of -> scope.launch { if (search.isActive && comparing != null) comparing = done to of } } }
             // Something may have gone to the Trash meanwhile.
             copies = found.without(tree::isRemoved)
             comparing = null
@@ -317,13 +318,17 @@ class Model(private val app: Application) {
             measure()
             val before = free
             val report = withContext(Dispatchers.IO) { trash.remove(removal.items, removal.isPermanent, removal.plan?.agent) }
-            tree?.let { tree ->
-                for (outcome in report.moved) tree.find(outcome.path.toString())?.let(tree::remove)
+            val known = tree
+            known?.let { tree ->
+                // Looks through every folder on the way, for each of them.
+                val gone = withContext(Dispatchers.Default) { report.moved.mapNotNull { tree.find(it.path.toString()) } }
+                gone.forEach(tree::remove)
                 junk = junk.filter { !tree.isRemoved(it.node) }
                 ticked = ticked.filterTo(HashSet()) { !tree.isRemoved(it) }
                 pile = pile.filter { !tree.isRemoved(it) }
                 copies = copies?.without(tree::isRemoved)
-                tickedCopies = tickedCopies.filterTo(HashSet()) { !tree.isRemoved(it) }
+                // Only what can still go: a group may have lost the file that was to stay.
+                tickedCopies = copies?.chosen(tickedCopies).orEmpty().mapTo(HashSet()) { it.first }
                 revision = tree.version
             }
             removal.plan?.let { save(it.done(report.outcomes)) }
@@ -333,13 +338,13 @@ class Model(private val app: Application) {
             removal.isWorking = false
             reloadHistory()
             // A scan under way may have counted what is gone now.
-            if (progress != null) scan()
+            if (progress != null || tree !== known) scan()
         }
     }
 
     fun reloadHistory() {
         scope.launch {
-            val (entries, size) = withContext(Dispatchers.IO) { trash.history() to trash.size() }
+            val (entries, size) = withContext(Dispatchers.IO) { trash.history().onEach { it.shown } to trash.size() }
             history = entries
             trashSize = size
         }
@@ -421,6 +426,7 @@ class Model(private val app: Application) {
     /** The person closed the app. On some phones it stays in memory, but hardcore mode must not. */
     fun closed() {
         isHardcore = false
+        stopComparing()
         show(null)
     }
 }

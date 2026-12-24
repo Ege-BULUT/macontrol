@@ -15,7 +15,7 @@ class Starter(val id: String, val name: String, val isSystem: Boolean, val state
         STARTS,
         /** Someone pressed Force stop: Android starts it no more until it is opened. */
         STOPPED,
-        /** Its background use is turned off. Android 16 starts it all the same (tried on one), but lets it do little after that. */
+        /** Its background use is turned off. Android 16 starts it all the same (tried on one), and lets it do little after that; others may not. */
         LIMITED,
     }
 }

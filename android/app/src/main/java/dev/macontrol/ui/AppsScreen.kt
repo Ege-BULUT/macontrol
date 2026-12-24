@@ -62,7 +62,7 @@ fun AppsScreen(model: Model, isDebloat: Boolean, actions: Actions) = Column(Modi
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(AppSort.SIZE) }
     Parts(if (isDebloat) Page.DEBLOAT else Page.UNINSTALL, actions)
-    val installed = model.installed ?: return@Column Waiting(model, "Scan to list your apps.")
+    val installed = model.installed ?: return@Column Scrolling { Waiting(model, "Scan to list your apps.") }
     val all = if (isDebloat) PreinstalledApps.shown(installed) else installed.filter { !it.isSystem && it.id != BuildConfig.APPLICATION_ID }
     val apps = all.filter { query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true) }.let { apps ->
         when (sort) {

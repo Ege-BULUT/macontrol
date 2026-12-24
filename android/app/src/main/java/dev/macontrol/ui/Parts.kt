@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -140,6 +142,10 @@ fun SearchField(text: String, prompt: String, modifier: Modifier = Modifier, onC
 fun ShareBar(share: Double, modifier: Modifier = Modifier, color: Color = colors.accent, height: Int = 4) = Box(modifier.fillMaxWidth().height(height.dp).clip(CircleShape).background(colors.quiet.copy(alpha = 0.22f))) {
     if (share > 0) Box(Modifier.fillMaxWidth(share.coerceIn(0.004, 1.0).toFloat()).height(height.dp).clip(CircleShape).background(color))
 }
+
+/** On a phone held sideways, what is under the parts of a page may not fit. */
+@Composable
+fun Scrolling(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), content = content)
 
 /** The full page when there is nothing to list: what is so, and what to do about it. */
 @Composable

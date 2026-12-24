@@ -13,13 +13,17 @@ import dev.macontrol.safety.Trash
 import dev.macontrol.safety.TrashItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CancellationException
+import kotlin.concurrent.thread
 
 /** Everything happens in a temporary folder. */
 class CopiesTest {
@@ -65,14 +69,31 @@ class CopiesTest {
     private fun item(path: Path, copy: Path) = TrashItem(path, Stamp.of(path)!!, Contents.of(path), copy = copy)
 
     @Test fun groupsFilesWithTheSameBytesAndSuggestsTheFiledOne() {
-        file("Download/trip.jpg", date = 1_600_000_000_000)
+        file("Download/trip.jpg")
+        file("Download/older.jpg", date = 1_650_000_000_000)
         file("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/IMG-1.jpg", date = 1_600_000_000_000)
         file("DCIM/Camera/trip (1).jpg", date = 1_600_000_000_000)
         file("Pictures/trip.jpg")
         file("Pictures/longer.jpg", 200_001)
         file("Pictures/small.jpg", 5000)
         file("Download/small.jpg", 5000)
-        assertEquals(listOf(listOf("Pictures/trip.jpg", "DCIM/Camera/trip (1).jpg", "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/IMG-1.jpg", "Download/trip.jpg")), find())
+        assertEquals(listOf(listOf("Pictures/trip.jpg", "DCIM/Camera/trip (1).jpg", "Download/older.jpg", "Download/trip.jpg", "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/IMG-1.jpg")), find())
+    }
+
+    /** The bug it catches: two long videos, and nothing moves on the screen until both are read. */
+    @Test fun saysHowFarItIs() {
+        file("DCIM/a.mp4", 20_000_000)
+        file("DCIM/b.mp4", 20_000_000)
+        val tree = ScanTree(storage.toString())
+        Scanner().scan(storage, tree, 0)
+        tree.finish()
+        val told = ArrayList<Long>()
+        CopyFinder(tree).find { done, of -> told.add(done); assertEquals(40_000_000L, of) }
+        assertEquals(0L, told.first())
+        assertEquals(40_000_000L, told.last())
+        assertTrue("$told", told.size > 4 && told == told.sorted())
+        var asked = 0
+        assertThrows(CancellationException::class.java) { CopyFinder(tree) { ++asked > 5 }.find() }
     }
 
     /** Same size, same start and same end: only reading everything tells them apart. */
@@ -89,6 +110,11 @@ class CopiesTest {
         file("Pictures/.a.jpg")
         file("${Trash.FOLDER}/2026/a.jpg")
         file("Game/cache/a.jpg")
+        file("\$RECYCLE.BIN/a.jpg")
+        file("site/.git/HEAD", 10)
+        file("site/pictures/a.jpg")
+        file("web/node_modules/a.jpg")
+        file("DCIM/a.so")
         file("Android/media/com.whatsapp/WhatsApp/Databases/a.jpg")
         assertEquals(emptyList<List<String>>(), find())
     }
@@ -104,6 +130,15 @@ class CopiesTest {
         assertFalse(CopyFinder.areCopies(one, file("c", 2 * step + 5, changed = 2 * step + 4)))
         assertTrue(CopyFinder.areCopies(file("e", step), file("f", step)))
         assertTrue(CopyFinder.areCopies(file("g", 0), file("h", 0)))
+    }
+
+    /** Without the last look: the file that stays is deleted while both are read, and the other one goes as well. */
+    @Test fun aFileDeletedDuringTheComparisonIsNoCopy() {
+        val files = listOf("one.bin", "two.bin").map { name -> storage.resolve(name).also { path -> RandomAccessFile(path.toFile(), "rw").use { it.setLength(3_000_000_000) } } }
+        val other = thread { Thread.sleep(50); Files.delete(files[1]) }
+        assertFalse(CopyFinder.areCopies(files[0], files[1]))
+        other.join()
+        assertTrue(Files.exists(files[0]))
     }
 
     /** The bug it catches: the last copy goes, because the one that was to stay changed or went away after the scan. */

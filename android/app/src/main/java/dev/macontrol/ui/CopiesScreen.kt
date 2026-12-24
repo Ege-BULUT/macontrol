@@ -21,25 +21,29 @@ import dev.macontrol.core.CopyGroup
 import dev.macontrol.core.countText
 import dev.macontrol.core.sizeText
 
-private val SCOPE = "Compares every byte of files of ${sizeText(CopyFinder.SMALLEST)} and more. Leaves out hidden files, and the caches and databases of apps."
+private val SCOPE = "Compares every byte of files of ${sizeText(CopyFinder.SMALLEST)} and more. Leaves out hidden files, code projects, and the caches and databases of apps."
 
 /** Files that are on the phone more than once. Nothing is ticked before the person does it, and one of each always stays. */
 @Composable
 fun CopiesScreen(model: Model, actions: Actions) = Column(Modifier.fillMaxSize()) {
     Parts(Page.DUPLICATES, actions)
     val tree = model.tree
-    if (tree == null || model.progress != null) return@Column Waiting(model, "Scan first. Then macontrol can compare your files.")
+    if (tree == null || model.progress != null) return@Column Scrolling { Waiting(model, "Scan first. Then macontrol can compare your files.") }
     val comparing = model.comparing
-    if (comparing != null) return@Column Column(Modifier.padding(horizontal = 32.dp, vertical = 72.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-        val (done, of) = comparing
-        Text("Comparing files…", color = colors.text, style = Type.heading)
-        ShareBar(if (of > 0) done.toDouble() / of else 0.0, height = 6)
-        Text(if (of > 0) "${sizeText(done)} of ${sizeText(of)}" else "Sorting them by size", color = colors.quiet, style = Type.number)
-        SideButton("Stop") { model.stopComparing() }
+    if (comparing != null) return@Column Scrolling {
+        Column(Modifier.padding(horizontal = 32.dp, vertical = 72.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+            val (done, of) = comparing
+            Text("Comparing files…", color = colors.text, style = Type.heading)
+            ShareBar(if (of > 0) done.toDouble() / of else 0.0, height = 6)
+            Text(if (of > 0) "${sizeText(done)} of ${sizeText(of)}" else "Sorting them by size", color = colors.quiet, style = Type.number)
+            SideButton("Stop") { model.stopComparing() }
+        }
     }
-    val copies = model.copies ?: return@Column Empty(Icons.copies, "Find files you have twice", SCOPE, "Compare Files") { model.findCopies() }
+    val copies = model.copies ?: return@Column Scrolling { Empty(Icons.copies, "Find files you have twice", SCOPE, "Compare Files") { model.findCopies() } }
     val unread = if (copies.unread == 0) "" else " ${countText(copies.unread, "file")} could not be read."
-    if (copies.groups.isEmpty()) return@Column Empty(Icons.check, "Every file is one of a kind", "$SCOPE$unread", "Compare Again") { model.findCopies() }
+    if (copies.groups.isEmpty()) return@Column Scrolling {
+        Empty(if (copies.unread == 0) Icons.check else Icons.copies, if (copies.unread == 0) "Every file is one of a kind" else "No copies found", "$SCOPE$unread", "Compare Again") { model.findCopies() }
+    }
     LazyColumn(Modifier.weight(1f)) {
         item("head") {
             Column(Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(top = 14.dp)) {

@@ -146,7 +146,7 @@ private fun icon(category: Category): ImageVector = when (category) {
 fun CleanScreen(model: Model, map: MapState, actions: Actions) = Column(Modifier.fillMaxSize()) {
     Parts(Page.CLEAN, actions)
     val tree = model.tree
-    if (tree == null || model.progress != null) return@Column Waiting(model, "Scan to see what can be cleaned.")
+    if (tree == null || model.progress != null) return@Column Scrolling { Waiting(model, "Scan to see what can be cleaned.") }
     val caches = model.installed.orEmpty().sumOf { maxOf(0, it.cache) }
     val total = model.junk.filter { it.skipped == null && it.rule.safety != Safety.MANUAL }.sumOf { tree.size(it.node) }
     LazyColumn(Modifier.weight(1f)) {
@@ -245,7 +245,7 @@ fun HistoryScreen(model: Model) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("head") {
             Card {
-                val isEmpty = model.trashSize == 0L && model.history.none { it.state == Entry.State.IN_TRASH }
+                val isEmpty = model.trashSize == 0L && model.history.none { it.shown == Entry.State.IN_TRASH }
                 if (isEmpty) return@Card Text("macontrol's Trash is empty", color = colors.text, style = Type.heading)
                 Text(sizeText(model.trashSize), color = colors.text, style = Type.figure)
                 Quiet("in macontrol's Trash. The space comes back when you empty it. The files are in the folder \"macontrol Trash\" on this phone, and stay there if you uninstall macontrol.")
@@ -278,10 +278,13 @@ private fun words(entry: Entry, state: Entry.State) = when (state) {
     Entry.State.GONE -> if (entry.isPermanent) "Interrupted. Look if it is still where it was" else "No longer in the Trash"
 }
 
+/** A card is drawn whole, however long it is. */
+private const val SHOWN = 100
+
 @Composable
 private fun BatchCard(batch: List<Entry>, canUndo: Boolean, undo: () -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
-    val entries = batch.map { it to it.state }
+    val entries = batch.map { it to it.shown }
     val waiting = entries.filter { it.second == Entry.State.IN_TRASH }
     val first = batch.first()
     val status = when {
@@ -307,11 +310,12 @@ private fun BatchCard(batch: List<Entry>, canUndo: Boolean, undo: () -> Unit) {
             Icon(if (isOpen) Icons.down else Icons.forward, null, Modifier.size(16.dp), colors.quiet)
             Quiet(countText(batch.size))
         }
-        if (isOpen) for ((entry, state) in entries) Column(Modifier.padding(start = 22.dp, bottom = 10.dp)) {
+        if (isOpen) for ((entry, state) in entries.take(SHOWN)) Column(Modifier.padding(start = 22.dp, bottom = 10.dp)) {
             Text(entry.path.fileName.toString(), color = colors.text, style = Type.body)
             Quiet(entry.path.parent.toString())
             Quiet(sizeText(entry.bytes) + " · " + words(entry, state))
             entry.reason?.let { Quiet("The agent said: $it") }
         }
+        if (isOpen && entries.size > SHOWN) Quiet("And ${entries.size - SHOWN} more", Modifier.padding(start = 22.dp, bottom = 10.dp))
     }
 }
