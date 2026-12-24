@@ -22,6 +22,15 @@ import WinSDK
             try #require(status == 0)
         }
 
+        /// What Task Manager would read.
+        func flag(_ name: String, in list: String) -> [UInt8] {
+            var bytes = [UInt8](repeating: 0xFF, count: 32), size = DWORD(bytes.count), type: DWORD = 0
+            let status = (software + #"\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\"# + list).withCString(encodedAs: UTF16.self) { key in
+                name.withCString(encodedAs: UTF16.self) { RegGetValueW(HKEY_CURRENT_USER, key, $0, DWORD(0xFFFF), &type, &bytes, &size) }
+            }
+            return status == 0 && type == 3 ? Array(bytes.prefix(Int(size))) : []
+        }
+
         deinit { _ = software.withCString(encodedAs: UTF16.self) { RegDeleteTreeW(HKEY_CURRENT_USER, $0) } }
     }
 
@@ -47,8 +56,13 @@ import WinSDK
         items = startup.items()
         #expect(items.count == 4 && items.allSatisfy { !$0.isOn }, "\(items)")
         #expect(box.home.appendingPathComponent("Startup/Notes.lnk").exists)
+        // The twelve bytes Task Manager writes: 3 for off, then when, which is some time in the last hundred years.
+        for flag in [registry.flag("Quoted", in: "Run"), registry.flag("Notes.lnk", in: "StartupFolder")] {
+            #expect(flag.count == 12 && flag.first == 3 && flag.last == 1, "\(flag)")
+        }
         for item in items { try startup.set(item, true) }
         #expect(startup.items().allSatisfy { $0.isOn })
+        #expect(registry.flag("Quoted", in: "Run") == [2] + [UInt8](repeating: 0, count: 11))
     }
 
     @Test func anEntryThatIsGoneOrForEveryoneIsRefused() throws {
