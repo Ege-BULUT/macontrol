@@ -36,7 +36,7 @@ extension ProcessSnapshot {
         )
     }
 
-    private static func userProcessIDs() -> [pid_t] {
+    static func userProcessIDs() -> [pid_t] {
         let type = UInt32(PROC_UID_ONLY), uid = UInt32(getuid())
         let needed = proc_listpids(type, uid, nil, 0)
         guard needed > 0 else { return [] }
@@ -46,7 +46,7 @@ extension ProcessSnapshot {
         return pids.prefix(max(0, Int(filled)) / MemoryLayout<pid_t>.stride).filter { $0 > 0 }
     }
 
-    private static func executablePath(of pid: pid_t) -> String? {
+    static func executablePath(of pid: pid_t) -> String? {
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
         guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
         return buffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }

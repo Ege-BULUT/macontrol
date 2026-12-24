@@ -86,7 +86,7 @@ let package = Package(
         .target(
             name: "Cleaner",
             dependencies: ["MacontrolCore", "ScanEngine", "Safety"],
-            exclude: leavingOut("Resources/catalog.json", "ProcessSnapshot+Mac.swift"),
+            exclude: leavingOut("Resources/catalog.json", "MemoryReading+Mac.swift", "ProcessSnapshot+Mac.swift"),
             resources: [.copy(isWindows ? "Windows/catalog-windows.json" : "Resources/catalog.json")]
         ),
         // What agents plan and people approve: shared sessions, the user's rules, what grew (docs/AGENT-ACCESS.md).
