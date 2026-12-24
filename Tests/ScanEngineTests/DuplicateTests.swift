@@ -115,6 +115,17 @@ import TestSupport
         #expect(scan == DuplicateScan(groups: [], unread: 1, unreadFolders: 0))
     }
 
+    /// Without the count: "No copies" for a folder nobody looked into.
+    @Test func aFolderThatCannotBeReadIsCounted() async throws {
+        try file("one.dat")
+        let locked = try file("closed/two.dat").deletingLastPathComponent()
+        chmod(locked.path, 0)
+        defer { chmod(locked.path, 0o700) }
+        let scan = try await ScanEngine().duplicates(in: tmp.url, minimumSize: 1000)
+        #expect(scan == DuplicateScan(groups: [], unread: 0, unreadFolders: 1))
+        #expect(scan.unreadNote?.contains("1 folder") == true)
+    }
+
     @Test func suggestsTheFiledOriginal() async throws {
         try file("Downloads/a.pdf")
         try file("Documents/a copy.pdf")
