@@ -1,6 +1,7 @@
 package dev.macontrol.safety
 
 import dev.macontrol.core.Contents
+import dev.macontrol.core.CopyFinder
 import dev.macontrol.core.Stamp
 import org.json.JSONException
 import org.json.JSONObject
@@ -21,9 +22,9 @@ import java.util.UUID
 
 /**
  * Something to remove, with what the scan saw there. `idle` is for junk that may be in use: how many milliseconds nothing
- * in it may have changed.
+ * in it may have changed. `copy` is for duplicates: the file that stays, which must hold the same bytes when this one goes.
  */
-class TrashItem(val path: Path, val stamp: Stamp, val contents: Contents, val reason: String? = null, val idle: Long = 0) {
+class TrashItem(val path: Path, val stamp: Stamp, val contents: Contents, val reason: String? = null, val idle: Long = 0, val copy: Path? = null) {
     val bytes get() = contents.bytes
 }
 
@@ -103,6 +104,8 @@ class Trash(val protected: Protected, private val journal: Path, private val now
             if (isPermanent && contents != item.contents) return refused("Something in it changed since the scan. Scan again")
             if (now().toEpochMilli() - maxOf(contents.newest, there.changed) in 0 until item.idle) return refused("It changed a moment ago and may be in use")
         }
+        // A copy in the Trash is no copy: it goes with the next emptying.
+        if (item.copy != null && (protected.refusal(item.copy) != null || !CopyFinder.areCopies(item.path, item.copy))) return refused("${item.copy.fileName}, which was to stay, is no longer an exact copy of it")
         val volume = protected.volumes.first { item.path.startsWith(it) }
         val target = free(folders.getOrPut(volume) { batchFolder(volume) }, item.path.fileName.toString())
         val line = JSONObject()
@@ -258,7 +261,7 @@ class Trash(val protected: Protected, private val journal: Path, private val now
     }
 
     companion object {
-        const val FOLDER = "macontrol Trash"
+        const val FOLDER = CopyFinder.TRASH_FOLDER
         /** One for every `Trash`: each has the volumes of its moment, but they share the folder and the journal. */
         private val LOCK = Any()
         private const val RESERVE = 1024 * 1024
