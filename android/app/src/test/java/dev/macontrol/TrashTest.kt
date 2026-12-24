@@ -144,6 +144,7 @@ class TrashTest {
         assertEquals(State.DELETED, trash.remove(listOf(item(folder)), isPermanent = true).outcomes.single().state)
         assertFalse(Files.exists(folder))
         assertEquals(0, trash.size())
+        assertEquals(listOf(".nomedia"), storage.resolve(Trash.FOLDER).toFile().list()!!.toList())
         assertEquals(Entry.State.DELETED, trash.history().single().state)
         assertTrue(trash.undo(trash.history()).isEmpty())
     }

@@ -74,6 +74,8 @@ class MapLayout(val key: LayoutKey, val elements: List<MapElement>, val topLevel
         /** Share of the chart radius left empty in the middle of a sunburst. */
         const val HOLE = 0.22
         private const val MAX_DEPTH = 6
+        /** Fewer than on the Mac: on a phone's screen two more rings make every ring too thin for a finger. */
+        private const val RINGS = 4
         /** A wedge narrower than this, in device pixels along its outer edge, joins "smaller items". */
         private const val LEAST_WEDGE = 4.0
         private const val LEAST_TILE = 100.0
@@ -114,7 +116,7 @@ class MapLayout(val key: LayoutKey, val elements: List<MapElement>, val topLevel
                 val at = queue[next++]
                 val total = tree.size(at.node).toDouble()
                 // Thresholds use the thinnest ring the layout could have, so a wedge kept here stays visible.
-                val least = LEAST_WEDGE / (radius * (HOLE + (at.depth + 1) * (1 - HOLE) / MAX_DEPTH) * key.density)
+                val least = LEAST_WEDGE / (radius * (HOLE + (at.depth + 1) * (1 - HOLE) / RINGS) * key.density)
                 val children = tree.sortedChildren(at.node)
                 val cut = children.indexOfFirst { at.span * tree.size(it) / total < least }.let { if (it < 0) children.size else it }
                 val first = elements.size
@@ -127,7 +129,7 @@ class MapLayout(val key: LayoutKey, val elements: List<MapElement>, val topLevel
                     sum += bytes
                     val end = at.start + at.span * sum / total
                     elements.add(MapElement(child, emptyList(), at.node, bytes, at.depth, branch, start, end))
-                    if (at.depth + 1 < MAX_DEPTH && bytes > 0 && tree.isExpandable(child)) queue.add(Pending(elements.size - 1, child, at.depth + 1, branch, start, end - start, Area.ZERO))
+                    if (at.depth + 1 < RINGS && bytes > 0 && tree.isExpandable(child)) queue.add(Pending(elements.size - 1, child, at.depth + 1, branch, start, end - start, Area.ZERO))
                 }
                 val rest = children.drop(cut)
                 if (rest.isNotEmpty()) {

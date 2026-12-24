@@ -70,7 +70,10 @@ class Trash(val protected: Protected, private val journal: Path, private val now
             } catch (error: IOException) {
                 Outcome(item.path, item.bytes, Outcome.State.NOT_MOVED, words(error))
             }
-        })
+        }).also {
+            // Only an empty folder can be deleted this way: one that nothing went to, or whose items are deleted already.
+            for (folder in folders.values) folder.toFile().delete()
+        }
     }
 
     private fun remove(item: TrashItem, batch: String, folders: HashMap<Path, Path>, isPermanent: Boolean, agent: String?): Outcome {

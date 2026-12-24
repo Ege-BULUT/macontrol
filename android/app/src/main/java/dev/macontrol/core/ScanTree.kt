@@ -58,7 +58,7 @@ class ScanTree(val rootPath: String, rootName: String = rootPath.trimEnd('/').su
     fun finish(): ScanTree {
         for (node in count - 1 downTo 1) {
             bytes[parents[node]] += bytes[node]
-            files[parents[node]] += if (has(node, Flag.FOLDER)) files[node] else 1
+            files[parents[node]] += if (has(node, Flag.FOLDER)) files[node] else if (has(node, Flag.REPORTED)) 0 else 1
         }
         return this
     }
