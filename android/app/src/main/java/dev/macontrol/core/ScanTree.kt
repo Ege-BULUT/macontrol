@@ -26,6 +26,8 @@ class ScanTree(val rootPath: String, rootName: String = rootPath.trimEnd('/').su
     private var bytes = LongArray(64)
     private var files = IntArray(64)
     private var flags = IntArray(64)
+    private var inodes = LongArray(64)
+    private var changed = LongArray(64)
     /** Changes with every removal, so that a layout knows it is old. */
     var version = 0
         private set
@@ -34,16 +36,17 @@ class ScanTree(val rootPath: String, rootName: String = rootPath.trimEnd('/').su
 
     init { add(-1, rootName, 0, Flag.FOLDER) }
 
-    fun add(parent: Int, name: String, size: Long, flag: Int = 0): Int {
+    fun add(parent: Int, name: String, size: Long, flag: Int = 0, inode: Long = 0, changed: Long = 0): Int {
         val node = names.size
         if (node == parents.size) {
             val room = node * 2
             parents = parents.copyOf(room); firstChild = firstChild.copyOf(room); lastChild = lastChild.copyOf(room)
             nextSibling = nextSibling.copyOf(room); bytes = bytes.copyOf(room); files = files.copyOf(room); flags = flags.copyOf(room)
+            inodes = inodes.copyOf(room); this.changed = this.changed.copyOf(room)
         }
         names.add(name)
         parents[node] = parent; firstChild[node] = -1; lastChild[node] = -1; nextSibling[node] = -1
-        bytes[node] = size; flags[node] = flag
+        bytes[node] = size; flags[node] = flag; inodes[node] = inode; this.changed[node] = changed
         if (parent >= 0) {
             if (lastChild[parent] < 0) firstChild[parent] = node else nextSibling[lastChild[parent]] = node
             lastChild[parent] = node
@@ -65,6 +68,10 @@ class ScanTree(val rootPath: String, rootName: String = rootPath.trimEnd('/').su
     fun size(node: Int): Long = bytes[node]
     fun fileCount(node: Int): Int = files[node]
     fun has(node: Int, flag: Int) = flags[node] and flag != 0
+    /** When it last changed, in milliseconds. */
+    fun changed(node: Int): Long = changed[node]
+    /** What the scan saw. A file or folder that no longer matches it is not removed. */
+    fun stamp(node: Int) = Stamp(has(node, Flag.FOLDER), inodes[node], changed[node], if (has(node, Flag.FOLDER)) 0 else bytes[node])
     fun mark(node: Int, flag: Int) { flags[node] = flags[node] or flag }
 
     fun children(node: Int): List<Int> {
