@@ -62,7 +62,8 @@ nonisolated enum MapLayoutBuilder {
     static func sunburst(_ tree: ScanTree, _ key: LayoutKey) throws -> MapLayout {
         let radius = MapLayout.chartRadius(in: key.size)
         guard tree.allocatedSize(of: key.focus) > 0, radius > 0 else { return .empty(key) }
-        let ringWidth = (1 - MapLayout.holeRadius) / Double(maxDepth)
+        // Rings of large pixels need more of them each.
+        let maxDepth = key.pixel == 8 ? 4 : Self.maxDepth, ringWidth = (1 - MapLayout.holeRadius) / Double(maxDepth)
         var elements: [MapElement] = []
         var queue = [Pending(element: nil, node: key.focus, depth: 0, branch: nil, wedge: (0, 2 * .pi), rect: .zero)]
         var next = 0

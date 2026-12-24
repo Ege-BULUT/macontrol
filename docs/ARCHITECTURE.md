@@ -198,6 +198,11 @@ action (topic-size-accounting 6, 25-28). Trashed bytes are "In Trash", not "free
   nothing is dropped and rows always add up (F-0016, F-0040). Side list + inspector explain every flag
   ("not scanned: needs Full Disk Access", "in iCloud", "linked elsewhere"). Staging tray ("Discard pile")
   → review sheet with the "frees now" figure → Move to Trash → in-place splice.
+- **Terminal** (`Terminal/`): the same models drawn into a grid of cells. A cell shows two pixels, one above the other
+  ("▀" in two colours), so a map uses the window's layouts, camera and flights at `LayoutKey.pixel` 8. `TerminalUI` draws
+  a frame and keeps its click targets; `TerminalApp` owns the terminal and sends only the cells that changed, 30 times a
+  second while something moves and nothing while nothing does. Return never confirms a move: only `y`, or a click on the
+  button 0.4 seconds or more after the question opened.
 - **Cosmos:** the third map style (`DiskMap/Cosmos/`). `CosmosPainter` draws a folder as a picture of a few hundred
   pixels a side, with one owner per pixel, so selection and hits work as in the other styles. The scale follows the depth:
   universe, galaxy, star system, planet, continent, country, city, neighbourhood, building, floor, flat, room. Every folder

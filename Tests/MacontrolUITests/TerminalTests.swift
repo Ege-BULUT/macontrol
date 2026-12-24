@@ -116,6 +116,108 @@ import Testing
         #expect(ui.model.diskMap.spotlight == nil)
     }
 
+    /// Fails if a mouse report that arrives in two halves is read as keys: "m" moves things to the Trash.
+    @Test func mouseReports() {
+        var reader = TerminalKeyReader()
+        #expect(reader.keys(from: Array("\u{1B}[<0;10;5M\u{1B}[<0;10;5m\u{1B}[<2;1;1M".utf8)) == [mouse(.click, 9, 4), mouse(.move, 9, 4), mouse(.secondClick, 0, 0)])
+        #expect(reader.keys(from: Array("\u{1B}[<64;3;4M\u{1B}[<65;3;4M\u{1B}[<35;3;4M".utf8)) == [mouse(.wheelUp, 2, 3), mouse(.wheelDown, 2, 3), mouse(.move, 2, 3)])
+        let report = Array("\u{1B}[<0;10;5m".utf8)
+        for cut in 1..<report.count {
+            #expect(reader.keys(from: Array(report[..<cut])).isEmpty && reader.isWaiting, "\(cut)")
+            #expect(reader.keys(from: Array(report[cut...])) == [mouse(.move, 9, 4)], "\(cut)")
+        }
+        #expect(reader.keys(from: [0x1B]).isEmpty && reader.isWaiting)
+        #expect(reader.flush() == [.escape] && !reader.isWaiting)
+        #expect(reader.keys(from: Array("\u{1B}[<0;0;5M\u{1B}[<0;5M\u{1B}[<9999999999999999999;1;1M".utf8)).isEmpty)
+    }
+
+    private func mouse(_ action: TerminalMouse.Action, _ x: Int, _ y: Int) -> TerminalKey { .mouse(TerminalMouse(action: action, x: x, y: y)) }
+
+    /// The middle of something that can be clicked.
+    private func click(_ ui: TerminalUI, _ id: String, _ action: TerminalMouse.Action = .click) throws {
+        let area = try #require(ui.targets.last { $0.id == id }?.area, "\(id)")
+        ui.press(mouse(action, area.x + area.width / 2, area.y + area.height / 2))
+    }
+
+    /// Every way in and out with the mouse, in every view.
+    @Test(arguments: MapStyle.allCases)
+    func theMouseGoesInAndOut(style: MapStyle) async throws {
+        let ui = TerminalUI(model: .demo(selection: .diskMap)), map = ui.model.diskMap
+        frame(ui)
+        try click(ui, "style-\(style.rawValue)")
+        #expect(map.style == style)
+        frame(ui)
+        await ui.layOutMap()
+        frame(ui)
+        let layout = try #require(map.layout), area = try #require(ui.targets.first { $0.id == "map" }?.area), top = map.focus
+        #expect(layout.key.style == style)
+        // The first cell of the largest folder that nothing lies on.
+        let largest = try #require(layout.elements[layout.topLevel].first { $0.node.map { map.tree!.isExpandable($0) } ?? false }?.node)
+        let cell = try #require((0..<area.width * area.height).lazy.map { (x: area.x + $0 % area.width, y: area.y + $0 / area.width) }.first { cell in
+            layout.element(at: CGPoint(x: Double(cell.x - area.x) * 8 + 4, y: Double(cell.y - area.y) * 16 + 8)).map { layout.elements[$0].node == largest } ?? false
+                && ui.targets.last { $0.area.contains(cell.x, cell.y) }?.id == "map"
+        })
+        let isPiled = map.pile.contains(largest)
+        ui.press(mouse(.secondClick, cell.x, cell.y))
+        #expect(map.pile.contains(largest) != isPiled)
+        ui.press(mouse(.click, cell.x, cell.y))
+        #expect(map.focus == largest)
+        frame(ui)
+        await ui.layOutMap()
+        frame(ui)
+        ui.press(mouse(.wheelDown, area.x + 2, area.y + 2))
+        #expect(map.focus == top)
+        // The rest of the same turn of the wheel.
+        frame(ui)
+        await ui.layOutMap()
+        frame(ui)
+        ui.press(mouse(.wheelUp, cell.x, cell.y))
+        #expect(map.focus == top)
+        try await Task.sleep(for: .milliseconds(300))
+        ui.press(mouse(.wheelUp, cell.x, cell.y))
+        #expect(map.focus == largest)
+        frame(ui)
+        try click(ui, "folder-\(top)")
+        #expect(map.focus == top)
+    }
+
+    /// Fails if a folder appears without a flight, if the flight never ends, or if a still screen keeps sending.
+    @Test func foldersFlyAndThenTheScreenIsStill() async throws {
+        let ui = TerminalUI(model: .demo(selection: .diskMap), reducesMotion: false), map = ui.model.diskMap
+        map.style = .cosmos
+        frame(ui)
+        await ui.layOutMap()
+        frame(ui)
+        #expect(!ui.isMoving)
+        ui.press(.enter)
+        frame(ui)
+        await ui.layOutMap()
+        #expect(ui.isMoving)
+        let first = ui.render(columns: 120, rows: 36)
+        try await Task.sleep(for: .milliseconds(200))
+        let second = ui.render(columns: 120, rows: 36)
+        #expect(!second.changes(from: first, trueColor: true).isEmpty)
+        let start = MapClock.now
+        while ui.isMoving, MapClock.now - start < 5 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!ui.isMoving)
+        let still = ui.render(columns: 120, rows: 36)
+        #expect(ui.render(columns: 120, rows: 36).changes(from: still, trueColor: true).isEmpty)
+    }
+
+    /// Fails if a click beside the question answers it, or if the second half of a double click can confirm.
+    @Test func aClickConfirmsOnlyOnItsButtonAndNotAtOnce() async throws {
+        let ui = TerminalUI(model: .demo(selection: .clean))
+        frame(ui)
+        press(ui, "m")
+        frame(ui)
+        ui.press(mouse(.click, 0, 0))
+        try click(ui, "confirm")
+        let review = try #require(ui.model.clean.review)
+        #expect(!review.isWorking && review.report == nil)
+        try click(ui, "close")
+        #expect(ui.model.clean.review == nil)
+    }
+
     @Test func textFits() {
         #expect(TerminalCanvas.fit("abcdefgh", to: 5) == "abcd…" && TerminalCanvas.fit("abcdefgh", to: 5, middle: true) == "ab…gh")
         #expect(TerminalCanvas.width(of: "日本e\u{301}🙂") == 7)
@@ -124,7 +226,7 @@ import Testing
         canvas.put("日本語", x: 0, y: 0)
         #expect(canvas.text.contains("日"))
         #expect(canvas.changes(from: canvas, trueColor: true).isEmpty)
-        #expect(TerminalColor.rgb(255, 0, 0).code(background: false, trueColor: false) == "38;5;196")
+        #expect(Orbit.code(0xFF0000, isBackground: false, trueColor: false) == "38;5;196" && Orbit.code(0x123456, isBackground: true, trueColor: true) == "48;2;18;52;86")
     }
 }
 

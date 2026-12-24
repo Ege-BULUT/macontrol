@@ -1,56 +1,87 @@
 import AgentKit
-import CoreGraphics
 import Foundation
 
-/// A colour in the terminal: its own foreground, one of its theme's colours, or an exact one.
-nonisolated enum TerminalColor: Hashable, Sendable {
-    case standard
-    /// 0-15, from the user's theme, so status text stays readable on their background.
-    case theme(Int)
-    case rgb(UInt8, UInt8, UInt8)
+/// The terminal UI's colours, as 0xRRGGBB. It brings its own background, so it looks the same in every theme.
+nonisolated enum Orbit {
+    static let background: UInt32 = 0x141518, side: UInt32 = 0x1c1e23, card: UInt32 = 0x202329, panel: UInt32 = 0x262a31, row: UInt32 = 0x2c3038
+    static let line: UInt32 = 0x3b404a, raised: UInt32 = 0x434955
+    static let text: UInt32 = 0xf0f2f5, dim: UInt32 = 0x9aa1ad, accent: UInt32 = 0x3b9bff, bright: UInt32 = 0x6ab4ff
+    /// Text on the accent colour.
+    static let ink: UInt32 = 0x06111f
+    static let safe: UInt32 = 0x58d68d, caution: UInt32 = 0xffb454, danger: UInt32 = 0xff5c6c
 
-    static let accent = TerminalColor.rgb(0, 99, 215)
-    static let white = TerminalColor.rgb(255, 255, 255)
-    static let caution = TerminalColor.theme(3)
-    static let success = TerminalColor.theme(2)
-    static let danger = TerminalColor.theme(1)
+    /// The colour of the `slot`-th thing on a map, as in the window.
+    static func branch(_ slot: Int?, depth: Int = 0) -> UInt32 {
+        let color = MapPalette.rgb(branch: slot, depth: depth, dark: true)
+        return UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue)
+    }
 
-    init(_ color: MapPalette.RGB) { self = .rgb(UInt8(color.red), UInt8(color.green), UInt8(color.blue)) }
-    private init(_ red: UInt8, _ green: UInt8, _ blue: UInt8) { self = .rgb(red, green, blue) }
+    /// Text that can be read on a colour.
+    static func text(on color: UInt32) -> UInt32 {
+        func linear(_ shift: UInt32) -> Double { pow(Double(color >> shift & 255) / 255, 2.2) }
+        return 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0) > 0.2 ? ink : text
+    }
 
-    func code(background: Bool, trueColor: Bool) -> String {
-        switch self {
-        case .standard: return background ? "49" : "39"
-        case .theme(let index): return index < 8 ? "\((background ? 40 : 30) + index)" : "\((background ? 100 : 90) + index - 8)"
-        case .rgb(let red, let green, let blue):
-            if trueColor { return "\(background ? 48 : 38);2;\(red);\(green);\(blue)" }
-            // The 6x6x6 cube every terminal with 256 colours has.
-            func level(_ value: UInt8) -> Int { value < 48 ? 0 : value < 115 ? 1 : (Int(value) - 35) / 40 }
-            return "\(background ? 48 : 38);5;\(16 + 36 * level(red) + 6 * level(green) + level(blue))"
-        }
+    /// The code for a colour in a terminal with 16 million colours, or the nearest of the 240 fixed ones.
+    static func code(_ color: UInt32, isBackground: Bool, trueColor: Bool) -> String {
+        let red = Int(color >> 16 & 255), green = Int(color >> 8 & 255), blue = Int(color & 255), kind = isBackground ? 48 : 38
+        if trueColor { return "\(kind);2;\(red);\(green);\(blue)" }
+        func level(_ value: Int) -> Int { value < 48 ? 0 : value < 115 ? 1 : (value - 35) / 40 }
+        func distance(_ r: Int, _ g: Int, _ b: Int) -> Int { (r - red) * (r - red) + (g - green) * (g - green) + (b - blue) * (b - blue) }
+        let (r, g, b) = (level(red), level(green), level(blue)), steps = [0, 95, 135, 175, 215, 255]
+        let gray = min(max(((red + green + blue) / 3 - 3) / 10, 0), 23), shade = 8 + gray * 10
+        let isGray = distance(shade, shade, shade) < distance(steps[r], steps[g], steps[b])
+        return "\(kind);5;\(isGray ? 232 + gray : 16 + 36 * r + 6 * g + b)"
     }
 }
 
 nonisolated struct TerminalStyle: Hashable, Sendable {
-    var foreground = TerminalColor.standard
-    var background = TerminalColor.standard
+    var foreground = Orbit.text
+    /// Nil keeps what is behind the text.
+    var background: UInt32?
     var isBold = false
-    var isDim = false
 
     static let plain = TerminalStyle()
     static let bold = TerminalStyle(isBold: true)
-    static let dim = TerminalStyle(isDim: true)
-    static let selected = TerminalStyle(foreground: .white, background: .accent)
-    static let caution = TerminalStyle(foreground: .caution)
+    static let dim = TerminalStyle(foreground: Orbit.dim)
+    static let caution = TerminalStyle(foreground: Orbit.caution)
 }
 
-/// A grid of characters, drawn by the screens and sent to the terminal as the rows that changed. Nothing here talks to
+/// A place on the screen, in characters.
+nonisolated struct TerminalArea: Hashable, Sendable {
+    var x: Int, y: Int, width: Int, height: Int
+    var right: Int { x + width }
+    var bottom: Int { y + height }
+
+    func contains(_ column: Int, _ row: Int) -> Bool { column >= x && column < right && row >= y && row < bottom }
+    func inset(_ columns: Int, _ rows: Int) -> TerminalArea {
+        TerminalArea(x: x + columns, y: y + rows, width: max(0, width - 2 * columns), height: max(0, height - 2 * rows))
+    }
+
+    /// Takes lines off the top.
+    mutating func cut(_ lines: Int) -> TerminalArea {
+        let top = TerminalArea(x: x, y: y, width: width, height: max(0, min(lines, height)))
+        y += top.height
+        height -= top.height
+        return top
+    }
+
+    /// Takes lines off the bottom.
+    mutating func cutBottom(_ lines: Int) -> TerminalArea {
+        height = max(0, height - lines)
+        return TerminalArea(x: x, y: y + height, width: width, height: lines)
+    }
+}
+
+/// A grid of characters, drawn by the screens and sent to the terminal as the cells that changed. Nothing here talks to
 /// a terminal, so tests read what a screen would show.
 nonisolated struct TerminalCanvas: Sendable, Equatable {
     struct Cell: Hashable, Sendable {
         /// Nil behind the right half of a wide character.
         var character: Character? = " "
-        var style = TerminalStyle.plain
+        var foreground = Orbit.text
+        var background = Orbit.background
+        var isBold = false
     }
 
     let columns: Int
@@ -63,6 +94,18 @@ nonisolated struct TerminalCanvas: Sendable, Equatable {
         cells = Array(repeating: Cell(), count: self.columns * self.rows)
     }
 
+    func cell(_ x: Int, _ y: Int) -> Cell? { x >= 0 && y >= 0 && x < columns && y < rows ? cells[y * columns + x] : nil }
+
+    mutating func set(_ x: Int, _ y: Int, _ cell: Cell) {
+        if x >= 0, y >= 0, x < columns, y < rows { cells[y * columns + x] = cell }
+    }
+
+    /// The colour behind text at a place; between the two halves of a picture's cell.
+    func ground(_ x: Int, _ y: Int) -> UInt32 {
+        guard let cell = cell(x, y) else { return Orbit.background }
+        return cell.character == "▀" ? Pixel.mix(cell.foreground, cell.background, 0.5) : cell.background
+    }
+
     /// Writes one line and returns the columns it took. Longer text ends in "…", or keeps both its ends for paths.
     @discardableResult
     mutating func put(_ text: String, x: Int, y: Int, width: Int? = nil, style: TerminalStyle = .plain, middle: Bool = false) -> Int {
@@ -72,21 +115,35 @@ nonisolated struct TerminalCanvas: Sendable, Equatable {
         for character in Self.fit(text.printable, to: room, middle: middle) {
             let size = Self.width(of: character)
             guard size > 0, column + size <= columns else { continue }
-            cells[y * columns + column] = Cell(character: character, style: style)
-            if size == 2 { cells[y * columns + column + 1] = Cell(character: nil, style: style) }
+            for (index, part) in [character, nil].prefix(size).enumerated() {
+                set(column + index, y, Cell(character: part, foreground: style.foreground, background: style.background ?? ground(column + index, y), isBold: style.isBold))
+            }
             column += size
         }
         return column - x
     }
 
-    /// Writes text that ends at column `x`.
+    /// Writes text that ends before column `x`.
     mutating func put(_ text: String, endingAt x: Int, y: Int, style: TerminalStyle = .plain) {
         put(text, x: max(0, x - Self.width(of: text)), y: y, style: style)
     }
 
-    mutating func fill(x: Int, y: Int, width: Int, height: Int = 1, _ character: Character = " ", style: TerminalStyle = .plain) {
-        for row in max(y, 0)..<max(min(y + height, rows), max(y, 0)) {
-            for column in max(x, 0)..<max(min(x + width, columns), max(x, 0)) { cells[row * columns + column] = Cell(character: character, style: style) }
+    mutating func put(_ text: String, centeredIn area: TerminalArea, y: Int, style: TerminalStyle = .plain) {
+        let text = Self.fit(text, to: area.width)
+        put(text, x: area.x + (area.width - Self.width(of: text)) / 2, y: y, style: style)
+    }
+
+    mutating func fill(_ area: TerminalArea, _ color: UInt32) {
+        for y in max(area.y, 0)..<max(min(area.bottom, rows), max(area.y, 0)) {
+            for x in max(area.x, 0)..<max(min(area.right, columns), max(area.x, 0)) { cells[y * columns + x] = Cell(background: color) }
+        }
+    }
+
+    /// Everything drawn so far steps back.
+    mutating func shade(_ share: Double) {
+        for index in cells.indices {
+            cells[index].foreground = Pixel.mix(cells[index].foreground, 0x08090b, share)
+            cells[index].background = Pixel.mix(cells[index].background, 0x08090b, share)
         }
     }
 
@@ -94,30 +151,25 @@ nonisolated struct TerminalCanvas: Sendable, Equatable {
     func text(row: Int) -> String { String(cells[row * columns..<(row + 1) * columns].compactMap(\.character)) }
     var text: String { (0..<rows).map(text(row:)).joined(separator: "\n") }
 
-    func style(x: Int, y: Int) -> TerminalStyle { cells[y * columns + x].style }
-
-    /// Terminal codes that turn `old` into this canvas.
+    /// Terminal codes that turn `old` into this canvas: only the cells that differ, so an idle screen sends nothing.
     func changes(from old: TerminalCanvas?, trueColor: Bool) -> String {
-        let isSameSize = old?.columns == columns && old?.rows == rows
-        var output = isSameSize ? "" : "\u{1B}[0m\u{1B}[2J"
-        for row in 0..<rows {
-            let line = cells[row * columns..<(row + 1) * columns]
-            if isSameSize, let old, old.cells[row * columns..<(row + 1) * columns] == line { continue }
-            output += "\u{1B}[\(row + 1);1H"
-            var style: TerminalStyle?
-            for cell in line {
-                guard let character = cell.character else { continue }
-                if cell.style != style {
-                    style = cell.style
-                    output += "\u{1B}[0" + (cell.style.isBold ? ";1" : "") + (cell.style.isDim ? ";2" : "")
-                        + ";" + cell.style.foreground.code(background: false, trueColor: trueColor)
-                        + ";" + cell.style.background.code(background: true, trueColor: trueColor) + "m"
-                }
-                output.append(character)
-            }
-            output += "\u{1B}[0m"
+        let old = old?.columns == columns && old?.rows == rows ? old : nil
+        var output = old == nil ? "\u{1B}[0m\u{1B}[2J" : ""
+        var pen: Cell?, cursor = -1
+        for index in cells.indices {
+            let cell = cells[index]
+            guard let character = cell.character, old?.cells[index] != cell else { continue }
+            if cursor != index { output += "\u{1B}[\(index / columns + 1);\(index % columns + 1)H" }
+            if pen?.isBold != cell.isBold { output += cell.isBold ? "\u{1B}[1m" : "\u{1B}[22m" }
+            if pen?.foreground != cell.foreground { output += "\u{1B}[" + Orbit.code(cell.foreground, isBackground: false, trueColor: trueColor) + "m" }
+            if pen?.background != cell.background { output += "\u{1B}[" + Orbit.code(cell.background, isBackground: true, trueColor: trueColor) + "m" }
+            output.append(character)
+            pen = cell
+            cursor = index + Self.width(of: character)
+            // The cursor does not go to the next line by itself.
+            if cursor % columns == 0 { cursor = -1 }
         }
-        return output
+        return output.isEmpty ? "" : output + "\u{1B}[0m"
     }
 
     // MARK: Measuring text

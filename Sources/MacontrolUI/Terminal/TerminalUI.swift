@@ -1,4 +1,5 @@
 import AgentKit
+import Cleaner
 import Foundation
 import MacontrolCore
 
@@ -8,13 +9,26 @@ struct TerminalRow {
 
     var id: String?
     var mark = Mark.none
+    /// Dimmed, before `text`, in a column of its own.
+    var label: String?
     var text: String
     var style = TerminalStyle.plain
     /// Dimmed, after `text`.
     var detail = ""
+    var tag: SafetyLevel?
     var trailing = ""
     var trailingStyle = TerminalStyle.plain
     var indent = 0
+    /// A dot before the text, in the item's colour on the map.
+    var color: UInt32?
+    /// A line under the text, as long as this share of the row.
+    var share: Double?
+    /// Rows with the same group are one card.
+    var group: String?
+    /// One click opens it; the others are chosen first and open with the second click.
+    var opensOnClick = false
+    /// A small button at the right end.
+    var button: (words: String, press: () -> Void)?
     /// What Finder shows for this line.
     var url: URL?
     var space: (() -> Void)?
@@ -25,7 +39,7 @@ struct TerminalRow {
     }
 
     static func header(_ text: String, trailing: String = "") -> TerminalRow {
-        TerminalRow(text: text, style: .bold, trailing: trailing, trailingStyle: .bold)
+        TerminalRow(text: text, style: .bold, trailing: trailing, trailingStyle: .dim)
     }
 
     static let blank = TerminalRow(text: "")
@@ -52,9 +66,20 @@ struct TerminalDialog {
     var onClose: () -> Void
 }
 
-/// The app's seven screens as text: same models, same order, same words. Draws into a canvas and answers to keys.
+/// Something the pointer can use. The last one drawn is on top.
+struct TerminalTarget {
+    var area: TerminalArea
+    var id: String
+    var click: ((TerminalMouse) -> Void)?
+    var secondClick: ((TerminalMouse) -> Void)?
+    /// -1 up, 1 down.
+    var wheel: ((TerminalMouse, Int) -> Void)?
+}
+
+/// The app's seven screens as text: same models, same order, same words. Draws into a canvas and answers to keys and
+/// the pointer.
 final class TerminalUI {
-    static let sidebarWidth = 17
+    typealias Area = TerminalArea
     static let minimumSize = (columns: 72, rows: 18)
 
     let model: AppModel
@@ -68,52 +93,71 @@ final class TerminalUI {
     /// The Agent plan the user is asked about, as it was when the question opened.
     var approving: AgentSession?
     private var dialogOffset = 0
+    private var dialogOpened: (title: String, time: Double)?
     /// The last frame's lines, which keys act on: what the user saw.
     var lists: [String: [TerminalRow]] = [:]
+    /// The first line shown of each list, and the cursor it was scrolled to.
+    private var scrolls: [String: (offset: Int, cursor: String?)] = [:]
     private var pageSize = 10
+    /// The last frame's targets, and the pointer.
+    private(set) var targets: [TerminalTarget] = []
+    private(set) var pointer: (x: Int, y: Int)?
+    private var hovered: String?
+    private var lastWheel = 0.0
     private var mapSize = (columns: 0, rows: 0)
     private var seenMapSelection: MapItem?
     private var seenMapFocus = -1
-    private var ticks = 0
+    private var lastTick = 0.0
     private var visited: SidebarItem?
     private var estimate: (key: CleanModel.EstimateKey, task: Task<Void, Never>)?
     private var planTask: (app: URL?, task: Task<Void, Never>)?
+    private let reducesMotion: Bool
 
-    init(model: AppModel) {
+    init(model: AppModel, reducesMotion: Bool = true) {
         self.model = model
-        model.diskMap.style = .treemap
+        self.reducesMotion = reducesMotion
     }
 
     /// The list the arrow keys move in.
     var pane: String { model.selection == .uninstall && isInDetail ? "uninstall-detail" : model.selection.rawValue }
+    /// Something moves on screen, so the next frame can't wait.
+    var isMoving: Bool { model.selection == .diskMap && model.diskMap.isMoving }
 
     // MARK: Background work
 
-    /// Four times a second: starts what the current screen needs and follows the agent's sessions.
-    func tick() async {
+    /// Called before every frame. Four times a second it starts what the current screen needs and follows the agent's sessions.
+    func tick() {
         if visited != model.selection {
             visited = model.selection
             visit(model.selection)
         }
-        if ticks.isMultiple(of: 4) { model.agent.reload() }
-        ticks += 1
-        if model.selection == .clean, let key = model.clean.estimateKey, key != estimate?.key {
-            estimate?.task.cancel()
-            estimate = (key, Task { await model.clean.refreshEstimate() })
+        let now = MapClock.now
+        if now - lastTick > 0.25 {
+            if Int(now) != Int(lastTick) { model.agent.reload() }
+            lastTick = now
+            if model.selection == .clean, let key = model.clean.estimateKey, key != estimate?.key {
+                estimate?.task.cancel()
+                estimate = (key, Task { await model.clean.refreshEstimate() })
+            }
+            if model.selection == .uninstall, planTask?.app != model.uninstall.selectedApp {
+                planTask?.task.cancel()
+                planTask = (model.uninstall.selectedApp, Task { await model.uninstall.loadPlan() })
+            }
         }
-        if model.selection == .uninstall, planTask?.app != model.uninstall.selectedApp {
-            planTask?.task.cancel()
-            planTask = (model.uninstall.selectedApp, Task { await model.uninstall.loadPlan() })
-        }
-        await layOutMap()
     }
 
-    /// The map's tiles for the space the last frame gave it.
+    /// What the map should show, in the space the last frame gave it. A cell is 8 by 16 points, so a folder's 16-point
+    /// header is one line. The scale merges tiles under about five cells.
+    private var mapKey: LayoutKey? {
+        guard model.selection == .diskMap, model.diskMap.tree != nil, mapSize.columns > 0, mapSize.rows > 0 else { return nil }
+        return model.diskMap.layoutKey(width: Double(mapSize.columns * 8), height: Double(mapSize.rows * 16), scale: 0.4, pixel: 8)
+    }
+
+    /// The last frame showed another folder, view or size than it should.
+    var isMapStale: Bool { mapKey.map { $0 != model.diskMap.layout?.key } ?? false }
+
     func layOutMap() async {
-        guard model.diskMap.tree != nil, mapSize.columns > 0, mapSize.rows > 0 else { return }
-        // A cell is 8 by 16 points, so a folder's 16-point header is one line. The scale merges tiles under about five cells.
-        let key = model.diskMap.layoutKey(width: Double(mapSize.columns * 8), height: Double(mapSize.rows * 16), scale: 0.4)
-        if model.diskMap.layout?.key != key { await model.diskMap.prepareLayout(key) }
+        if let key = mapKey, model.diskMap.layout?.key != key { await model.diskMap.prepareLayout(key, isAnimated: !reducesMotion) }
     }
 
     private func visit(_ screen: SidebarItem) {
@@ -135,6 +179,7 @@ final class TerminalUI {
 
     func press(_ key: TerminalKey) {
         if key == .control("c") { isDone = true; return }
+        if case .mouse(let mouse) = key { return point(mouse) }
         if showsHelp { showsHelp = false; return }
         if let dialog { return press(key, in: dialog) }
         if isFiltering { return type(key) }
@@ -156,9 +201,34 @@ final class TerminalUI {
         }
     }
 
-    private func show(_ screen: SidebarItem) {
+    func show(_ screen: SidebarItem) {
         model.selection = screen
         isInDetail = false
+        isFiltering = false
+    }
+
+    private func point(_ mouse: TerminalMouse) {
+        pointer = (mouse.x, mouse.y)
+        let under = targets.reversed().filter { $0.area.contains(mouse.x, mouse.y) }
+        hovered = under.first { $0.click != nil }?.id
+        switch mouse.action {
+        case .move: break
+        case .click: under.first { $0.click != nil }?.click?(mouse)
+        case .secondClick: under.first { $0.secondClick != nil }?.secondClick?(mouse)
+        case .wheelUp, .wheelDown: under.first { $0.wheel != nil }?.wheel?(mouse, mouse.action == .wheelUp ? -1 : 1)
+        }
+    }
+
+    /// One turn of the wheel is one step on a map, however many events a trackpad sends for it.
+    func isNewWheelTurn() -> Bool {
+        defer { lastWheel = MapClock.now }
+        return MapClock.now - lastWheel > 0.24
+    }
+
+    func isHot(_ id: String) -> Bool { hovered == id }
+
+    func addTarget(_ area: Area, _ id: String, click: ((TerminalMouse) -> Void)? = nil, secondClick: ((TerminalMouse) -> Void)? = nil, wheel: ((TerminalMouse, Int) -> Void)? = nil) {
+        targets.append(TerminalTarget(area: area, id: id, click: click, secondClick: secondClick, wheel: wheel))
     }
 
     private func press(_ key: TerminalKey, in dialog: TerminalDialog) {
@@ -212,11 +282,13 @@ final class TerminalUI {
         case (.overview, .character("d")), (.diskMap, .character("d")): model.scan(.startupDisk)
         case (.overview, .character("x")), (.diskMap, .character("x")): model.stopScan()
         case (.diskMap, .right): cursorRow?.enter?()
+        case (.diskMap, .character("v")): showNextMapStyle()
         case (.diskMap, .left), (.diskMap, .backspace): model.diskMap.goUp()
         case (.diskMap, .escape): model.diskMap.spotlight = nil
         case (.diskMap, .character("m")): model.diskMap.beginReview()
         case (.clean, .character("/")), (.uninstall, .character("/")): isFiltering = true
         case (.clean, .character("a")):
+            // The whole group the cursor is in.
             if let group = model.clean.groups.first(where: { $0.items.contains { $0.url == cursorRow?.url } }) {
                 model.clean.setAll(!group.cleanable.allSatisfy(model.clean.isChecked), in: group)
             }
@@ -240,7 +312,7 @@ final class TerminalUI {
         }
     }
 
-    private func next<Option: CaseIterable & Equatable>(_ option: Option) -> Option {
+    func next<Option: CaseIterable & Equatable>(_ option: Option) -> Option {
         let all = Array(Option.allCases)
         return all[(all.firstIndex(of: option)! + 1) % all.count]
     }
@@ -257,20 +329,37 @@ final class TerminalUI {
         guard !rows.isEmpty else { return }
         let current = rows.firstIndex { $0.id == cursors[pane] } ?? 0
         let target = offset == .max ? rows.count - 1 : offset == -.max ? 0 : min(max(current + offset, 0), rows.count - 1)
-        cursors[pane] = rows[target].id
-        if model.selection == .uninstall, !isInDetail { model.uninstall.selectedApp = rows[target].url }
-        if model.selection == .diskMap { selectOnMap(rows[target].id) }
+        setCursor(rows[target].id, in: pane)
     }
 
-    private func selectOnMap(_ id: String?) {
-        let item: MapItem? = model.diskMap.listRows.first { String($0.id) == id }.flatMap { row in
+    func setCursor(_ id: String?, in name: String) {
+        cursors[name] = id
+        if name == SidebarItem.uninstall.rawValue { model.uninstall.selectedApp = lists[name]?.first { $0.id == id }?.url }
+        if name == SidebarItem.diskMap.rawValue { selectOnMap(id) }
+    }
+
+    /// A click on a row chooses it, one on its mark ticks it, and one on the chosen row opens it.
+    private func click(_ row: TerminalRow, in name: String, isOnMark: Bool) {
+        isFiltering = false
+        let wasChosen = pane == name && cursorRow?.id == row.id
+        if model.selection == .uninstall { isInDetail = name == "uninstall-detail" }
+        setCursor(row.id, in: name)
+        if isOnMark, let space = row.space { space() } else if row.opensOnClick || wasChosen { row.enter?() }
+    }
+
+    /// What a line of the Disk Map's list stands for.
+    func mapItem(_ id: String?) -> MapItem? {
+        model.diskMap.listRows.first { String($0.id) == id }.flatMap { row in
             switch row.kind {
             case .node(let node): .node(node)
             case .smallerItems(let members): .smallerItems(parent: model.diskMap.focus, members: members)
             case .more, .folderEntries, .inTrash: nil
             }
         }
-        model.diskMap.select(item)
+    }
+
+    private func selectOnMap(_ id: String?) {
+        model.diskMap.select(mapItem(id))
         seenMapSelection = model.diskMap.selection
     }
 
@@ -291,144 +380,255 @@ final class TerminalUI {
 
     func render(columns: Int, rows: Int) -> TerminalCanvas {
         var canvas = TerminalCanvas(columns: columns, rows: rows)
+        targets = []
         guard columns >= Self.minimumSize.columns, rows >= Self.minimumSize.rows else {
             canvas.put("macontrol needs \(Self.minimumSize.columns)x\(Self.minimumSize.rows); this window is \(columns)x\(rows).", x: 0, y: 0)
             return canvas
         }
-        sidebar(&canvas)
-        let area = Area(x: Self.sidebarWidth + 2, y: 0, width: columns - Self.sidebarWidth - 3, height: rows - 1)
+        let side = sidebar(&canvas)
         lists = [:]
-        drawScreen(area, on: &canvas)
-        keyLine(&canvas)
-        if showsHelp { draw(help, on: &canvas) } else if let dialog { draw(dialog, on: &canvas) }
+        drawScreen(Area(x: side + 1, y: 0, width: columns - side - 2, height: rows - 1), on: &canvas)
+        keyLine(x: side + 2, &canvas)
+        if showsHelp {
+            draw(help, on: &canvas)
+        } else if let dialog {
+            draw(dialog, on: &canvas)
+        } else {
+            dialogOpened = nil
+        }
+        hovered = pointer.flatMap { pointer in targets.last { $0.click != nil && $0.area.contains(pointer.x, pointer.y) }?.id }
         return canvas
     }
 
-    struct Area {
-        var x: Int, y: Int, width: Int, height: Int
-
-        /// Takes lines off the top.
-        mutating func cut(_ lines: Int) -> Area {
-            let top = Area(x: x, y: y, width: width, height: min(lines, height))
-            y += top.height
-            height -= top.height
-            return top
+    /// Returns its width.
+    private func sidebar(_ canvas: inout TerminalCanvas) -> Int {
+        let isWide = canvas.columns >= 100, isTall = canvas.rows >= 27, width = isWide ? 22 : 17
+        canvas.fill(Area(x: 0, y: 0, width: width, height: canvas.rows), Orbit.side)
+        if isWide, isTall {
+            let parts = [(0.0, 0.44), (0.44, 0.63), (0.63, 0.78), (0.78, 1.0)].enumerated().map { index, part in
+                TerminalRings.Piece(start: part.0 * 2 * .pi, end: part.1 * 2 * .pi, inner: 1.2, outer: 3.7, color: Orbit.branch(index))
+            }
+            var pixels = [UInt32](repeating: Orbit.side, count: 9 * 8)
+            TerminalRings(parts).paint(on: &pixels, width: 9, centerX: 4.5, centerY: 4)
+            canvas.draw(pixels, in: Area(x: 1, y: 1, width: 9, height: 4))
+            canvas.put("macontrol", x: 11, y: 2, style: .bold)
+        } else {
+            canvas.put("macontrol", x: 2, y: 1, style: .bold)
         }
-    }
-
-    private func sidebar(_ canvas: inout TerminalCanvas) {
-        canvas.put("macontrol", x: 2, y: 0, style: .bold)
+        // Two lines for each screen where there is room, so the chosen one gets a box around it.
+        let step = canvas.rows >= 24 ? 2 : 1, first = isWide && isTall ? 6 : 3
         for (index, item) in SidebarItem.allCases.enumerated() {
-            let isShown = item == model.selection
-            let style = isShown ? TerminalStyle.selected : .plain
-            if isShown { canvas.fill(x: 1, y: index + 2, width: Self.sidebarWidth - 1, style: style) }
-            canvas.put("\(index + 1)  \(item.title)", x: 2, y: index + 2, style: style)
+            let isShown = item == model.selection, id = "screen-\(index)", y = first + index * step
+            let box = step == 2 ? Area(x: 1, y: y - 1, width: width - 2, height: 3) : Area(x: 1, y: y, width: width - 2, height: 1)
+            if isShown || isHot(id) { canvas.card(box, isShown ? Orbit.accent : Orbit.row) }
+            addTarget(Area(x: 1, y: y, width: width - 2, height: step), id, click: { [weak self] _ in self?.show(item) })
+            canvas.put("\(index + 1)", x: 3, y: y, style: isShown ? TerminalStyle(foreground: Orbit.ink) : .dim)
+            canvas.put(item.title, x: 6, y: y, style: isShown ? TerminalStyle(foreground: Orbit.ink, isBold: true) : .plain)
             if item == .agent, model.agent.waitingCount > 0 {
-                canvas.put("\(model.agent.waitingCount)", endingAt: Self.sidebarWidth - 1, y: index + 2, style: isShown ? style : .caution)
+                canvas.pill("\(model.agent.waitingCount)", x: width - 5, y: y, style: TerminalStyle(foreground: isShown ? Orbit.text : Orbit.ink, isBold: true), color: isShown ? 0x06305c : Orbit.caution)
             }
         }
-        if let volume = model.volume {
-            canvas.put(volume.available.formattedBytes, x: 2, y: canvas.rows - 3, style: .bold)
-            canvas.put("available", x: 2, y: canvas.rows - 2, style: .dim)
+        if let volume = model.volume, canvas.rows - 5 > first + 7 * step {
+            let y = canvas.rows - 4, used = 1 - Double(min(volume.available, volume.capacity)) / Double(max(volume.capacity, 1))
+            let taken = canvas.put(volume.available.formattedBytes, x: 2, y: y, style: .bold)
+            canvas.put("free", x: 3 + taken, y: y, width: width - taken - 4, style: .dim)
+            canvas.bar(x: 2, y: y + 1, width: width - 4, share: used, color: Orbit.accent, track: Orbit.row)
+            canvas.put("of \(volume.capacity.formattedBytes)", x: 2, y: y + 2, width: width - 3, style: .dim)
         }
-        canvas.fill(x: Self.sidebarWidth, y: 0, width: 1, height: canvas.rows - 1, "│", style: .dim)
+        return width
     }
 
-    private func keyLine(_ canvas: inout TerminalCanvas) {
-        let words = isFiltering ? "Type to filter   Return done   Esc clear" : keys + "   ? all keys   q quit"
-        canvas.put(words, x: 2, y: canvas.rows - 1, style: .dim)
+    /// What the keys do here. A click on one is the key.
+    private func keyLine(x: Int, _ canvas: inout TerminalCanvas) {
+        let hints: [(String, String, TerminalKey)] = isFiltering ? [("Return", "Done", .enter), ("Esc", "Clear", .escape)] : keys + [("?", "Keys", .character("?")), ("q", "Quit", .character("q"))]
+        var x = x
+        let y = canvas.rows - 1
+        for (name, words, key) in hints {
+            let width = TerminalCanvas.width(of: name) + TerminalCanvas.width(of: words) + 3
+            // The way to every other key always has its place.
+            guard x + width + (name == "?" || name == "q" || isFiltering ? 0 : 10) < canvas.columns else { continue }
+            let id = "key-\(name)", isHot = isHot(id)
+            canvas.pill(name, x: x, y: y, style: TerminalStyle(foreground: isHot ? Orbit.ink : Orbit.text, isBold: true), color: isHot ? Orbit.accent : Orbit.row)
+            canvas.put(words, x: x + TerminalCanvas.width(of: name) + 3, y: y, style: isHot ? .plain : .dim)
+            addTarget(Area(x: x, y: y, width: width, height: 1), id, click: { [weak self] _ in self?.press(key) })
+            x += width + 2
+        }
+    }
+
+    /// One line high, or three with a box. Returns its width.
+    @discardableResult
+    func button(_ words: String, _ id: String, x: Int, y: Int, width: Int? = nil, height: Int = 1, isMain: Bool = false, isEnabled: Bool = true, on canvas: inout TerminalCanvas, action: @escaping () -> Void) -> Int {
+        let area = Area(x: x, y: y, width: width ?? TerminalCanvas.width(of: words) + 2, height: height), isHot = isHot(id) && isEnabled
+        canvas.card(area, !isEnabled ? Orbit.row : isMain ? (isHot ? Orbit.bright : Orbit.accent) : isHot ? Orbit.raised : Orbit.line)
+        canvas.put(words, centeredIn: area.inset(1, 0), y: y + height / 2, style: TerminalStyle(foreground: !isEnabled ? Orbit.dim : isMain ? Orbit.ink : Orbit.text, isBold: isMain))
+        if isEnabled { addTarget(area, id, click: { _ in action() }) }
+        return area.width
     }
 
     /// A list with its cursor, scrolled so the cursor's line shows, with the notes under it if they fit.
-    func draw(_ rows: [TerminalRow], pane name: String, in area: Area, on canvas: inout TerminalCanvas) {
+    func draw(_ rows: [TerminalRow], pane name: String, in area: Area, ground: UInt32 = Orbit.background, hasCursor: Bool = true, on canvas: inout TerminalCanvas) {
         lists[name] = rows
-        guard area.height > 0 else { return }
+        guard area.height > 0, area.width > 4 else { return }
         if name == pane { pageSize = max(1, area.height - 1) }
-        let cursor = rows.firstIndex { $0.id != nil && $0.id == cursors[name] } ?? rows.firstIndex { $0.id != nil }
-        var last = cursor ?? 0
-        while last + 1 < rows.count, rows[last + 1].id == nil, rows[last + 1].mark == .none, last + 1 - (cursor ?? 0) < area.height { last += 1 }
-        let offset = max(0, min(max(0, last + 1 - area.height), cursor ?? 0))
-        for (line, row) in rows.dropFirst(offset).prefix(area.height).enumerated() {
-            let isCursor = line + offset == cursor
-            draw(row, isCursor: isCursor, hasFocus: name == pane, x: area.x, y: area.y + line, width: area.width, on: &canvas)
+        let cursor = !hasCursor ? nil : rows.firstIndex { $0.id != nil && $0.id == cursors[name] } ?? rows.firstIndex { $0.id != nil }
+        // The first line of every row.
+        var tops: [Int] = [], count = 0
+        for row in rows {
+            tops.append(count)
+            count += row.share == nil ? 1 : 2
         }
-        if offset + area.height < rows.count { canvas.put("↓", x: area.x + area.width - 1, y: area.y + area.height - 1, style: .dim) }
-        if offset > 0 { canvas.put("↑", x: area.x + area.width - 1, y: area.y, style: .dim) }
+        let most = max(0, count - area.height), cursorID = cursor.flatMap { rows[$0].id }
+        var offset = scrolls[name]?.offset ?? 0
+        if let cursor, scrolls[name]?.cursor != cursorID {
+            var last = cursor
+            while last + 1 < rows.count, rows[last + 1].id == nil, rows[last + 1].mark == .none, tops[last + 1] - tops[cursor] < area.height { last += 1 }
+            let end = (last + 1 < rows.count ? tops[last + 1] : count)
+            offset = max(offset, end - area.height)
+            offset = min(offset, max(0, tops[cursor] - (rows[cursor].group == nil ? 0 : 1)))
+            if rows[..<cursor].allSatisfy({ $0.id == nil }), tops[cursor] < area.height { offset = 0 }
+        }
+        offset = min(max(offset, 0), most)
+        scrolls[name] = (offset, cursorID)
+        addTarget(area, "list-\(name)", wheel: { [weak self] _, step in self?.scrolls[name]?.offset += step * 2 })
+
+        let list = Area(x: area.x, y: area.y, width: area.width - (most > 0 ? 1 : 0), height: area.height)
+        for (index, row) in rows.enumerated() where tops[index] >= offset && tops[index] < offset + area.height {
+            draw(row, isCursor: index == cursor, isChosenGroup: row.group != nil && row.group == cursorID, pane: name, ground: ground,
+                 edges: (index == 0 || rows[index - 1].group != row.group, index + 1 == rows.count || rows[index + 1].group != row.group),
+                 at: Area(x: list.x, y: area.y + tops[index] - offset, width: list.width, height: 1), hasLine: tops[index] + 1 < offset + area.height, on: &canvas)
+        }
+        if most > 0 {
+            let size = max(1, area.height * area.height / count), top = (area.height - size) * offset / most
+            for line in 0..<area.height { canvas.edge(area.right - 1, area.y + line, "▐", line >= top && line < top + size ? Orbit.raised : Pixel.mix(ground, Orbit.line, 0.4)) }
+        }
     }
 
-    private func draw(_ row: TerminalRow, isCursor: Bool, hasFocus: Bool, x: Int, y: Int, width: Int, on canvas: inout TerminalCanvas) {
-        let highlight = isCursor && hasFocus
-        func styled(_ style: TerminalStyle) -> TerminalStyle {
-            highlight ? TerminalStyle(foreground: .white, background: .accent, isBold: style.isBold) : isCursor ? TerminalStyle(foreground: style.foreground, isBold: true) : style
+    private func draw(_ row: TerminalRow, isCursor: Bool, isChosenGroup: Bool, pane name: String, ground: UInt32, edges: (first: Bool, last: Bool), at line: Area, hasLine: Bool, on canvas: inout TerminalCanvas) {
+        let hasFocus = name == pane, id = "row-\(name)-\(row.id ?? row.group ?? "")", isHot = isHot(id) && (row.id != nil || row.group != nil)
+        var ground = ground
+        if row.group != nil {
+            ground = isChosenGroup ? Orbit.panel : isHot ? 0x23262c : Orbit.card
+            if edges.first || edges.last {
+                for x in line.x..<line.right { canvas.edge(x, line.y, edges.first ? "▄" : "▀", ground) }
+            } else {
+                canvas.fill(line, ground)
+                if isChosenGroup { canvas.edge(line.x, line.y, "▌", Orbit.accent) }
+            }
+        } else if isCursor || isHot {
+            canvas.card(line, isCursor ? Orbit.row : Orbit.panel)
+            if isCursor, hasFocus { canvas.edge(line.x, line.y, "▐", Orbit.accent) }
         }
-        if highlight { canvas.fill(x: x, y: y, width: width, style: .selected) }
-        var column = x + 1 + row.indent
-        let mark = switch row.mark {
-        case .none: ""
-        case .on: "[x] "
-        case .off: "[ ] "
-        case .unavailable: " -  "
-        case .trash: " ✓  "
+        var x = line.x + 2 + row.indent
+        let end = line.right - 2
+        let mark: (String, UInt32)? = switch row.mark {
+        case .none: nil
+        case .on: ("●", Orbit.accent)
+        case .off: ("○", Orbit.dim)
+        case .unavailable: ("–", Orbit.dim)
+        case .trash: ("✓", Orbit.safe)
         }
-        column += canvas.put(mark, x: column, y: y, style: styled(row.mark == .unavailable ? .dim : .plain))
-        let end = x + width - 2
-        let trailing = TerminalCanvas.width(of: row.trailing)
-        let room = end - column - (trailing > 0 ? trailing + 2 : 0)
-        column += canvas.put(row.text, x: column, y: y, width: room, style: styled(row.style), middle: true)
-        if !row.detail.isEmpty {
-            let left = end - column - 2 - (trailing > 0 ? trailing + 2 : 0)
-            if left > 6 { canvas.put(row.detail, x: column + 2, y: y, width: left, style: styled(.dim), middle: true) }
+        if row.id != nil || row.group != nil {
+            let markEnd = mark != nil && row.id != nil ? x + 2 : x
+            let target = row.id != nil ? row : lists[name]?.first { $0.id == row.group } ?? row
+            addTarget(line, id, click: { [weak self] mouse in self?.click(target, in: name, isOnMark: mouse.x < markEnd) }, secondClick: { [weak self] _ in
+                self?.setCursor(target.id, in: name)
+                target.space?()
+            })
+            if row.share != nil, hasLine { targets[targets.count - 1].area.height = 2 }
         }
-        if trailing > 0 { canvas.put(row.trailing, endingAt: end, y: y, style: styled(row.trailingStyle)) }
+        if let (symbol, color) = mark {
+            canvas.put(symbol, x: x, y: line.y, style: TerminalStyle(foreground: color))
+            x += 3
+        } else if let color = row.color {
+            canvas.put("●", x: x, y: line.y, style: TerminalStyle(foreground: color))
+            x += 2
+        }
+        var right = end
+        if let button = row.button {
+            right -= TerminalCanvas.width(of: button.words) + 2
+            self.button(button.words, "button-\(row.id ?? "")", x: right, y: line.y, on: &canvas, action: button.press)
+            right -= 2
+        }
+        if !row.trailing.isEmpty {
+            canvas.put(row.trailing, endingAt: right, y: line.y, style: row.trailingStyle)
+            right -= TerminalCanvas.width(of: row.trailing) + 2
+        }
+        if let tag = row.tag {
+            // Sizes are at most 10 characters, so the tags are in one column.
+            let color = tag == .safe ? Orbit.safe : tag == .review ? Orbit.caution : Orbit.dim
+            right = min(right, end - 11) - 8
+            canvas.pill(tag.title, x: right, y: line.y, style: TerminalStyle(foreground: color), color: Pixel.mix(canvas.ground(right, line.y), color, 0.16))
+            right -= 1
+        }
+        var style = row.style
+        if isCursor { style.isBold = true }
+        let start = x
+        if let label = row.label {
+            canvas.put(label, x: x, y: line.y, style: .dim)
+            x += 12
+        }
+        x += canvas.put(row.text, x: x, y: line.y, width: max(0, right - x), style: style, middle: true)
+        if !row.detail.isEmpty, right - x > 8 { canvas.put(row.detail, x: x + 2, y: line.y, width: right - x - 2, style: .dim, middle: true) }
+        if let share = row.share, hasLine {
+            let width = end - start, filled = Int((Double(width) * min(max(share, 0), 1)).rounded())
+            for column in 0..<max(width, 0) { canvas.edge(start + column, line.y + 1, "▔", column < filled ? row.color ?? Orbit.accent : Orbit.line) }
+        }
     }
 
     private func draw(_ dialog: TerminalDialog, on canvas: inout TerminalCanvas) {
-        let width = min(canvas.columns - 4, 84)
-        let inner = width - 6
+        // Nothing behind the question can be clicked.
+        targets = []
+        canvas.shade(0.55)
+        let width = min(canvas.columns - 4, 88), inner = width - 8
         var head: [(String, TerminalStyle)] = TerminalCanvas.wrap(dialog.title, to: inner).map { ($0, .bold) }
-        for line in dialog.lines { head += TerminalCanvas.wrap(line, to: inner).map { ($0, .plain) } }
+        for line in dialog.lines { head += TerminalCanvas.wrap(line, to: inner).map { ($0, .dim) } }
         if let warning = dialog.warning { head += TerminalCanvas.wrap(warning, to: inner).map { ($0, .caution) } }
-        head = Array(head.prefix(canvas.rows - 8))
-        let listHeight = min(dialog.rows.count, max(1, canvas.rows - head.count - 7))
-        let height = head.count + listHeight + (dialog.rows.isEmpty ? 4 : 5)
-        let left = (canvas.columns - width) / 2, top = max(0, (canvas.rows - height) / 2)
-
-        canvas.fill(x: left, y: top, width: width, height: height)
-        canvas.fill(x: left, y: top, width: width, "─", style: .dim)
-        canvas.fill(x: left, y: top + height - 1, width: width, "─", style: .dim)
-        for (corner, x, y) in [("╭", left, top), ("╮", left + width - 1, top), ("╰", left, top + height - 1), ("╯", left + width - 1, top + height - 1)] {
-            canvas.put(corner, x: x, y: y, style: .dim)
-        }
-        for y in top + 1..<top + height - 1 {
-            canvas.put("│", x: left, y: y, style: .dim)
-            canvas.put("│", x: left + width - 1, y: y, style: .dim)
-        }
-        for (line, (text, style)) in head.enumerated() { canvas.put(text, x: left + 3, y: top + 1 + line, style: style) }
+        head = Array(head.prefix(canvas.rows - 10))
+        let listHeight = min(dialog.rows.count, max(1, canvas.rows - head.count - 9))
+        let height = head.count + listHeight + (dialog.rows.isEmpty ? 6 : 7)
+        let box = Area(x: (canvas.columns - width) / 2, y: max(0, (canvas.rows - height) / 2), width: width, height: height)
+        canvas.card(box, Orbit.panel)
+        for (line, (text, style)) in head.enumerated() { canvas.put(text, x: box.x + 4, y: box.y + 1 + line, style: style) }
         dialogOffset = min(dialogOffset, max(0, dialog.rows.count - listHeight))
         for (line, row) in dialog.rows.dropFirst(dialogOffset).prefix(listHeight).enumerated() {
-            draw(row, isCursor: false, hasFocus: false, x: left + 2, y: top + head.count + 2 + line, width: width - 3, on: &canvas)
+            draw(row, isCursor: false, isChosenGroup: false, pane: "dialog", ground: Orbit.panel, edges: (false, false),
+                 at: Area(x: box.x + 2, y: box.y + head.count + 2 + line, width: width - 4, height: 1), hasLine: false, on: &canvas)
         }
-        var words: [String] = []
-        if dialog.isWorking {
-            words = ["Working…"]
-        } else {
-            if let confirm = dialog.confirm { words.append("y \(confirm)") }
-            if let option = dialog.option { words.append("\(option.key) \(option.words)") }
-            words.append(dialog.confirm == nil ? "Return close" : "Esc cancel")
+        addTarget(box, "dialog", wheel: { [weak self] _, step in self.map { $0.dialogOffset = max(0, $0.dialogOffset + step * 2) } })
+
+        if dialogOpened?.title != dialog.title { dialogOpened = (dialog.title, MapClock.now) }
+        let y = box.bottom - 4
+        guard !dialog.isWorking else {
+            canvas.put("Working…", x: box.x + 4, y: y + 1, style: .bold)
+            return
         }
-        if dialog.rows.count > listHeight { words.append("↑↓ \(dialogOffset + 1)-\(dialogOffset + listHeight) of \(dialog.rows.count)") }
-        canvas.put(words.joined(separator: "   "), x: left + 3, y: top + height - 2, style: .bold)
+        var x = box.x + 3
+        if let confirm = dialog.confirm {
+            x += 1 + button("y  \(confirm)", "confirm", x: x, y: y, width: TerminalCanvas.width(of: confirm) + 9, height: 3, isMain: true, on: &canvas) { [weak self] in
+                // The second half of a double click on the button that asked is not an answer.
+                if let opened = self?.dialogOpened, MapClock.now - opened.time > 0.4 { dialog.onConfirm() }
+            }
+        }
+        x += 1 + button(dialog.confirm == nil ? "Return  Close" : "Esc  Cancel", "close", x: x, y: y, width: 17, height: 3, on: &canvas) { [weak self] in self?.close(dialog) }
+        if let option = dialog.option {
+            let words = "\(option.key)  \(option.words)", room = box.right - x - 3
+            if room > 12 { button(TerminalCanvas.fit(words, to: room - 2), "option", x: x, y: y + 1, on: &canvas, action: option.press) }
+        } else if dialog.rows.count > listHeight {
+            canvas.put("\(dialogOffset + 1)-\(dialogOffset + listHeight) of \(dialog.rows.count)", endingAt: box.right - 4, y: y + 1, style: .dim)
+        }
     }
 
     private var help: TerminalDialog {
         let keys = [
             ("1-7", "Switch screens"), ("↑ ↓ j k", "Move"), ("Space", "Tick or untick; on the Disk Map, add to the Discard Pile"), ("Return", "Open"),
-            ("← →", "Out of and into a folder or a list"), ("m", "Move to the Trash or uninstall what is ticked; asks first"), ("u", "Put a History entry back"),
-            ("d", "Agent: decline the plan. Disk Map: scan the startup disk"), ("h", "Scan your home folder"), ("l", "Agent: show the item on the Disk Map"),
-            ("/", "Filter Clean and Uninstall"), ("f s", "Uninstall: which apps, and their order"), ("o", "Reveal in Finder"), ("r", "Scan again"), ("q", "Quit"),
+            ("← →", "Out of and into a folder or a list"), ("v", "Disk Map: Sunburst, Treemap or Cosmos"), ("m", "Move to the Trash or uninstall what is ticked; asks first"),
+            ("u", "Put a History entry back"), ("d", "Agent: decline the plan. Disk Map: scan the startup disk"), ("h", "Scan your home folder"),
+            ("l", "Agent: show the item on the Disk Map"), ("/", "Filter Clean and Uninstall"), ("f s", "Uninstall: which apps, and their order"),
+            ("o", "Reveal in Finder"), ("r", "Scan again"), ("q", "Quit"),
+            ("Mouse", "Click to choose and open, right click to tick, wheel to scroll or fly"),
         ]
         return TerminalDialog(
-            title: "Keys", rows: keys.map { TerminalRow(text: $0.0.padding(toLength: 9, withPad: " ", startingAt: 0) + $0.1) }, onClose: {}
+            title: "Keys", rows: keys.map { TerminalRow(text: $0.0.padding(toLength: 9, withPad: " ", startingAt: 0) + $0.1) }, onClose: { [weak self] in self?.showsHelp = false }
         )
     }
 

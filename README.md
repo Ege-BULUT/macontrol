@@ -111,7 +111,7 @@ macontrol comes with a command line tool, `mctl`, so an agent such as Claude Cod
 - **Agents move only what rebuilds itself.** `mctl apply` takes Safe items to the Trash. Everything else waits for your tick, and no command accepts an approval.
 - **Your rules file** holds standing answers: `never ~/projects`, `ask user-app-caches`, `allow claude-old-versions`. Open it from Settings.
 - **"Show me."** `mctl show` opens the plan in the app. `mctl spotlight` lights up one folder on the Disk Map with a note.
-- **The same app in a terminal.** `mctl tui` has the same screens, words and number keys, with the Disk Map as a treemap.
+- **The same app in a terminal.** `mctl tui` has the same screens, words and number keys, the mouse, and all three Disk Map views with their flights.
 - **MCP.** `mctl mcp` serves the same commands to MCP clients.
 
 Setup and exact limits: [docs/AGENT-ACCESS.md](docs/AGENT-ACCESS.md). For agents: [skills/macontrol/SKILL.md](skills/macontrol/SKILL.md).

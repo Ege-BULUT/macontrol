@@ -12,7 +12,7 @@ What changed in each release. Releases before 1.0 are previews.
 - Agent, a new section (⌘7): plans agents prepared, with why each item was chosen, what changes without it, how to put it back, and the disk before and after. Only you can approve Review items and anything outside the catalog.
 - A rules file for agents, opened from Settings: `never`, `ask` and `allow` lines, and an optional line that lets agents ask you on your phone through OpenCommunicate.
 - Spotlight: an agent can point at one folder on the Disk Map, or one app in Uninstall, with a note.
-- `mctl tui`: the app's seven sections in a terminal, with the Disk Map as a treemap. Hardcore mode and administrator removals stay in the app.
+- `mctl tui`: the app's seven sections in a terminal, for the mouse and the keyboard, with the three Disk Map views and the flights between folders. Hardcore mode and administrator removals stay in the app.
 - Clean finds what coding agents leave behind: old Claude Code versions (the two newest stay), Playwright and Puppeteer browsers, uv's cache and Hugging Face downloads. Claude Code and Codex conversations are listed but never cleaned.
 - `mctl projects` finds dependencies, build output and git worktrees in project folders, and `mctl grew` shows which folders grew since the last look.
 - History names the agent and its reason for items an agent proposed.
