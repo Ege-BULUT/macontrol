@@ -91,7 +91,7 @@ codesign -d -r- build/Macontrol.app     # designated => identifier "dev.macontro
    codesign --verify --strict --test-requirement="=$(sed -n "s/.*RELEASE_REQUIREMENT: '\(.*\)'/\1/p" .github/workflows/release.yml)" build/Macontrol.app
    ditto -c -k --norsrc --noextattr --keepParent build/Macontrol.app dist/Macontrol-0.2.0.zip
    gh run download --name windows --dir dist/windows "$(gh run list --workflow windows.yml --commit "$(git rev-parse HEAD)" --json databaseId --jq '.[0].databaseId')"
-   mv dist/windows/dist/*.zip dist/
+   find dist/windows -name '*.zip' -exec mv {} dist/ \;
    (cd dist && for zip in *-0.2.0*.zip; do shasum -a 256 "$zip" > "$zip.sha256"; done)
    ```
 
