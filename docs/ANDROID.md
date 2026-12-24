@@ -14,7 +14,7 @@ Download `macontrol-android-<version>.apk` from the [releases](https://github.co
 |---|---|---|
 | Disk Map: Sunburst, Treemap, Cosmos, flights, Discard Pile | Yes | Yes, for your files and memory cards. Android closes each app's private storage to every other app |
 | Clean | Caches, logs, build data | Thumbnails, app installers, unfinished downloads, messaging media, logs, folders of removed apps. Caches inside apps go all at once, through Android's own dialog |
-| Duplicates | Your home folder or any folder | Your files, of 100 KB and more. Hidden files, code projects and apps' caches and databases are left out |
+| Duplicates | Your home folder or any folder | Your files, of 100 KB and more. Hidden files, folders with a Git repository, and apps' caches and databases are left out |
 | Uninstall | With leftovers | With leftovers. Android asks once more |
 | Debloat | Removes Apple's optional apps | Android lets no app remove what came with the phone. macontrol opens the page where you can disable it, and shows the `adb` command that removes it for you |
 | Startup | A switch for each item | A list of the apps that start with the phone. Android lets no app switch that, so macontrol opens the page where you can |
@@ -33,7 +33,9 @@ If you uninstall macontrol, the folder and what is in it stay. Any file manager 
 
 Duplicates compares files byte for byte, never by name. One file of a group always stays: the last one can't be ticked. Right before a copy moves, macontrol compares it once more with the one that stays, and leaves it where it is when they differ, when the other one is gone, or when it is in the Trash.
 
-A chat shows a photo from its own folder. If that is the copy you remove, the chat can no longer open it.
+Of several copies, macontrol suggests keeping one that the phone rings with (`Alarms`, `Ringtones`, `Notifications`), then one in the gallery or in Documents, then the older one.
+
+Some apps look for a file in their own folder: a chat shows a photo from there, a game or a music player its own data. If that is the copy you remove, the app can no longer find it.
 
 ## Apps that start with the phone
 

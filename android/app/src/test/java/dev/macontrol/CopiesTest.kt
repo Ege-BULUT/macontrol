@@ -11,6 +11,7 @@ import dev.macontrol.safety.Outcome.State
 import dev.macontrol.safety.Protected
 import dev.macontrol.safety.Trash
 import dev.macontrol.safety.TrashItem
+import dev.macontrol.safety.toRemove
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -46,10 +47,10 @@ class CopiesTest {
         return file
     }
 
+    private fun scan() = ScanTree(storage.toString()).also { Scanner().scan(storage, it, 0); it.finish() }
+
     private fun find(): List<List<String>> {
-        val tree = ScanTree(storage.toString())
-        Scanner().scan(storage, tree, 0)
-        tree.finish()
+        val tree = scan()
         return CopyFinder(tree).find().groups.map { group -> group.files.map { tree.filePath(it).removePrefix("$storage/") } }
     }
 
@@ -78,13 +79,65 @@ class CopiesTest {
         assertEquals(listOf(listOf("Pictures/trip.jpg", "DCIM/Camera/trip (1).jpg", "Download/older.jpg", "Download/trip.jpg", "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/IMG-1.jpg")), find())
     }
 
+    /** The bugs they catch: the alarm loses its sound, and the word "copyright" makes a file the one that goes. */
+    @Test fun suggestsKeepingWhatThePhoneRingsWith() {
+        file("Music/Morning.mp3", date = 1_600_000_000_000)
+        file("Alarms/Morning.mp3")
+        assertEquals(listOf(listOf("Alarms/Morning.mp3", "Music/Morning.mp3")), find())
+    }
+
+    @Test fun onlyAWholeWordNamesACopy() {
+        file("Documents/The-Copyright-Act.pdf", date = 1_600_000_000_000)
+        file("Documents/scan.pdf")
+        file("Documents/act copy 2.pdf", date = 1_500_000_000_000)
+        assertEquals(listOf(listOf("Documents/The-Copyright-Act.pdf", "Documents/scan.pdf", "Documents/act copy 2.pdf")), find())
+    }
+
+    /** Without the names of the files that stay, the Trash compares nothing, and nobody would notice. */
+    @Test fun everyCopyGoesWithTheNameOfOneThatStays() {
+        for (name in listOf("a", "b", "c")) file("DCIM/$name.jpg")
+        for (name in listOf("x", "y")) file("Movies/$name.mp4", 300_000)
+        val tree = scan()
+        val copies = CopyFinder(tree).find()
+        // Also when the one that macontrol would keep goes.
+        val ticked = copies.groups.flatMapTo(HashSet()) { group -> group.files.filter { tree.name(it) != "b.jpg" && tree.name(it) != "y.mp4" } }
+        val items = copies.toRemove(tree, ticked)
+        assertEquals(mapOf("a.jpg" to "b.jpg", "c.jpg" to "b.jpg", "x.mp4" to "y.mp4"), items.associate { it.path.fileName.toString() to it.copy?.fileName?.toString() })
+        assertTrue(items.all { it.path.parent == it.copy?.parent })
+        assertEquals(3, trash.remove(items).moved.size)
+        assertEquals(setOf("DCIM/b.jpg", "Movies/y.mp4"), scan().let { left -> left.findAll(listOf("$storage/DCIM/b.jpg", "$storage/DCIM/a.jpg", "$storage/Movies/y.mp4", "$storage/none/x")).map { left.filePath(it).removePrefix("$storage/") }.toSet() })
+    }
+
+    /** A file that could not be read is told; one that is gone is not. */
+    @Test fun countsWhatItCouldNotRead() {
+        val files = listOf("a", "b", "c", "d").map { file("DCIM/$it.jpg") }
+        val tree = scan()
+        assertTrue(files[2].toFile().setReadable(false))
+        Files.delete(files[3])
+        val copies = CopyFinder(tree).find()
+        assertEquals(listOf("a.jpg", "b.jpg"), copies.groups.single().files.map(tree::name))
+        assertEquals(1, copies.unread)
+        assertFalse(CopyFinder.areCopies(files[0], files[2]))
+    }
+
+    /** Without it: hundreds of large files, and no way to end it. */
+    @Test fun stopLeavesTheRestWhereItIs() {
+        val stays = file("DCIM/a.jpg")
+        val copies = listOf("b", "c", "d").map { file("Download/$it.jpg") }
+        var done = 0
+        val report = trash.remove(copies.map { item(it, stays) }, isStopped = { done > 0 }) { done = it }
+        assertEquals(listOf(null, "You stopped it", "You stopped it"), report.outcomes.map { it.message })
+        // In the middle of the comparison, too.
+        var asked = 0
+        assertEquals("You stopped it", trash.remove(listOf(item(copies[2], stays)), isStopped = { asked++ > 0 }).outcomes.single().message)
+        assertTrue(!Files.exists(copies[0]) && Files.exists(copies[1]) && Files.exists(copies[2]))
+    }
+
     /** The bug it catches: two long videos, and nothing moves on the screen until both are read. */
     @Test fun saysHowFarItIs() {
         file("DCIM/a.mp4", 20_000_000)
         file("DCIM/b.mp4", 20_000_000)
-        val tree = ScanTree(storage.toString())
-        Scanner().scan(storage, tree, 0)
-        tree.finish()
+        val tree = scan()
         val told = ArrayList<Long>()
         CopyFinder(tree).find { done, of -> told.add(done); assertEquals(40_000_000L, of) }
         assertEquals(0L, told.first())
@@ -134,7 +187,7 @@ class CopiesTest {
     @Test fun aFileDeletedDuringTheComparisonIsNoCopy() {
         for (which in 0..1) {
             val files = listOf(file("one.bin"), file("two.bin"))
-            assertTrue(CopyFinder.areCopies(files[0], files[1]) {})
+            assertTrue(CopyFinder.areCopies(files[0], files[1]))
             assertFalse(CopyFinder.areCopies(files[0], files[1]) { Files.delete(files[which]) })
         }
     }

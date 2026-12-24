@@ -33,6 +33,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -86,6 +88,10 @@ fun Root(model: Model, activity: MainActivity) = MacontrolTheme {
     // A new scan numbers its files anew, so nothing the map knew of the last one may stay.
     val map = remember(model.tree) { MapState(MapStyle.entries.getOrElse(settings.getInt("map", 0)) { MapStyle.SUNBURST }) }
     LaunchedEffect(map.style) { settings.edit().putInt("map", map.style.ordinal).apply() }
+    // Reading many large files takes minutes, and a phone that falls asleep over it stops the app.
+    val view = LocalView.current
+    val isBusy = model.comparing != null || model.removal?.isWorking == true
+    SideEffect { view.keepScreenOn = isBusy }
     val actions = remember { Actions(model, activity, { page = it; app = null }, { id -> app = id; if (id != null && page !in Tab.APPS.pages) page = Page.UNINSTALL }) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.window)) {
@@ -174,7 +180,7 @@ private fun HardcoreQuestion(cancel: () -> Unit, turnOn: () -> Unit) = AlertDial
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
             Text("macontrol will delete permanently instead of moving to the Trash.", color = colors.text, style = Type.body)
             for (line in listOf(
-                "Nothing goes to the Trash, and History can't put anything back.", "It stays on for Clean, Uninstall and Disk Map until you turn it off or macontrol closes. An agent's plans still go to the Trash.",
+                "Nothing goes to the Trash, and History can't put anything back.", "It stays on for Clean, Duplicates, Uninstall and Disk Map until you turn it off or macontrol closes. An agent's plans still go to the Trash.",
                 "macontrol still never deletes the phone's own folders (DCIM, Download, Android…) or anything that changed since the scan. Files you pick inside them are deleted for good.",
             )) Text("•  $line", color = colors.quiet, style = Type.body)
             Text("Back up your photos first. A mistake here can't be fixed from inside macontrol.", color = colors.text, style = Type.strong)

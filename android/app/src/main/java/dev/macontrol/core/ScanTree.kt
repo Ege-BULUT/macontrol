@@ -128,6 +128,12 @@ class ScanTree(val rootPath: String, rootName: String = rootPath.trimEnd('/').su
         return node
     }
 
+    /** `find` for many at once: goes through each of their folders one time only. */
+    fun findAll(paths: List<String>): List<Int> = paths.groupBy { it.substringBeforeLast('/') }.flatMap { (folder, inside) ->
+        val wanted = inside.mapTo(HashSet()) { it.substringAfterLast('/') }
+        find(folder)?.let { children(it).filter { child -> names[child] in wanted } }.orEmpty()
+    }
+
     /** Takes a node out of the sizes around it. */
     fun remove(node: Int) {
         if (node == 0 || isRemoved(node)) return

@@ -1,7 +1,9 @@
 package dev.macontrol.safety
 
 import dev.macontrol.core.Contents
+import dev.macontrol.core.Copies
 import dev.macontrol.core.CopyFinder
+import dev.macontrol.core.ScanTree
 import dev.macontrol.core.Stamp
 import org.json.JSONException
 import org.json.JSONObject
@@ -27,6 +29,10 @@ import java.util.UUID
 class TrashItem(val path: Path, val stamp: Stamp, val contents: Contents, val reason: String? = null, val idle: Long = 0, val copy: Path? = null) {
     val bytes get() = contents.bytes
 }
+
+/** The ticked copies, each with the file of its group that stays. */
+fun Copies.toRemove(tree: ScanTree, ticked: Set<Int>): List<TrashItem> =
+    chosen(ticked).map { (node, stays) -> TrashItem(Paths.get(tree.filePath(node)), tree.stamp(node), tree.contents(node), copy = Paths.get(tree.filePath(stays))) }
 
 /** What happened to one item. `message` says why it was not moved. */
 class Outcome(val path: Path, val bytes: Long, val state: State, val message: String? = null) {
@@ -78,14 +84,16 @@ class Trash(val protected: Protected, private val journal: Path, private val now
     /**
      * Checks and moves each item on its own; one that can't go doesn't stop the others. `isPermanent` (hardcore mode) takes
      * the same way and then deletes from the Trash, so an interrupted delete never leaves half a folder in its place.
+     * `onProgress` hears how many are done. Once `isStopped`, the rest stays where it is.
      */
-    fun remove(items: List<TrashItem>, isPermanent: Boolean = false, agent: String? = null): Report = synchronized(LOCK) {
+    fun remove(items: List<TrashItem>, isPermanent: Boolean = false, agent: String? = null, isStopped: () -> Boolean = { false }, onProgress: (Int) -> Unit = {}): Report = synchronized(LOCK) {
         val batch = UUID.randomUUID().toString()
         val folders = HashMap<Path, Path>()
         Files.deleteIfExists(reserve)
-        Report(batch, items.map { item ->
+        Report(batch, items.mapIndexed { index, item ->
+            onProgress(index)
             try {
-                remove(item, batch, folders, isPermanent, agent)
+                remove(item, batch, folders, isPermanent, agent, isStopped)
             } catch (error: IOException) {
                 Outcome(item.path, item.bytes, Outcome.State.NOT_MOVED, words(error))
             }
@@ -96,8 +104,9 @@ class Trash(val protected: Protected, private val journal: Path, private val now
         }
     }
 
-    private fun remove(item: TrashItem, batch: String, folders: HashMap<Path, Path>, isPermanent: Boolean, agent: String?): Outcome {
+    private fun remove(item: TrashItem, batch: String, folders: HashMap<Path, Path>, isPermanent: Boolean, agent: String?, isStopped: () -> Boolean): Outcome {
         fun refused(reason: String) = Outcome(item.path, item.bytes, Outcome.State.NOT_MOVED, reason)
+        if (isStopped()) return refused(STOPPED)
         val there = Stamp.of(item.path) ?: return refused("Already gone")
         protected.refusal(item.path)?.let { return refused(it) }
         if (!item.stamp.matches(there)) return refused("It changed since the scan. Scan again")
@@ -108,7 +117,8 @@ class Trash(val protected: Protected, private val journal: Path, private val now
             if (now().toEpochMilli() - maxOf(contents.newest, there.changed) in 0 until item.idle) return refused("It changed a moment ago and may be in use")
         }
         // A copy in the Trash is no copy: it goes with the next emptying.
-        if (item.copy != null && (protected.refusal(item.copy) != null || !CopyFinder.areCopies(item.path, item.copy))) return refused("${item.copy.fileName}, which was to stay, is no longer an exact copy of it")
+        if (item.copy != null && (protected.refusal(item.copy) != null || !CopyFinder.areCopies(item.path, item.copy, isStopped)))
+            return refused(if (isStopped()) STOPPED else "${item.copy.fileName}, which was to stay, is no longer an exact copy of it")
         val volume = protected.volumes.first { item.path.startsWith(it) }
         val target = free(folders.getOrPut(volume) { batchFolder(volume) }, item.path.fileName.toString())
         val line = JSONObject()
@@ -264,6 +274,7 @@ class Trash(val protected: Protected, private val journal: Path, private val now
     }
 
     companion object {
+        private const val STOPPED = "You stopped it"
         const val FOLDER = CopyFinder.TRASH_FOLDER
         /** One for every `Trash`: each has the volumes of its moment, but they share the folder and the journal. */
         private val LOCK = Any()

@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -16,6 +16,10 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -47,8 +51,8 @@ fun RemovalSheet(model: Model, removal: Removal) = ModalBottomSheet(
         }
         Line()
         LazyColumn(Modifier.weight(1f, fill = false)) {
-            items(removal.items) { item ->
-                val outcome = report?.outcomes?.firstOrNull { it.path == item.path }
+            itemsIndexed(removal.items) { index, item ->
+                val outcome = report?.outcomes?.get(index)
                 ItemRow(
                     item.path.fileName.toString(), item.path.parent.toString(), item.bytes, leading = { Icon(if (item.stamp.isFolder) Icons.folder else Icons.file, null, Modifier.size(24.dp), colors.quiet) },
                     notes = {
@@ -71,7 +75,10 @@ fun RemovalSheet(model: Model, removal: Removal) = ModalBottomSheet(
             if (report != null) return@Row MainButton("Done", Modifier.weight(1f)) { model.show(null) }
             if (removal.isWorking) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                return@Row Text(if (removal.isPermanent) "Deleting…" else "Moving…", color = colors.text, style = Type.body)
+                val all = removal.items.size
+                Text((if (removal.isPermanent) "Deleting…" else "Moving…") + if (all > 1) " ${minOf(removal.done + 1, all)} of $all" else "", Modifier.weight(1f), colors.text, style = Type.body)
+                var isStopped by remember { mutableStateOf(false) }
+                return@Row SideButton(if (isStopped) "Stopping…" else "Stop", isEnabled = !isStopped) { isStopped = true; removal.isStopped = true }
             }
             SideButton("Cancel", Modifier.weight(1f)) { model.show(null) }
             MainButton(if (removal.isPermanent) "Delete Permanently" else "Move to Trash", Modifier.weight(1.4f), isDanger = removal.isPermanent) { model.confirm(removal) }

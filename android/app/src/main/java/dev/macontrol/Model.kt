@@ -33,6 +33,7 @@ import dev.macontrol.safety.Protected
 import dev.macontrol.safety.Report
 import dev.macontrol.safety.Trash
 import dev.macontrol.safety.TrashItem
+import dev.macontrol.safety.toRemove
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +61,10 @@ class Progress(val files: Int, val bytes: Long)
 class Removal(val items: List<TrashItem>, val isPermanent: Boolean, /** The plan it carries out. */ val plan: Plan? = null) {
     val bytes = items.sumOf { it.bytes }
     var isWorking by mutableStateOf(false)
+    /** How many of the items are done. */
+    var done by mutableStateOf(0)
+    /** The person wants no more of them to go. */
+    @Volatile var isStopped = false
     var report by mutableStateOf<Report?>(null)
     /** Space that came back, measured. */
     var freed = 0L
@@ -266,7 +271,7 @@ class Model(private val app: Application) {
 
     fun removalOfCopies(): Removal? {
         val tree = tree ?: return null
-        val items = copies?.chosen(tickedCopies).orEmpty().map { (node, stays) -> TrashItem(Paths.get(tree.filePath(node)), tree.stamp(node), tree.contents(node), copy = Paths.get(tree.filePath(stays))) }
+        val items = copies?.toRemove(tree, tickedCopies).orEmpty()
         return if (items.isEmpty()) null else Removal(items, isHardcore)
     }
 
@@ -317,11 +322,16 @@ class Model(private val app: Application) {
         scope.launch {
             measure()
             val before = free
-            val report = withContext(Dispatchers.IO) { trash.remove(removal.items, removal.isPermanent, removal.plan?.agent) }
+            val report = withContext(Dispatchers.IO) { 
+                var shown = 0L
+                trash.remove(removal.items, removal.isPermanent, removal.plan?.agent, { removal.isStopped }) { done ->
+                    val now = System.nanoTime()
+                    if (now - shown > 100_000_000) { shown = now; scope.launch { removal.done = done } }
+                }
+            }
             val known = tree
             known?.let { tree ->
-                // Looks through every folder on the way, for each of them.
-                val gone = withContext(Dispatchers.Default) { report.moved.mapNotNull { tree.find(it.path.toString()) } }
+                val gone = withContext(Dispatchers.Default) { tree.findAll(report.moved.map { it.path.toString() }) }
                 gone.forEach(tree::remove)
                 junk = junk.filter { !tree.isRemoved(it.node) }
                 ticked = ticked.filterTo(HashSet()) { !tree.isRemoved(it) }

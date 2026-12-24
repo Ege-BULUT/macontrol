@@ -21,7 +21,7 @@ import dev.macontrol.core.CopyGroup
 import dev.macontrol.core.countText
 import dev.macontrol.core.sizeText
 
-private val SCOPE = "Compares every byte of files of ${sizeText(CopyFinder.SMALLEST)} and more. Leaves out hidden files, code projects, and the caches and databases of apps."
+private val SCOPE = "Compares every byte of files of ${sizeText(CopyFinder.SMALLEST)} and more. Leaves out hidden files, folders with a Git repository, and the caches and databases of apps."
 
 /** Files that are on the phone more than once. Nothing is ticked before the person does it, and one of each always stays. */
 @Composable
@@ -49,7 +49,7 @@ fun CopiesScreen(model: Model, actions: Actions) = Column(Modifier.fillMaxSize()
             Column(Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(top = 14.dp)) {
                 Text("${sizeText(copies.extra)} in copies", color = colors.text, style = Type.heading)
                 Quiet("${if (copies.groups.size == 1) "1 file has" else "${copies.groups.size} files have"} exact copies. One of each always stays.$unread")
-                Quiet("A chat can no longer open its file when that is the copy that goes.", Modifier.padding(top = 4.dp))
+                Quiet("An app that looks for its file in its own folder, such as a chat, a game or a music player, can no longer find it when that is the copy that goes.", Modifier.padding(top = 4.dp))
                 val isAll = model.tickedCopies == copies.suggested
                 LinkButton(if (isAll) "Deselect All" else "Select All Copies", Modifier.align(Alignment.End)) { model.tickedCopies = if (isAll) emptySet() else copies.suggested }
             }
@@ -83,7 +83,8 @@ private fun CopyRow(model: Model, group: CopyGroup, node: Int, actions: Actions)
             Modifier.toggleable(isTicked, canTick, Role.Checkbox) { model.tickedCopies = if (it) model.tickedCopies + node else model.tickedCopies - node },
             leading = { CheckMark(isTicked, canTick) },
             notes = { if (!canTick) Note("Stays: it is the last one", Icons.lock, colors.safe) else if (node == group.files.first()) Quiet("Suggested to keep") },
-            trailing = { ToolButton(Icons.forward, "Open ${tree.name(node)}", colors.quiet) { actions.view(path) } },
+            // Android lets an app hand over files of the phone's own storage only.
+            trailing = { if (model.volume?.isPrimary == true) ToolButton(Icons.forward, "Open ${tree.name(node)}", colors.quiet) { actions.view(path) } },
         )
         Line(inset = true)
     }

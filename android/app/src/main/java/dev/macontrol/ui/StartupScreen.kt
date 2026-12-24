@@ -1,5 +1,6 @@
 package dev.macontrol.ui
 
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.macontrol.Model
 import dev.macontrol.apps.PreinstalledApps
 import dev.macontrol.apps.Starter
@@ -23,6 +27,9 @@ import dev.macontrol.apps.memory
 import dev.macontrol.core.countText
 import dev.macontrol.core.sizeText
 import kotlinx.coroutines.delay
+
+/** Where Android has the switch, in its own words. */
+private val LIMIT = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) "With background usage turned off, under battery usage," else "With its battery use set to Restricted,"
 
 private fun words(state: Starter.State) = when (state) {
     Starter.State.STARTS -> "Starts with the phone"
@@ -36,15 +43,15 @@ fun StartupScreen(model: Model, actions: Actions) = Column(Modifier.fillMaxSize(
     Parts(Page.STARTUP, actions)
     val all = model.starters ?: return@Column
     val own = all.filter { !it.isSystem }
-    val (stopped, starting) = own.partition { it.state == Starter.State.STOPPED }
+    val (starting, held) = own.partition { it.state == Starter.State.STARTS }
     LazyColumn(Modifier.weight(1f)) {
         item("head") {
             Column(Modifier.padding(horizontal = EDGE, vertical = 14.dp)) {
-                Text(if (starting.isEmpty()) "None of your apps starts with the phone" else "${countText(starting.size, "app")} of yours ${if (starting.size == 1) "starts" else "start"} with the phone", color = colors.text, style = Type.heading)
+                Text(if (starting.isEmpty()) (if (held.any { it.state == Starter.State.LIMITED }) "Your apps are all held back" else "None of your apps starts with the phone") else "${countText(starting.size, "app")} of yours ${if (starting.size == 1) "starts" else "start"} with the phone", color = colors.text, style = Type.heading)
                 Quiet("Android lets only you change this. Pick an app to see how. Some phone makers hold apps back on their own, which macontrol can't see.")
             }
         }
-        for ((title, section) in listOf("Your apps" to starting, "Stopped" to stopped, "Came with the phone" to all.filter { it.isSystem })) if (section.isNotEmpty()) {
+        for ((title, section) in listOf("Your apps" to starting, "Held back" to held, "Came with the phone" to all.filter { it.isSystem })) if (section.isNotEmpty()) {
             item(title) { SectionTitle(title, countText(section.size, "app")); Line() }
             items(section, { it.id }) { app ->
                 AppLine(model, app.id, app.name, if (app.isSystem && app.state == Starter.State.STARTS) PreinstalledApps.note(app.id)?.what ?: app.id else words(app.state)) {
@@ -68,10 +75,10 @@ fun StartupCard(app: Starter, actions: Actions) = Card(Modifier.padding(horizont
     Text(words(app.state), color = colors.text, style = Type.heading)
     Quiet(
         when (app.state) {
-            Starter.State.STOPPED -> "Android does not start it with the phone, and it gets no messages, until you open it again."
-            Starter.State.LIMITED -> "Android may still start it, but lets it do little until you open it. Force stop on Android's page keeps it from starting at all until then."
-            Starter.State.STARTS -> "Android's page for it has two ways to hold it back. Force stop keeps it from starting until you next open it. With background usage turned off, under battery usage, it may still start " +
-                "but can do little until you open it. Either way its messages may come late, or only when you open it."
+            Starter.State.STOPPED -> "Android does not start it with the phone until you open it again. Until then it gets no messages, and its alarms and reminders stay silent."
+            Starter.State.LIMITED -> "Android may still start it, but lets it do little until you open it. Force stop on Android's page keeps it from starting at all until then, and its alarms and reminders stay silent."
+            Starter.State.STARTS -> "Android's page for it has two ways to hold it back. Force stop keeps it from starting until you next open it, and until then its alarms and reminders stay silent. " +
+                "$LIMIT it may still start but can do little until you open it. Either way its messages may come late, or only when you open it."
         },
         Modifier.padding(top = 6.dp),
     )
@@ -82,7 +89,9 @@ fun StartupCard(app: Starter, actions: Actions) = Card(Modifier.padding(horizont
 @Composable
 fun MemoryScreen(model: Model, actions: Actions) = Column(Modifier.fillMaxSize()) {
     Parts(Page.MEMORY, actions)
-    val memory by produceState(model.apps.memory()) { while (true) { delay(2000); value = model.apps.memory() } }
+    val owner = LocalLifecycleOwner.current
+    // Not while the app is out of sight.
+    val memory by produceState(model.apps.memory(), owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { value = model.apps.memory(); delay(2000) } } }
     LazyColumn(Modifier.weight(1f)) {
         item("head") {
             Card(Modifier.padding(horizontal = 12.dp, vertical = 14.dp)) {
@@ -100,10 +109,10 @@ fun MemoryScreen(model: Model, actions: Actions) = Column(Modifier.fillMaxSize()
             Column {
                 SectionTitle("Opened in the last day", recent?.let { countText(it.size, "app") })
                 Quiet(
-                    "Android tells no app how much memory another one holds, and macontrol closes none. You can: Force stop on Android's page ends an app. It gets no messages until you open it again.",
+                    "Android tells no app how much memory another one holds, and macontrol closes none. You can: Force stop on Android's page ends an app. Until you open it again it gets no messages, and its alarms and reminders stay silent.",
                     Modifier.padding(horizontal = EDGE).padding(bottom = 12.dp),
                 )
-                if (recent == null) SideButton("Allow Usage Access…", Modifier.padding(horizontal = EDGE)) { actions.askForUsage() } else Line()
+                if (!model.canReadUsage) SideButton("Allow Usage Access…", Modifier.padding(horizontal = EDGE)) { actions.askForUsage() } else Line()
             }
         }
         if (recent?.isEmpty() == true) item("none") { Quiet("None that could be stopped.", Modifier.padding(horizontal = EDGE, vertical = 16.dp)) }
