@@ -1,6 +1,6 @@
 # Builds, signs and publishes Macontrol when a v* tag is pushed (docs/RELEASING.md).
-# Tags only: the repo is private and macOS minutes count 10x against the free 2,000 a month.
-# Tests run locally before tagging; CI tests come once the repo is public.
+# Runs only when the repository variable MACONTROL_RELEASE_ON_GITHUB is "true", which needs the signing key in the
+# secrets. Without it the maintainer signs and publishes from their Mac. Tests run locally before tagging.
 name: Release
 
 on:
@@ -17,13 +17,14 @@ defaults:
 
 jobs:
   release:
+    if: vars.MACONTROL_RELEASE_ON_GITHUB == 'true'
     runs-on: macos-26          # arm64, GA
-    timeout-minutes: 15        # a hang (codesign waiting on a prompt) bills 10x
+    timeout-minutes: 15        # a hang: codesign waiting on a prompt
     env:
       # The designated requirement macOS stores with each user's Full Disk Access grant. A release
       # signed with any other certificate fails the check below. A new certificate needs a commit here
       # (docs/RELEASING.md, "If the key leaks").
-      RELEASE_REQUIREMENT: 'identifier "dev.macontrol.Macontrol" and certificate leaf = H"2b40c1b6e6a9e1c2f8c7f8a4aa582ed22010cbaf"'
+      RELEASE_REQUIREMENT: 'identifier "dev.macontrol.Macontrol" and certificate leaf = H"bf99ec6db9005a957b380c94f56fe41e1fcd4f2a"'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

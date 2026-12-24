@@ -15,8 +15,7 @@ Only the latest 0.x preview gets fixes. Older previews are not patched: download
 
 Report privately. Do not open a public issue, pull request or discussion.
 
-- **Once the repository is public:** use GitHub's private vulnerability reporting (the **Security** tab, then **Report a vulnerability**).
-- **Until then:** email **egebulut.iletisim@outlook.com** with "macontrol security" in the subject.
+- Email **egebulut.iletisim@outlook.com** with "macontrol security" in the subject.
 
 Please include:
 
