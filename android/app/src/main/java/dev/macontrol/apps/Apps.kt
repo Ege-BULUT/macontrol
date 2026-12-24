@@ -6,6 +6,7 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Process
 import android.os.storage.StorageManager
 import dev.macontrol.core.Flag
@@ -33,8 +34,9 @@ class Apps(private val context: Context) {
         val canRead = hasUsageAccess
         val end = System.currentTimeMillis()
         val used = if (canRead) context.getSystemService(UsageStatsManager::class.java).queryAndAggregateUsageStats(end - 2 * 365 * 86_400_000L, end) else emptyMap()
-        return packages.getInstalledApplications(0).map { info ->
-            val entry = packages.getPackageInfo(info.packageName, 0)
+        return packages.getInstalledApplications(0).mapNotNull { info ->
+            // Removed while this runs.
+            val entry = try { packages.getPackageInfo(info.packageName, 0) } catch (_: PackageManager.NameNotFoundException) { return@mapNotNull null }
             val size = if (!canRead) null else try {
                 stats.queryStatsForPackage(StorageManager.UUID_DEFAULT, info.packageName, Process.myUserHandle())
             } catch (_: IOException) { null } catch (_: PackageManager.NameNotFoundException) { null }
@@ -46,6 +48,12 @@ class Apps(private val context: Context) {
             )
         }.sortedBy { it.name.lowercase() }
     }
+
+    /** Names of the apps whose files are not leftovers. Since Android 15 an app can be archived: gone, but its files wait for it. */
+    fun ids(): Set<String> = (
+        if (Build.VERSION.SDK_INT < 35) packages.getInstalledApplications(0)
+        else packages.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_ARCHIVED_PACKAGES))
+        ).mapTo(HashSet()) { it.packageName }
 
     fun icon(id: String) = try { packages.getApplicationIcon(id) } catch (_: PackageManager.NameNotFoundException) { null }
 }

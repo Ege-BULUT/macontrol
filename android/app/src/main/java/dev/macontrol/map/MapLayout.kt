@@ -93,7 +93,8 @@ class MapLayout(val key: LayoutKey, val elements: List<MapElement>, val topLevel
         private fun empty(key: LayoutKey) = MapLayout(key, emptyList(), IntRange.EMPTY, 0)
 
         private fun cosmos(tree: ScanTree, key: LayoutKey): MapLayout {
-            if (key.width <= 0 || key.height <= 0) return empty(key)
+            // Too low for a skyline, as in a small window beside another app.
+            if (key.width < 80 || key.height < 80) return empty(key)
             val picture = CosmosPainter.picture(tree, key.focus, key.width / PIXEL, key.height / PIXEL, 8 / PIXEL, 16 / PIXEL)
             val count = picture.things.size
             val elements = picture.things.mapIndexed { index, thing ->

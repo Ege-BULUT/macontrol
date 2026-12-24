@@ -3,6 +3,7 @@ package dev.macontrol.agent
 import dev.macontrol.clean.Catalog
 import dev.macontrol.clean.Rule
 import dev.macontrol.clean.Safety
+import dev.macontrol.core.Contents
 import dev.macontrol.core.ScanTree
 import dev.macontrol.core.Stamp
 import dev.macontrol.safety.Outcome
@@ -21,16 +22,19 @@ class Plan(val id: String, val title: String, val agent: String, val created: Lo
 
     /** `hold` says why it can't be ticked. `result` is set once the plan was carried out. */
     class Item(
-        val path: Path, val stamp: Stamp?, val bytes: Long, val why: String?, val rule: Rule?, val hold: String?, val isTicked: Boolean, val result: String? = null,
+        val path: Path, val stamp: Stamp, val contents: Contents, val why: String?, val rule: Rule?, val hold: String?, val isTicked: Boolean, val result: String? = null,
     ) {
         val safety get() = rule?.safety ?: Safety.REVIEW
-        fun ticked(isTicked: Boolean) = Item(path, stamp, bytes, why, rule, hold, isTicked, result)
-        fun with(result: String) = Item(path, stamp, bytes, why, rule, hold, isTicked, result)
+        val bytes get() = contents.bytes
+        fun ticked(isTicked: Boolean) = Item(path, stamp, contents, why, rule, hold, isTicked, result)
+        fun with(result: String) = Item(path, stamp, contents, why, rule, hold, isTicked, result)
     }
 
     val chosen get() = items.filter { it.isTicked && it.hold == null }
 
     fun toggled(path: Path) = copy(items.map { if (it.path == path && it.hold == null) it.ticked(!it.isTicked) else it }, state)
+    /** Ticks as they were, by path, for a plan that is read again. */
+    fun ticked(before: Map<String, Boolean>) = copy(items.map { if (it.hold == null) it.ticked(before[it.path.toString()] ?: it.isTicked) else it }, state)
     fun declined() = copy(items, State.DECLINED)
     fun done(outcomes: List<Outcome>): Plan {
         val results = outcomes.associateBy { it.path }
@@ -57,31 +61,36 @@ class Plan(val id: String, val title: String, val agent: String, val created: Lo
     companion object {
         /**
          * Reads what an agent sent: `{"title", "agent", "items": [{"path", "reason"}], "rules": ["installers"]}`. Sizes, rules
-         * and what may move are looked up here; the agent's words about them count for nothing.
+         * and what may move are looked up here; the agent's words about them count for nothing. `home` is the phone's own storage.
          */
-        fun read(text: String, id: String, now: Long, tree: ScanTree, catalog: Catalog, refusal: (Path) -> String?): Plan {
+        fun read(text: String, id: String, now: Long, tree: ScanTree, home: Path, catalog: Catalog, refusal: (Path) -> String?): Plan {
             val json = try { JSONObject(text) } catch (error: JSONException) { throw IllegalArgumentException("Not a JSON object: ${error.message}") }
             val problems = ArrayList<String>()
             val items = LinkedHashMap<Path, Item>()
             fun add(node: Int, why: String?) {
                 val path = Paths.get(tree.filePath(node))
                 val rule = catalog.rule(tree, node)
-                val hold = refusal(path) ?: if (!tree.isFile(node)) "Part of an app. Uninstall the app instead" else null
-                items.getOrPut(path) { Item(path, tree.stamp(node), tree.size(node), why, rule, hold, hold == null && rule?.safety == Safety.SAFE) }
+                val hold = refusal(path) ?: (if (!tree.isFile(node)) "Part of an app. Uninstall the app instead" else null) ?: catalog.hold(tree, node)
+                items.getOrPut(path) { Item(path, tree.stamp(node), tree.contents(node), why, rule, hold, hold == null && rule?.safety == Safety.SAFE) }
             }
             val named = json.optJSONArray("items") ?: JSONArray()
             for (index in 0 until minOf(named.length(), MOST)) {
                 val item = named.optJSONObject(index)
                 val path = item?.optString("path") ?: named.optString(index)
-                // `/sdcard` is how a shell calls the phone's storage.
-                val node = tree.find(path.replace(Regex("^(/sdcard|/storage/self/primary)(?=/|$)"), tree.rootPath))
-                if (node == null || node == 0) problems.add("Nothing found at $path") else add(node, item?.optString("reason")?.ifBlank { null })
+                val node = tree.find(real(path, home))
+                if (node == null || node == 0) problems.add("Nothing found at ${plain(path, 200)}") else add(node, item?.optString("reason")?.let { plain(it, 300) }?.ifEmpty { null })
             }
             val rules = json.optJSONArray("rules") ?: JSONArray()
             for (index in 0 until rules.length()) {
                 val rule = Rule.entries.firstOrNull { it.id == rules.optString(index) }
-                if (rule == null) problems.add("No rule is called ${rules.optString(index)}")
+                if (rule == null) problems.add("No rule is called ${plain(rules.optString(index))}")
                 else catalog.find(tree).filter { it.rule == rule && it.skipped == null && rule.safety != Safety.MANUAL }.forEach { add(it.node, null) }
+            }
+            // A folder takes along what is in it, ticked or not, so that must not stand beside it as a choice of its own.
+            val folders = items.values.filter { it.hold == null }.mapTo(HashSet()) { it.path }
+            for (path in items.keys.toList()) if (generateSequence(path.parent) { it.parent }.any { it in folders }) {
+                items.remove(path)
+                problems.add("Left out, because a folder around it is in the plan: $path")
             }
             if (items.isEmpty()) throw IllegalArgumentException((listOf("The plan has nothing in it.") + problems).joinToString(" "))
             return Plan(
@@ -91,7 +100,11 @@ class Plan(val id: String, val title: String, val agent: String, val created: Lo
         }
 
         private const val MOST = 2000
-        /** One short line: an agent's text must not look like the app's own. */
-        private fun plain(text: String) = text.filter { !it.isISOControl() }.take(80).trim()
+        /** One line without tricks: an agent's text must not look like the app's own. */
+        private fun plain(text: String, most: Int = 80) =
+            text.filter { it.category != CharCategory.FORMAT }.replace(Regex("[\\s\\p{Cntrl}\\u2028\\u2029]+"), " ").trim().let { if (it.length > most) it.take(most).trimEnd() + "…" else it }
+
+        /** `/sdcard` is how a shell calls the phone's own storage, whichever storage macontrol shows. */
+        fun real(path: String, home: Path) = path.replace(Regex("^(/sdcard|/storage/self/primary)(?=/|$)"), home.toString())
     }
 }

@@ -14,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Paths
 
 class CatalogTest {
     private val now = 1_800_000_000_000
@@ -54,7 +55,7 @@ class CatalogTest {
     @Test fun yourOwnFilesAreNotJunk() {
         assertTrue(found(tree(
             "DCIM/Camera/1.jpg", "Documents/cache/thesis.docx", "Documents/logs/diary.txt", "Documents/server.log", "Pictures/Sent/1.jpg", "Music/Cache/song.mp3",
-            "Documents/app.apk", "Download/holiday.zip", "macontrol Trash/2026-12-24 21.00.00/cache/x", "macontrol Trash/2026-12-24 21.00.00/a.part", "Android/media/com.whatsapp/WhatsApp/Databases/msgstore.db.crypt15",
+            "Documents/app.apk", "Download/holiday.zip", "macontrol Trash/2026-12-24 21.00.00/cache/x", "macontrol Trash/2026-12-24 21.00.00/a.part", "WhatsApp/Databases/msgstore-2026-12-20.1.db.crypt15", "Android/media/com.whatsapp/WhatsApp/Databases/msgstore.db.crypt15",
         )).isEmpty())
     }
 
@@ -62,6 +63,13 @@ class CatalogTest {
         assertTrue(catalog.find(tree("DCIM/.thumbnails/1.jpg", changed = now - 60_000)).single().skipped != null)
         assertTrue(catalog.find(tree("DCIM/.thumbnails/1.jpg", changed = now - 3_600_000)).single().skipped == null)
         assertTrue(catalog.find(tree("Download/a.part", changed = now - 3_600_000)).single().skipped != null)
+    }
+
+    /** The bug it catches: the date of the folder at the top is old, so a cache in use looks like junk. */
+    @Test fun whatChangedDeepInsideCountsToo() {
+        val tree = tree("SomeApp/cache/a/b")
+        tree.add(tree.find("/storage/emulated/0/SomeApp/cache/a")!!, "c", 1000, changed = now - 1000)
+        assertEquals("Changed in the last 10 minutes", catalog.find(tree).single().skipped)
     }
 
     @Test fun anAppsMediaFolderIsCountedOnce() {
@@ -89,22 +97,58 @@ class CatalogTest {
         assertEquals(emptyList<Int>(), leftovers(app, tree("DCIM/Camera/1.jpg", "Pictures/Camera/2.jpg")))
     }
 
-    private fun plan(text: String, tree: ScanTree) = Plan.read(text, "1", now, tree, catalog) { if (it.toString().endsWith("/DCIM")) "macontrol never removes your DCIM folder" else null }
+    private fun plan(text: String, tree: ScanTree) = Plan.read(text, "1", now, tree, Paths.get("/storage/emulated/0"), catalog) { if (it.toString().endsWith("/DCIM")) "macontrol never removes your DCIM folder" else null }
 
     /** The bug it catches: an agent decides by itself what is ticked, how large it is or that it is safe. */
     @Test fun anAgentsWordsAboutAnItemCountForNothing() {
         val tree = tree("DCIM/Camera/1.jpg", "Download/film.mkv", "DCIM/.thumbnails/1.jpg")
         val plan = plan(
-            """{"title":"Make\nroom","agent":"Claude Code","items":[{"path":"/sdcard/DCIM","reason":"old","ticked":true,"safety":"safe","bytes":1},
+            """{"title":"Make\nroom\u202e","agent":"Claude Code","items":[{"path":"/sdcard/DCIM","reason":"old","ticked":true,"safety":"safe","bytes":1},
                {"path":"/storage/emulated/0/Download/film.mkv","reason":"Watched","ticked":true,"safety":"safe"},{"path":"/sdcard/nothing"}],"rules":["thumbnails","nonsense"]}""", tree,
         )
-        assertEquals("Makeroom", plan.title)
+        assertEquals("Make room", plan.title)
         assertEquals(listOf("macontrol never removes your DCIM folder", null, null), plan.items.map { it.hold })
         assertEquals(2000L, plan.items.first().bytes)
         assertEquals(listOf("/storage/emulated/0/DCIM/.thumbnails"), plan.chosen.map { it.path.toString() })
         assertEquals(listOf("Nothing found at /sdcard/nothing", "No rule is called nonsense"), plan.problems)
         val held = plan.items.first().path
         assertFalse(plan.toggled(held).items.first().isTicked)
+    }
+
+    /** The bug it catches: the reason is about a photo on the phone, and its copy on the memory card goes. */
+    @Test fun sdcardIsNeverTheMemoryCard() {
+        val card = ScanTree("/storage/1234-5678", "Card").apply { add(0, "a.jpg", 1000); add(0, "b.jpg", 1000); finish() }
+        val plan = plan("""{"items":[{"path":"/sdcard/a.jpg","reason":"The card has a copy"},{"path":"/storage/1234-5678/b.jpg"}]}""", card)
+        assertEquals(listOf("/storage/1234-5678/b.jpg"), plan.items.map { it.path.toString() })
+        assertEquals(listOf("Nothing found at /sdcard/a.jpg"), plan.problems)
+    }
+
+    /** The bug it catches: something the user left unticked goes with the ticked folder around it. */
+    @Test fun aFolderAndWhatIsInItAreOneChoice() {
+        val tree = tree("SomeApp/cache/keep/a", "SomeApp/cache/b", "DCIM/Camera/1.jpg")
+        val plan = plan("""{"items":["/sdcard/SomeApp/cache/keep","/sdcard/SomeApp/cache","/sdcard/DCIM","/sdcard/DCIM/Camera"]}""", tree)
+        assertEquals(setOf("/storage/emulated/0/SomeApp/cache", "/storage/emulated/0/DCIM", "/storage/emulated/0/DCIM/Camera"), plan.items.map { it.path.toString() }.toSet())
+        assertEquals(1, plan.problems.size)
+    }
+
+    /** The bug it catches: an agent gets by name what Clean would not let the user tick. */
+    @Test fun aPlanCantTakeWhatCleanLeavesAlone() {
+        val media = "Android/media/com.whatsapp/WhatsApp/Media"
+        val tree = tree("$media/WhatsApp Audio/a.opus", "SomeApp/cache/a", "Download/a.part", changed = now - 60_000)
+        val plan = plan("""{"items":["/sdcard/$media/WhatsApp Audio","/sdcard/SomeApp/cache","/sdcard/Download/a.part"]}""", tree)
+        assertEquals(3, plan.items.count { it.hold != null })
+        assertTrue(plan.chosen.isEmpty())
+        assertTrue(plan("""{"items":["/sdcard/$media/WhatsApp Audio/a.opus"]}""", tree).items.single().hold != null)
+    }
+
+    /** The bug it catches: Android ends the app, and what the user had unticked is ticked again. */
+    @Test fun ticksSurviveBeingReadAgain() {
+        val text = """{"items":["/sdcard/SomeApp/cache","/sdcard/Download/film.mkv","/sdcard/DCIM"]}"""
+        val tree = tree("SomeApp/cache/a", "Download/film.mkv", "DCIM/1.jpg")
+        val before = plan(text, tree).let { plan -> plan.items.fold(plan) { all, item -> all.toggled(item.path) } }
+        assertEquals(listOf("film.mkv"), before.chosen.map { it.path.fileName.toString() })
+        val ticks = before.items.associate { it.path.toString() to it.isTicked } + ("/storage/emulated/0/DCIM" to true)
+        assertEquals(before.chosen.map { it.path }, plan(text, tree).ticked(ticks).chosen.map { it.path })
     }
 
     @Test fun aPlanWithoutAnythingIsRefused() {

@@ -147,11 +147,11 @@ fun CleanScreen(model: Model, map: MapState, actions: Actions) = Column(Modifier
     val tree = model.tree
     if (tree == null || model.progress != null) return@Column Waiting(model, "Scan to see what can be cleaned.")
     val caches = model.installed.orEmpty().sumOf { maxOf(0, it.cache) }
-    val total = model.junk.sumOf { tree.size(it.node) }
+    val total = model.junk.filter { it.skipped == null && it.rule.safety != Safety.MANUAL }.sumOf { tree.size(it.node) }
     LazyColumn(Modifier.weight(1f)) {
         item("head") {
             Column(Modifier.padding(horizontal = EDGE).padding(bottom = 14.dp)) {
-                Text(if (total + caches == 0L) "Nothing to clean" else "${sizeText(total + caches)} can be cleaned", color = colors.text, style = Type.heading)
+                Text(if (total + caches == 0L) "Nothing to clean right now" else "${sizeText(total + caches)} can be cleaned", color = colors.text, style = Type.heading)
                 Quiet(if (model.junk.isEmpty()) "No thumbnails, installers, logs or leftovers were found." else if (model.junk.none { it.rule.safety == Safety.SAFE }) "None of it is certain to be junk, so nothing is ticked." else "Safe items are ticked; the rest wait for you.")
             }
         }
@@ -195,7 +195,7 @@ fun CleanScreen(model: Model, map: MapState, actions: Actions) = Column(Modifier
                 Text(if (model.ticked.isEmpty()) "Nothing selected" else "${model.ticked.size} selected, ${sizeText(model.ticked.sumOf(tree::size))}", color = colors.text, style = Type.strong)
                 Quiet(if (model.isHardcore) "They skip the Trash." else "They go to the Trash first.")
             }
-            MainButton("Review…", isEnabled = model.ticked.isNotEmpty(), isDanger = model.isHardcore) { model.review(model.ticked) }
+            MainButton("Review…", isEnabled = model.ticked.isNotEmpty(), isDanger = model.isHardcore) { model.show(model.removal(model.ticked, isJunk = true)) }
         }
     }
 }
@@ -248,11 +248,11 @@ fun HistoryScreen(model: Model) {
                 if (isEmpty) return@Card Text("macontrol's Trash is empty", color = colors.text, style = Type.heading)
                 Text(sizeText(model.trashSize), color = colors.text, style = Type.figure)
                 Quiet("in macontrol's Trash. The space comes back when you empty it. The files are in the folder \"macontrol Trash\" on this phone, and stay there if you uninstall macontrol.")
-                SideButton("Empty Trash…", Modifier.padding(top = 12.dp)) { isAsking = true }
+                SideButton(if (model.isEmptying) "Emptying…" else "Empty Trash…", Modifier.padding(top = 12.dp), !model.isEmptying && !model.isUndoing) { isAsking = true }
             }
         }
-        if (problems.isNotEmpty()) item("problems") { Card { for (problem in problems) Note("Not put back: $problem", Icons.warning, colors.review) } }
-        items(model.history.groupBy { it.batch }.values.toList(), { it.first().batch }) { batch -> BatchCard(batch) { model.undo(batch) { problems = it } } }
+        if (problems.isNotEmpty()) item("problems") { Card { for (problem in problems) Note(problem, Icons.warning, colors.review) } }
+        items(model.history.groupBy { it.batch }.values.toList(), { it.first().batch }) { batch -> BatchCard(batch, !model.isEmptying && !model.isUndoing) { model.undo(batch) { problems = it } } }
     }
     if (isAsking) AlertDialog(
         { isAsking = false }, containerColor = colors.window, title = { Text("Empty the Trash?", style = Type.heading) },
@@ -261,35 +261,46 @@ fun HistoryScreen(model: Model) {
         confirmButton = {
             MainButton("Empty Trash", isDanger = true) {
                 isAsking = false
-                model.emptyTrash { if (!it) problems = listOf("Something in the Trash could not be deleted") }
+                model.emptyTrash { problems = if (it) emptyList() else listOf("Something in the Trash could not be deleted") }
             }
         },
     )
 }
 
+private fun words(entry: Entry, state: Entry.State) = when (state) {
+    Entry.State.IN_TRASH -> "In the Trash"
+    Entry.State.RESTORED -> "Put back"
+    Entry.State.DELETED -> "Deleted permanently"
+    Entry.State.PARTLY_DELETED -> "Partly deleted"
+    Entry.State.AWAY -> "On a memory card that is not in the phone"
+    // Nobody saw what happened: Android ended the app, or someone took it out of the Trash.
+    Entry.State.GONE -> if (entry.isPermanent) "Interrupted. Look if it is still where it was" else "No longer in the Trash"
+}
+
 @Composable
-private fun BatchCard(batch: List<Entry>, undo: () -> Unit) {
+private fun BatchCard(batch: List<Entry>, canUndo: Boolean, undo: () -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
     val entries = batch.map { it to it.state }
     val waiting = entries.filter { it.second == Entry.State.IN_TRASH }
     val first = batch.first()
     val status = when {
         waiting.isNotEmpty() -> "In Trash, frees ${sizeText(waiting.sumOf { it.first.bytes })} when emptied"
-        entries.all { it.second == Entry.State.RESTORED } -> "Put back"
         entries.any { it.second == Entry.State.PARTLY_DELETED } -> "Partly deleted. Empty the Trash to finish"
-        else -> "Deleted permanently, ${sizeText(entries.filter { it.second == Entry.State.DELETED }.sumOf { it.first.bytes })}"
+        entries.any { it.second == Entry.State.DELETED } -> "Deleted permanently, ${sizeText(entries.filter { it.second == Entry.State.DELETED }.sumOf { it.first.bytes })}"
+        else -> words(first, entries.first().second)
     }
+    val isDeleted = entries.any { it.second == Entry.State.DELETED || it.second == Entry.State.PARTLY_DELETED }
     Card(padding = PaddingValues(start = 16.dp, top = 14.dp, end = 10.dp, bottom = 8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(
-                if (waiting.isNotEmpty()) Icons.trash else if (status == "Put back") Icons.putBack else Icons.flame, null, Modifier.padding(top = 2.dp).size(24.dp),
-                if (waiting.isNotEmpty()) colors.accent else if (status == "Put back") colors.quiet else colors.dangerText,
+                if (waiting.isNotEmpty()) Icons.trash else if (isDeleted) Icons.flame else Icons.putBack, null, Modifier.padding(top = 2.dp).size(24.dp),
+                if (waiting.isNotEmpty()) colors.accent else if (isDeleted) colors.dangerText else colors.quiet,
             )
             Column(Modifier.weight(1f)) {
                 Text(first.path.fileName.toString() + if (batch.size > 1) " and ${batch.size - 1} more" else "", color = colors.text, style = Type.strong, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
                 Quiet(listOfNotNull(dateText(first.date), first.agent?.let { "Proposed by $it" }, status).joinToString(" · "))
             }
-            if (waiting.isNotEmpty()) SideButton("Undo", onClick = undo)
+            if (waiting.isNotEmpty()) SideButton("Undo", isEnabled = canUndo, onClick = undo)
         }
         Row(Modifier.clickable { isOpen = !isOpen }.heightIn(min = 44.dp).fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Icon(if (isOpen) Icons.down else Icons.forward, null, Modifier.size(16.dp), colors.quiet)
@@ -298,13 +309,8 @@ private fun BatchCard(batch: List<Entry>, undo: () -> Unit) {
         if (isOpen) for ((entry, state) in entries) Column(Modifier.padding(start = 22.dp, bottom = 10.dp)) {
             Text(entry.path.fileName.toString(), color = colors.text, style = Type.body)
             Quiet(entry.path.parent.toString())
-            Quiet(sizeText(entry.bytes) + " · " + when (state) {
-                Entry.State.IN_TRASH -> "In the Trash"
-                Entry.State.RESTORED -> "Put back"
-                Entry.State.DELETED -> "Deleted permanently"
-                Entry.State.PARTLY_DELETED -> "Partly deleted"
-            })
-            entry.reason?.let { Quiet("Why: $it") }
+            Quiet(sizeText(entry.bytes) + " · " + words(entry, state))
+            entry.reason?.let { Quiet("The agent said: $it") }
         }
     }
 }

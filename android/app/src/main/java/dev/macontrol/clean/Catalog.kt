@@ -23,7 +23,10 @@ enum class Rule(val id: String, val title: String, val category: Category, val s
     UNFINISHED("unfinished-downloads", "Unfinished download", Category.DOWNLOADS, Safety.REVIEW, "A download that stopped. It can't be opened; download the file again if you need it."),
     GALLERY_TRASH("gallery-trash", "Deleted in the gallery", Category.LEFTOVERS, Safety.REVIEW, "You deleted it already. Android keeps it for 30 days, and until then the gallery can put it back."),
     REMOVED_APPS("removed-apps", "Left by a removed app", Category.LEFTOVERS, Safety.REVIEW, "The app it belongs to is not installed. It may hold files you saved with the app."),
-    LOGS("logs", "Logs", Category.LEFTOVERS, Safety.REVIEW, "Notes apps wrote for their developers. Only useful for reporting a problem."),
+    LOGS("logs", "Logs", Category.LEFTOVERS, Safety.REVIEW, "Notes apps wrote for their developers. Only useful for reporting a problem.");
+
+    /** What changed less than this many milliseconds ago is in use. */
+    val idle get() = if (this == UNFINISHED) TimeUnit.DAYS.toMillis(1) else if (safety == Safety.SAFE) TimeUnit.MINUTES.toMillis(10) else 0
 }
 
 /** One thing Clean found. `skipped` says why it can't be ticked now. */
@@ -50,6 +53,10 @@ class Catalog(private val installed: Set<String>, private val now: Long = System
     /** What one path is in the catalog, for a plan that names it. */
     fun rule(tree: ScanTree, node: Int): Rule? = rule(tree, node, tree.path(node).drop(1).map(tree::name))
 
+    /** Why an agent's plan can't take this: the same things that can't be ticked in Clean, and what is in them. */
+    fun hold(tree: ScanTree, node: Int): String? =
+        if (tree.path(node).drop(1).any { rule(tree, it)?.safety == Safety.MANUAL }) "macontrol leaves this to the app it belongs to" else rule(tree, node)?.let { skipped(tree, node, it) }
+
     private fun rule(tree: ScanTree, node: Int, path: List<String>): Rule? {
         val name = path.last().lowercase()
         val top = path.first().lowercase()
@@ -74,7 +81,8 @@ class Catalog(private val installed: Set<String>, private val now: Long = System
         return when {
             name.startsWith(".trashed-") -> Rule.GALLERY_TRASH
             name.startsWith(".pending-") || name.substringAfterLast('.') in PARTS -> Rule.UNFINISHED
-            whatsApp >= 0 && name.startsWith("msgstore-") && ".db" in name -> Rule.BACKUPS
+            // Without a newer one beside it, a dated backup is the only backup.
+            whatsApp >= 0 && name.startsWith("msgstore-") && ".db" in name && tree.children(tree.parent(node)).any { tree.name(it).startsWith("msgstore.db", true) } -> Rule.BACKUPS
             (top == "download" || path.size == 1) && name.substringAfterLast('.') in INSTALLERS -> Rule.INSTALLERS
             app > 0 && path.size > app && name.endsWith(".log") -> Rule.LOGS
             else -> null
@@ -83,12 +91,8 @@ class Catalog(private val installed: Set<String>, private val now: Long = System
 
     /** What was written to a moment ago is in use. */
     private fun skipped(tree: ScanTree, node: Int, rule: Rule): String? {
-        val age = now - tree.changed(node)
-        return when {
-            rule == Rule.UNFINISHED && age < TimeUnit.DAYS.toMillis(1) -> "Changed in the last day. It may still be downloading"
-            rule.safety == Safety.SAFE && age < TimeUnit.MINUTES.toMillis(10) -> "Changed in the last 10 minutes"
-            else -> null
-        }
+        if (now - maxOf(tree.changed(node), tree.contents(node).newest) !in 0 until rule.idle) return null
+        return if (rule == Rule.UNFINISHED) "Changed in the last day. It may still be downloading" else "Changed in the last 10 minutes"
     }
 
     private companion object {

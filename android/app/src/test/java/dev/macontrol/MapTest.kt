@@ -36,6 +36,12 @@ class MapTest {
         }
     }
 
+    /** The bug it catches: the app ends when its window is made very low. */
+    @Test fun everySizeCanBeDrawn() {
+        for (style in MapStyle.entries) for (focus in listOf(0, folders[0], inner[0][0])) for (size in 0..160 step 3)
+            for ((width, height) in listOf(size to 400, 400 to size, size to size)) MapLayout.build(tree, LayoutKey(0, focus, style, width, height, 2.6))
+    }
+
     /** The bug it catches: a tap opens another folder than the one under the finger. */
     @Test fun aTapFindsWhatIsDrawnThere() {
         val map = layout(MapStyle.TREEMAP)

@@ -72,6 +72,14 @@ class ScanTree(val rootPath: String, rootName: String = rootPath.trimEnd('/').su
     fun changed(node: Int): Long = changed[node]
     /** What the scan saw. A file or folder that no longer matches it is not removed. */
     fun stamp(node: Int) = Stamp(has(node, Flag.FOLDER), inodes[node], changed[node], if (has(node, Flag.FOLDER)) 0 else bytes[node])
+    /** What the scan saw in a folder, without what macontrol removed from it since; for a file, the file itself. */
+    fun contents(node: Int): Contents {
+        if (!has(node, Flag.FOLDER)) return Contents(1, bytes[node], changed[node])
+        var newest = 0L
+        val open = ArrayList(listOf(node))
+        while (open.isNotEmpty()) for (child in children(open.removeAt(open.lastIndex))) if (has(child, Flag.FOLDER)) open.add(child) else newest = maxOf(newest, changed[child])
+        return Contents(files[node], bytes[node], newest)
+    }
     fun mark(node: Int, flag: Int) { flags[node] = flags[node] or flag }
 
     fun children(node: Int): List<Int> {

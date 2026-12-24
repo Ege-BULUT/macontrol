@@ -1,5 +1,6 @@
 package dev.macontrol
 
+import dev.macontrol.core.Contents
 import dev.macontrol.core.Flag
 import dev.macontrol.core.ScanTree
 import dev.macontrol.core.Scanner
@@ -20,6 +21,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.concurrent.thread
 
 /** Everything happens in a temporary folder. */
 class TrashTest {
@@ -43,7 +45,7 @@ class TrashTest {
 
     private fun write(path: Path, text: String): Path = path.also { it.toFile().writeText(text) }
 
-    private fun item(path: Path) = TrashItem(path, Stamp.of(path)!!, 100)
+    private fun item(path: Path, idle: Long = 0) = TrashItem(path, Stamp.of(path)!!, Contents.of(path), idle = idle)
 
     @Test fun aFolderGoesToTheTrashAndComesBack() {
         val video = file("DCIM/Trip/a.mp4")
@@ -85,6 +87,50 @@ class TrashTest {
         assertEquals(State.TRASHED, trash.remove(listOf(item)).outcomes.single().state)
     }
 
+    /** The bug it catches: photos taken since the scan are deleted for good with the folder they are in. */
+    @Test fun hardcoreModeDeletesNoFolderThatChangedInside() {
+        val folder = file("Trip/day 1/a.jpg").parent.parent
+        val added = item(folder)
+        val photo = file("Trip/day 1/b.jpg")
+        assertEquals("Something in it changed since the scan. Scan again", trash.remove(listOf(added), isPermanent = true).outcomes.single().message)
+        val edited = item(folder)
+        write(photo, "y".repeat(100)).toFile().setLastModified(System.currentTimeMillis() + 5000)
+        assertEquals(State.NOT_MOVED, trash.remove(listOf(edited), isPermanent = true).outcomes.single().state)
+        assertTrue(Files.exists(photo))
+        assertEquals(State.DELETED, trash.remove(listOf(item(folder)), isPermanent = true).outcomes.single().state)
+    }
+
+    /** The bug it catches: a cache that an app began to use after the scan is taken from under it. */
+    @Test fun junkThatIsInUseAgainStays() {
+        val folder = file("SomeApp/cache/deep/a").parent.parent
+        assertEquals("It changed a moment ago and may be in use", trash.remove(listOf(item(folder, idle = 600_000))).outcomes.single().message)
+        folder.toFile().walkBottomUp().forEach { it.setLastModified(System.currentTimeMillis() - 700_000) }
+        assertEquals(State.TRASHED, trash.remove(listOf(item(folder, idle = 600_000))).outcomes.single().state)
+    }
+
+    /** The bug it catches: Empty Trash deletes what Undo is putting back, because each asks for a `Trash` of its own. */
+    @Test fun undoAndEmptyTakeTurns() {
+        val files = List(300) { file("Many/$it.txt") }
+        trash.remove(files.map(::item))
+        val entries = trash.history()
+        val undo = thread { Trash(Protected(listOf(storage)), journal).undo(entries) }
+        while (Files.exists(entries.first().trashed)) Thread.onSpinWait()
+        Trash(Protected(listOf(storage)), journal).empty()
+        undo.join()
+        assertEquals(300, files.count { Files.exists(it) })
+        assertTrue(trash.history().all { it.state == Entry.State.RESTORED })
+    }
+
+    /** The bug it catches: a move that failed takes the next item of the same name out of History with it. */
+    @Test fun aFailedMoveHidesOnlyItself() {
+        val moved = file("B/cache", "two")
+        trash.remove(listOf(item(moved)))
+        val line = journal.toFile().readText()
+        val trashed = trash.history().single().trashed
+        write(journal, line.replace("/B/", "/A/") + """{"trashed":"$trashed","then":"failed"}""" + "\n" + line)
+        assertEquals(moved, trash.history().single().path)
+    }
+
     /** The bug it catches: undo replaces a file that was made since. */
     @Test fun undoNeverReplacesAnything() {
         val file = file("Download/a.zip", "old")
@@ -122,7 +168,7 @@ class TrashTest {
         val file = write(outside.resolve("a.txt"), "x")
         Files.createSymbolicLink(storage.resolve("link"), outside)
         assertEquals("Reached through a link", trash.refusal(storage.resolve("link/a.txt")))
-        assertEquals(State.NOT_MOVED, trash.remove(listOf(TrashItem(storage.resolve("link/a.txt"), Stamp.of(file)!!, 1))).outcomes.single().state)
+        assertEquals(State.NOT_MOVED, trash.remove(listOf(TrashItem(storage.resolve("link/a.txt"), Stamp.of(file)!!, Contents.of(file)))).outcomes.single().state)
         assertTrue(Files.exists(file))
     }
 
@@ -149,6 +195,21 @@ class TrashTest {
         assertTrue(trash.undo(trash.history()).isEmpty())
     }
 
+    /** The bug it catches: History says "deleted" of files that are only out of reach, or that someone took out of the Trash. */
+    @Test fun historyDoesNotGuess() {
+        val card = Files.createDirectory(storage.parent.resolve("card"))
+        val both = Trash(Protected(listOf(storage, card)), journal)
+        val photo = write(card.resolve("a.jpg"), "x")
+        both.remove(listOf(item(photo), item(file("Old/b.txt"))))
+        assertEquals(listOf(Entry.State.IN_TRASH, Entry.State.AWAY), trash.history().map { it.state })
+        assertTrue(trash.empty())
+        assertEquals(listOf(Entry.State.DELETED, Entry.State.AWAY), trash.history().map { it.state })
+        val inTrash = both.history().last()
+        assertEquals(Entry.State.IN_TRASH, inTrash.state)
+        Files.move(inTrash.trashed, photo)
+        assertEquals(Entry.State.GONE, both.history().last().state)
+    }
+
     @Test fun whatIsInTheTrashCantGoThereAgain() {
         val file = file("Old/a.txt")
         trash.remove(listOf(item(file)))
@@ -159,13 +220,14 @@ class TrashTest {
     /** The bug it catches: a line cut off when Android ended the app makes the whole history unreadable. */
     @Test fun aTornJournalLineIsSkipped() {
         trash.remove(listOf(item(file("Old/a.txt"))))
-        write(journal, journal.toFile().readText() + "{\"batch\":\"to")
+        // Cut in the middle of a letter of two bytes.
+        journal.toFile().appendBytes("{\"batch\":\"tö".toByteArray().dropLast(1).toByteArray())
         trash.remove(listOf(item(file("Old/b.txt"))))
         assertEquals(listOf("b.txt", "a.txt"), trash.history().map { it.path.fileName.toString() })
     }
 
     @Test fun aJournalCannotSendUndoAnywhereElse() {
-        val outside = write(storage.parent.resolve("secret.txt"), "x")
+        val outside = write(storage.resolve("secret.txt"), "x")
         Files.createDirectories(journal.parent)
         write(journal, """{"batch":"b","date":"2026-12-24T10:00:00Z","path":"$storage/copy.txt","trashed":"$outside","bytes":1}""" + "\n")
         assertEquals(State.NOT_MOVED, trash.undo(trash.history()).single().state)
@@ -185,8 +247,12 @@ class TrashTest {
         val photo = tree.find("$storage/DCIM/Camera/1.jpg")!!
         assertEquals("$storage/DCIM/Camera/1.jpg", tree.filePath(photo))
         assertEquals(Stamp.of(storage.resolve("DCIM/Camera/1.jpg")), tree.stamp(photo))
-        assertTrue(tree.has(tree.find("$storage/DCIM")!!, Flag.FOLDER))
+        val camera = tree.find("$storage/DCIM")!!
+        assertTrue(tree.has(camera, Flag.FOLDER))
+        assertEquals(Contents.of(storage.resolve("DCIM")), tree.contents(camera))
         tree.remove(photo)
+        Files.delete(storage.resolve("DCIM/Camera/1.jpg"))
+        assertEquals(Contents.of(storage.resolve("DCIM")), tree.contents(camera))
         assertEquals(200, tree.size(0))
         assertEquals(2, tree.fileCount(0))
     }

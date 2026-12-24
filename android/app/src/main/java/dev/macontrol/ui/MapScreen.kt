@@ -179,5 +179,5 @@ private fun PileBar(model: Model, tree: ScanTree) = Row(
         Quiet("${countText(model.pile.size)} · ${sizeText(model.pile.sumOf(tree::size))}", isOneLine = true)
     }
     LinkButton("Clear") { model.pile = emptyList() }
-    MainButton("Review…", isDanger = model.isHardcore) { model.review(model.pile) }
+    MainButton("Review…", isDanger = model.isHardcore) { model.show(model.removal(model.pile)) }
 }

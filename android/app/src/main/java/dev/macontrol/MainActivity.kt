@@ -43,6 +43,11 @@ class MainActivity : ComponentActivity() {
         model.refresh()
     }
 
+    override fun onDestroy() {
+        if (isFinishing) model.closed()
+        super.onDestroy()
+    }
+
     // Everything that only Android can do, in its own screens and dialogs.
 
     fun askForFiles() = open(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, me), Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))

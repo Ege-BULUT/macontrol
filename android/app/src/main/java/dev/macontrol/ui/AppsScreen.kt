@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -112,12 +113,13 @@ private fun AppRow(model: Model, app: App, detail: String, actions: Actions) = C
 /** One app: what it takes up, what it leaves behind, and the way to remove it. */
 @Composable
 fun AppScreen(model: Model, id: String, actions: Actions) {
+    if (model.installed == null) return Waiting(model, "Scan to see this app.")
     val app = model.installed.orEmpty().firstOrNull { it.id == id } ?: return Empty(Icons.apps, "This app is gone", "It is no longer installed.")
     val tree = model.tree
     val known = PreinstalledApps.note(id)
     val left = remember(tree, model.revision, id) { if (tree == null || app.isSystem) emptyList() else leftovers(app, tree) }
     var chosen by remember(tree, id) { mutableStateOf(emptySet<Int>()) }
-    val media = tree?.find("${tree.rootPath}/Android/media/$id")?.let(tree::size) ?: 0
+    val media by produceState(0L, id, tree) { value = model.media(id) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp), Arrangement.spacedBy(14.dp)) {
         Row(Modifier.padding(horizontal = EDGE), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             AppIcon(model, id, 60)
@@ -154,7 +156,7 @@ private fun Uninstall(model: Model, app: App, media: Long, left: List<Int>, chos
             )
             Line(inset = true)
         }
-        Quiet("These folders carry the app's name and may hold files of your own. Tick what should go too: it is shown once more when the app is gone, and then moves to the Trash.", Modifier.padding(horizontal = EDGE, vertical = 8.dp))
+        Quiet("These folders carry the app's name and may hold files of your own. Tick what should go too: it is shown once more when the app is gone, and then ${if (model.isHardcore) "is deleted permanently" else "moves to the Trash"}.", Modifier.padding(horizontal = EDGE, vertical = 8.dp))
     }
     if (media > 0) Note(
         "Android deletes ${sizeText(media)} of files in Android/media/${app.id} together with the app. They don't go to the Trash. Copy out what you want to keep first.", Icons.warning, colors.review,
@@ -164,7 +166,7 @@ private fun Uninstall(model: Model, app: App, media: Long, left: List<Int>, chos
     MainButton("Uninstall…", Modifier.padding(horizontal = EDGE).fillMaxWidth(), isDanger = true) {
         // Made now: a scan that ends while Android asks would number the folders anew.
         val rest = model.removal(chosen)
-        actions.uninstall(app.id) { model.removal = rest }
+        actions.uninstall(app.id) { model.show(rest) }
     }
 }
 

@@ -30,12 +30,12 @@ import dev.macontrol.safety.Report
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RemovalSheet(model: Model, removal: Removal) = ModalBottomSheet(
-    { model.removal = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !removal.isWorking }), containerColor = colors.window,
+    { model.show(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !removal.isWorking }), containerColor = colors.window,
 ) {
     val report = removal.report
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
         Row(Modifier.padding(horizontal = EDGE).padding(bottom = 14.dp), Arrangement.spacedBy(14.dp)) {
-            val isFine = report != null && report.moved.size == removal.items.size
+            val isFine = report != null && report.finished.size == removal.items.size
             Icon(
                 if (report == null) (if (removal.isPermanent) Icons.flameOn else Icons.trash) else if (isFine) Icons.check else Icons.warning, null, Modifier.padding(top = 2.dp).size(28.dp),
                 if (report == null) (if (removal.isPermanent) colors.dangerText else colors.accent) else if (isFine) colors.safe else colors.review,
@@ -53,7 +53,7 @@ fun RemovalSheet(model: Model, removal: Removal) = ModalBottomSheet(
                     item.path.fileName.toString(), item.path.parent.toString(), item.bytes, leading = { Icon(if (item.stamp.isFolder) Icons.folder else Icons.file, null, Modifier.size(24.dp), colors.quiet) },
                     notes = {
                         when (outcome?.state) {
-                            null -> item.reason?.let { Quiet(it) }
+                            null -> item.reason?.let { Quiet("The agent says: $it") }
                             State.TRASHED -> Note("Moved to the Trash", Icons.check, colors.safe)
                             State.DELETED -> Note("Deleted permanently", Icons.check, colors.dangerText)
                             State.PARTLY_DELETED -> Note("Partly deleted. ${outcome.message}; empty the Trash to finish", Icons.warning, colors.review)
@@ -65,12 +65,12 @@ fun RemovalSheet(model: Model, removal: Removal) = ModalBottomSheet(
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(top = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            if (report != null) return@Row MainButton("Done", Modifier.weight(1f)) { model.removal = null }
+            if (report != null) return@Row MainButton("Done", Modifier.weight(1f)) { model.show(null) }
             if (removal.isWorking) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
                 return@Row Text(if (removal.isPermanent) "Deleting…" else "Moving…", color = colors.text, style = Type.body)
             }
-            SideButton("Cancel", Modifier.weight(1f)) { model.removal = null }
+            SideButton("Cancel", Modifier.weight(1f)) { model.show(null) }
             MainButton(if (removal.isPermanent) "Delete Permanently" else "Move to Trash", Modifier.weight(1.4f), isDanger = removal.isPermanent) { model.confirm(removal) }
         }
     }
@@ -84,7 +84,7 @@ private fun promise(removal: Removal) = sizeText(removal.bytes).let {
 }
 
 private fun answer(removal: Removal, report: Report): String {
-    val moved = report.moved.size
+    val moved = report.finished.size
     val all = removal.items.size
     val verb = if (removal.isPermanent) "Deleted" else "Moved"
     val end = if (removal.isPermanent) " permanently" else " to the Trash"
@@ -93,6 +93,7 @@ private fun answer(removal: Removal, report: Report): String {
 
 private fun result(removal: Removal, report: Report) = when {
     report.moved.isEmpty() -> "Everything is where it was."
+    report.moved.size > report.finished.size -> "Part of it could not be deleted and is in the Trash now. Freed ${sizeText(removal.freed)}."
     removal.isPermanent -> "Freed ${sizeText(removal.freed)}. This can't be undone."
     else -> "The space comes back when you empty the Trash. Until then, History can put everything back."
 }

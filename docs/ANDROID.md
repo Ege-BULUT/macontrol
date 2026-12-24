@@ -26,7 +26,8 @@ If you uninstall macontrol, the folder and what is in it stay. Any file manager 
 
 - The folders Android makes itself (`DCIM`, `Download`, `Documents`, `Music` and the others) and `Android` with its `data`, `media` and `obb`. What is inside `DCIM`, `Download` and the rest can go; the folders stay.
 - Anything reached through a link, and anything outside your storage.
-- A file that changed since the scan. Clean also skips thumbnails and caches that changed in the last 10 minutes, and downloads that changed in the last day.
+- A file that changed since the scan. A folder that got something new since then can still go to the Trash, where nothing in it is lost, but hardcore mode refuses it.
+- In Clean, thumbnails and caches where anything changed in the last 10 minutes, and downloads that changed in the last day. It looks once more right before the move.
 
 These hold for you, for an agent's plan and in hardcore mode. All of it is in [`safety/`](../android/app/src/main/java/dev/macontrol/safety), the only code in the app that moves or deletes files, and `SinkTest` fails when another file does.
 
@@ -48,7 +49,7 @@ An agent on your computer can look and propose; only a button on the phone moves
 adb shell content read --uri content://dev.macontrol.agent/help
 ```
 
-It lists the rest: `status`, `scan`, `clean`, `apps`, and `plan`, which the agent writes and reads. A plan shows on the phone with a reason for each item. Items that macontrol's catalog calls Safe are ticked; the others wait for you, whatever the agent says. The agent then reads what you decided.
+It lists the rest: `status`, `scan`, `clean`, `apps`, and `plan`, which the agent writes and reads. A plan shows on the phone with a reason for each item. Items that macontrol's catalog calls Safe are ticked; the others wait for you, whatever the agent says. What Clean leaves alone, because it is in use or belongs to another app such as WhatsApp, can't be ticked at all. The agent then reads what you decided.
 
 The door opens for `adb` only. Other apps on the phone are refused, by a permission and by a check of who is asking.
 
@@ -67,8 +68,8 @@ The only libraries are Android's own: Jetpack Compose with Material 3. Tests als
 
 ## How it is tested
 
-The tests move, delete and restore real files in temporary folders: protected places and other spellings of their names, links, files that changed, undo onto a name that is taken, a damaged journal. Cosmos has a test on both sides: `CosmosTest` (Kotlin) and `CosmosAndroidTests` (Swift) compare against the same stored pixels, so the two apps draw the same places. After a change to the painter, run the Swift test with `MACONTROL_WRITE_COSMOS=1` to store new ones.
+The tests move, delete and restore real files in temporary folders: protected places and other spellings of their names, links, files that changed, undo onto a name that is taken, a damaged journal, undo and Empty Trash at the same moment, folders that changed before a permanent deletion. Cosmos has a test on both sides: `CosmosTest` (Kotlin) and `CosmosAndroidTests` (Swift) compare against the same stored pixels, so the two apps draw the same places. After a change to the painter, run the Swift test with `MACONTROL_WRITE_COSMOS=1` to store new ones.
 
-By hand it has run on an emulator only (Android 16): all sections, undo, uninstall, a memory card, light and dark, large text, and a phone held sideways. It has not run on a real phone yet.
+By hand it has run on an emulator only (Android 16): all sections, undo, uninstall, a memory card put in and taken out, a storage filled to the last byte, light and dark, large text, and a phone held sideways. It has not run on a real phone yet.
 
 A storage with 50,000 files scans in about 5 seconds on that emulator.

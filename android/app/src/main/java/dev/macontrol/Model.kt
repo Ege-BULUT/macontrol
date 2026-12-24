@@ -5,7 +5,9 @@ import android.app.usage.StorageStatsManager
 import android.os.Build
 import android.os.Environment
 import android.os.storage.StorageManager
+import android.os.storage.StorageVolume
 import android.provider.Settings
+import android.util.AtomicFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +18,7 @@ import dev.macontrol.apps.addApps
 import dev.macontrol.clean.Catalog
 import dev.macontrol.clean.Junk
 import dev.macontrol.clean.Safety
+import dev.macontrol.core.Contents
 import dev.macontrol.core.ScanTree
 import dev.macontrol.core.Scanner
 import dev.macontrol.safety.Entry
@@ -24,6 +27,7 @@ import dev.macontrol.safety.Report
 import dev.macontrol.safety.Trash
 import dev.macontrol.safety.TrashItem
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.IOException
 import java.nio.file.Path
 import java.nio.file.Paths
 
@@ -83,6 +88,8 @@ class Model(private val app: Application) {
         private set
     var installed by mutableStateOf<List<App>?>(null)
         private set
+    /** Also the archived ones. */
+    private var known = emptySet<String>()
     var junk by mutableStateOf(emptyList<Junk>())
         private set
     var ticked by mutableStateOf(emptySet<Int>())
@@ -93,22 +100,34 @@ class Model(private val app: Application) {
         private set
     var plan by mutableStateOf<Plan?>(null)
         private set
+    /** The open sheet. */
     var removal by mutableStateOf<Removal?>(null)
+        private set
 
     /** Removes for good instead of moving to the Trash. Off again at every start, and never used for an agent's plan. */
     var isHardcore by mutableStateOf(false)
+
+    /** What happens to the Trash right now. Both can take a while, and must not be started twice. */
+    var isEmptying by mutableStateOf(false)
+        private set
+    var isUndoing by mutableStateOf(false)
+        private set
 
     private var job: Job? = null
     val trash get() = Trash(Protected(volumes.map { it.path }), app.filesDir.toPath().resolve("journal.jsonl"))
 
     init {
         refresh()
+        storage.registerStorageVolumeCallback(app.mainExecutor, object : StorageManager.StorageVolumeCallback() {
+            override fun onStateChanged(volume: StorageVolume) = refresh()
+        })
     }
 
-    /** After a visit to Android's settings, or an app that came or went. */
+    /** After a visit to Android's settings, or when a memory card came or went. */
     fun refresh() {
         val could = canReadFiles
         val measured = canReadUsage
+        val shown = volume?.path
         canReadFiles = Environment.isExternalStorageManager()
         canReadUsage = apps.hasUsageAccess
         volumes = storage.storageVolumes.filter { it.state == Environment.MEDIA_MOUNTED }.mapNotNull { volume ->
@@ -117,7 +136,8 @@ class Model(private val app: Application) {
         if (volumes.none { it.path == volume?.path }) volume = volumes.firstOrNull { it.isPrimary } ?: volumes.firstOrNull()
         measure()
         reloadHistory()
-        if (canReadFiles && (!could || tree == null) || canReadUsage != measured && tree != null) scan()
+        val isScanning = progress != null
+        if (volume?.path != shown || (!could || tree == null) && !isScanning || canReadUsage != measured) scan()
     }
 
     /** The name the user gave the phone. */
@@ -141,16 +161,18 @@ class Model(private val app: Application) {
         scan()
     }
 
-    fun scan(): Job {
+    fun scan() {
+        val place = volume ?: return
+        if (!canReadFiles) return
         job?.cancel()
-        val place = volume
         progress = Progress(0, 0)
         problem = null
-        return scope.launch {
+        // Started once `job` is set: up to its first wait it runs right here.
+        val next = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                if (place == null || !canReadFiles) return@launch
                 val (tree, list, found) = withContext(Dispatchers.IO) {
                     val list = apps.all()
+                    val ids = apps.ids()
                     val tree = ScanTree(place.path.toString(), place.name)
                     var shown = 0L
                     Scanner().scan(place.path, tree, 0, isCancelled = { !isActive }) { files, bytes ->
@@ -159,7 +181,8 @@ class Model(private val app: Application) {
                     }
                     if (place.isPrimary) tree.addApps(list)
                     tree.finish()
-                    Triple(tree, list, Catalog(list.mapTo(HashSet()) { it.id }).find(tree))
+                    known = ids
+                    Triple(tree, list, Catalog(ids).find(tree))
                 }
                 this@Model.tree = tree
                 installed = list
@@ -174,17 +197,26 @@ class Model(private val app: Application) {
             } finally {
                 if (job === coroutineContext[Job]) progress = null
             }
-        }.also { job = it }
+        }
+        job = next
+        next.start()
     }
 
     /** For an agent: the newest scan, or one made now. */
     suspend fun scanned(): ScanTree? = withContext(Dispatchers.Main) {
         if (progress == null && tree == null) scan()
-        job?.join()
+        // Another scan may take its place while this waits.
+        while (progress != null) job?.join()
         tree
     }
 
-    fun catalog() = Catalog(installed.orEmpty().mapTo(HashSet()) { it.id })
+    private fun catalog() = Catalog(known)
+
+    /** The phone's own storage, also while a memory card is shown. */
+    val home: Path get() = volumes.firstOrNull { it.isPrimary }?.path ?: Environment.getExternalStorageDirectory().toPath()
+
+    /** What Android deletes together with an app, on every storage. */
+    suspend fun media(id: String): Long = withContext(Dispatchers.IO) { volumes.sumOf { Contents.of(it.path.resolve("Android/media/$id")).bytes } }
 
     /** Why this can't go to the Trash; null when it can. */
     fun refusal(node: Int): String? {
@@ -194,8 +226,6 @@ class Model(private val app: Application) {
         return trash.refusal(Paths.get(tree.filePath(node)))
     }
 
-    fun item(node: Int, reason: String? = null) = tree!!.let { TrashItem(Paths.get(it.filePath(node)), it.stamp(node), it.size(node), reason) }
-
     fun toggleInPile(node: Int) {
         val tree = tree ?: return
         if (node in pile) { pile = pile - node; return }
@@ -204,18 +234,20 @@ class Model(private val app: Application) {
         pile = pile.filter { node !in tree.path(it) }.let { rest -> if (tree.path(node).any { it in rest }) rest else rest + node }
     }
 
-    /** Null when there is nothing in it. */
-    fun removal(nodes: Collection<Int>): Removal? {
+    /** Null when there is nothing in it. `isJunk`: they are Clean's, which may have come into use since the scan. */
+    fun removal(nodes: Collection<Int>, isJunk: Boolean = false): Removal? {
         val tree = tree ?: return null
+        val idle = if (isJunk) junk.associate { it.node to it.rule.idle } else emptyMap()
         val outer = nodes.filter { node -> tree.path(node).dropLast(1).none { it in nodes } }.sortedByDescending(tree::size)
-        return if (outer.isEmpty()) null else Removal(outer.map { item(it) }, isHardcore)
+        return if (outer.isEmpty()) null else Removal(outer.map { TrashItem(Paths.get(tree.filePath(it)), tree.stamp(it), tree.contents(it), idle = idle[it] ?: 0) }, isHardcore)
     }
 
-    fun review(nodes: Collection<Int>) { removal = removal(nodes) }
+    /** Opens the sheet, or closes it with null. It stays open while its files are on the way. */
+    fun show(removal: Removal?) { if (this.removal?.isWorking != true) this.removal = removal }
 
     /** An agent's plan always goes to the Trash, whatever the mode. */
     fun review(plan: Plan) {
-        removal = Removal(plan.chosen.mapNotNull { item -> item.stamp?.let { TrashItem(item.path, it, item.bytes, item.why) } }, isPermanent = false, plan)
+        show(Removal(plan.chosen.map { TrashItem(it.path, it.stamp, it.contents, it.why, it.rule?.idle ?: 0) }, isPermanent = false, plan))
     }
 
     /** The person pressed the button on the sheet. The only way anything is removed. */
@@ -223,6 +255,7 @@ class Model(private val app: Application) {
         if (removal.isWorking || removal.report != null) return
         removal.isWorking = true
         scope.launch {
+            measure()
             val before = free
             val report = withContext(Dispatchers.IO) { trash.remove(removal.items, removal.isPermanent, removal.plan?.agent) }
             tree?.let { tree ->
@@ -253,17 +286,23 @@ class Model(private val app: Application) {
 
     /** Runs `onDone` with what could not be put back. */
     fun undo(entries: List<Entry>, onDone: (List<String>) -> Unit) {
+        if (isEmptying || isUndoing) return
+        isUndoing = true
         scope.launch {
             val outcomes = withContext(Dispatchers.IO) { trash.undo(entries) }
+            isUndoing = false
             reloadHistory()
             scan()
-            onDone(outcomes.filter { it.message != null }.map { "${it.path.fileName}: ${it.message}" })
+            onDone(outcomes.filter { it.message != null }.map { "Not put back: ${it.path.fileName}: ${it.message}" })
         }
     }
 
     fun emptyTrash(onDone: (Boolean) -> Unit) {
+        if (isEmptying || isUndoing) return
+        isEmptying = true
         scope.launch {
             val isEmpty = withContext(Dispatchers.IO) { trash.empty() }
+            isEmptying = false
             measure()
             reloadHistory()
             onDone(isEmpty)
@@ -272,7 +311,7 @@ class Model(private val app: Application) {
 
     // The plan an agent sent. Its file is in the app's own folder, where no agent and no other app can write.
 
-    private val planFile = app.filesDir.resolve("plan.json")
+    private val planFile = AtomicFile(app.filesDir.resolve("plan.json"))
     private var request = ""
 
     /** Throws IllegalArgumentException with what is wrong with it. */
@@ -282,28 +321,45 @@ class Model(private val app: Application) {
             // What the sheet shows is what its button does, so the plan behind it must stay.
             require(removal?.plan == null) { "The user is deciding on a plan right now. Try again in a minute." }
             val now = System.currentTimeMillis()
-            Plan.read(text, now.toString(36), now, tree, catalog(), trash::refusal).also { request = text; save(it) }
+            Plan.read(text, now.toString(36), now, tree, home, catalog(), trash::refusal).also { request = text; save(it) }
         }
     }
 
     fun save(plan: Plan) {
         this.plan = plan
-        planFile.writeText(plan.toJson().put("request", request).toString())
+        // On a full phone the agent reads the plan as it was before. The one on the screen counts.
+        val file = try { planFile.startWrite() } catch (_: IOException) { return }
+        try {
+            file.write(plan.toJson().put("request", request).toString().toByteArray())
+            planFile.finishWrite(file)
+        } catch (_: IOException) {
+            planFile.failWrite(file)
+        }
     }
 
     /** Android may have ended the app while a plan was waiting: it is read again, against the new scan. */
     private fun restorePlan(tree: ScanTree) {
-        if (plan != null || !planFile.exists()) return
+        if (plan != null) return
         try {
-            val saved = JSONObject(planFile.readText())
+            val saved = saved() ?: return
             if (saved.getString("state") != "waiting") return
             request = saved.getString("request")
-            plan = Plan.read(request, saved.getString("id"), saved.getLong("created"), tree, catalog(), trash::refusal)
+            val items = saved.getJSONArray("items")
+            val ticks = (0 until items.length()).map(items::getJSONObject).associate { it.getString("path") to it.getBoolean("ticked") }
+            plan = Plan.read(request, saved.getString("id"), saved.getLong("created"), tree, home, catalog(), trash::refusal).ticked(ticks)
         } catch (_: JSONException) {
         } catch (_: IllegalArgumentException) {
         }
     }
 
     /** For the agent: the plan as it is now, null when there never was one. */
-    fun planText(): String? = if (planFile.exists()) JSONObject(planFile.readText()).apply { remove("request") }.toString(2) else null
+    fun planText(): String? = saved()?.apply { remove("request") }?.toString(2)
+
+    private fun saved(): JSONObject? = try { JSONObject(planFile.readFully().decodeToString()) } catch (_: IOException) { null } catch (_: JSONException) { null }
+
+    /** The person closed the app. On some phones it stays in memory, but hardcore mode must not. */
+    fun closed() {
+        isHardcore = false
+        show(null)
+    }
 }

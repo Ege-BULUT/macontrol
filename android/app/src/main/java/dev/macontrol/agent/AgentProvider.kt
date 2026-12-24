@@ -73,17 +73,18 @@ class AgentProvider : ContentProvider() {
         fun number(name: String, otherwise: Int, most: Int) = (uri.getQueryParameter(name)?.toIntOrNull() ?: otherwise).coerceIn(0, most)
         if (page == "help") return HELP
         if (page == "status") return JSONObject().put("app", "macontrol for Android").put("version", BuildConfig.VERSION_NAME).put("canReadFiles", model.canReadFiles)
-            .put("canReadAppSizes", model.canReadUsage).put("totalBytes", model.total).put("freeBytes", model.free).put("trashBytes", model.trashSize).toString(2)
+            .put("canReadAppSizes", model.canReadUsage).put("totalBytes", model.total).put("freeBytes", model.free).put("trashBytes", model.trashSize).put("storage", model.volume?.path?.toString()).toString(2)
         if (page == "plan") {
             // The plan that was just written is still being read.
             arriving.await(5, TimeUnit.MINUTES)
-            return problem?.let { failed(it) } ?: model.planText() ?: failed("No plan yet")
+            // Said once: after that the plan from before counts, and what the user decides about it.
+            return problem?.let { problem = null; failed(it) } ?: model.planText() ?: failed("No plan yet")
         }
         val tree = runBlocking { model.scanned() } ?: return failed("macontrol can't read the phone's files yet. Open the app on the phone and allow it.")
         return when (page) {
             "scan" -> {
-                val path = uri.getQueryParameter("path")?.replace(Regex("^/sdcard(?=/|$)"), tree.rootPath) ?: tree.rootPath
-                val node = tree.find(path) ?: return failed("Nothing found at $path")
+                val path = uri.getQueryParameter("path")?.let { Plan.real(it, model.home) } ?: tree.rootPath
+                val node = tree.find(path) ?: return failed("Nothing found at $path. macontrol shows ${tree.rootPath} now; the user can choose another storage on the first screen")
                 describe(tree, node, number("depth", 1, 5), number("limit", 20, 200)).toString(2)
             }
             "clean" -> JSONArray(model.junk.map { junk ->
