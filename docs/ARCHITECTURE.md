@@ -206,6 +206,10 @@ action (topic-size-accounting 6, 25-28). Trashed bytes are "In Trash", not "free
 - **Windows** (`docs/WINDOWS.md`): the same models and terminal drawing, built without the window. `Package.swift` leaves out the
   macOS-only files there and each module's `Windows` folder on macOS. `Here` holds what the two systems call differently.
   The one-door rule holds: only `Safety/Windows` renames, into the Recycle Bin, and nothing is ever deleted.
+- **Android** (`docs/ANDROID.md`): a separate app in Kotlin under `android/`, with the packages `core`, `safety`, `clean`, `apps`,
+  `agent`, `map`, `cosmos` and `ui`. No code is shared; stored pixels that both test suites compare against keep Cosmos the same.
+  The one-door rule holds: only `safety` moves or deletes. `Model` belongs to the process, not to a screen, because an agent
+  can ask over `adb` while no screen is open.
 - **Cosmos:** the third map style (`DiskMap/Cosmos/`). `CosmosPainter` draws a folder as a picture of a few hundred
   pixels a side, with one owner per pixel, so selection and hits work as in the other styles. The scale follows the depth:
   universe, galaxy, star system, planet, continent, country, city, neighbourhood, building, floor, flat, room. Every folder

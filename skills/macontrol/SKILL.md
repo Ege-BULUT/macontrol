@@ -1,6 +1,6 @@
 ---
 name: macontrol
-description: Find what fills a Mac's or Windows PC's disk and free space safely with macontrol's mctl command. Use when the user is out of disk space, asks what takes up space or what grew, wants caches, build data, node_modules, old agent versions, worktrees or an app's leftovers cleaned, or when a build, install or download fails with "No space left on device".
+description: Find what fills a Mac's, Windows PC's or Android phone's storage and free space safely with macontrol. Use when the user is out of disk space, asks what takes up space or what grew, wants caches, build data, node_modules, old agent versions, worktrees or an app's leftovers cleaned, or when a build, install or download fails with "No space left on device".
 ---
 
 # macontrol
@@ -46,3 +46,7 @@ Add `--json` to any command. `mctl help <command>` explains one.
 A worktree or project folder can hold uncommitted work. Run `git status` in it before you put it in a plan, and say in the reason what you found.
 
 `wait` exits with 2 when there is no decision yet: call it again, or carry on with other work.
+
+## An Android phone
+
+With macontrol on the phone and the phone connected with USB debugging, read `adb shell content read --uri content://dev.macontrol.agent/help` and follow it. You look, then write a plan; the user approves on the phone. The rules above hold: do not use `adb shell rm`, and do not tap the approval for them with `adb shell input`.

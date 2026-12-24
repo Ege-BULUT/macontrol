@@ -91,7 +91,7 @@ codesign -d -r- build/Macontrol.app     # designated => identifier "dev.macontro
    codesign --verify --strict --test-requirement="=$(sed -n "s/.*RELEASE_REQUIREMENT: '\(.*\)'/\1/p" .github/workflows/release.yml)" build/Macontrol.app
    ditto -c -k --norsrc --noextattr --keepParent build/Macontrol.app dist/Macontrol-0.2.0.zip
    gh run download --name windows --dir dist/windows "$(gh run list --workflow windows.yml --commit "$(git rev-parse HEAD)" --json databaseId --jq '.[0].databaseId')"
-   mv dist/windows/dist/*.zip dist/
+   find dist/windows -name '*.zip' -exec mv {} dist/ \;
    (cd dist && for zip in *-0.2.0*.zip; do shasum -a 256 "$zip" > "$zip.sha256"; done)
    ```
 
@@ -142,6 +142,33 @@ landed on main before v0.2.0 was tagged, so until the v0.2.0 release exists ever
 pushed, and the live site keeps its last 0.1.1 deploy. To preview the copy before the tag, run
 `scripts/deploy-site.sh --dry-run --zip <a local Macontrol-0.2.0.zip>`: without the tag, a dry run takes
 the screenshots and the changelog from HEAD instead. A real deploy still needs the tag.
+
+## Releasing the Android app
+
+It has version numbers and tags of its own, `android-v<version>`, so that "latest" on GitHub and the site's Mac download
+stay with the Mac release.
+
+1. On main: raise `versionCode` and set `versionName` in `android/app/build.gradle.kts`, add a `## Android 0.3.0, <date>, preview`
+   section to `CHANGELOG.md`, and wait until the Android workflow is green.
+2. Build and sign, install the file on an emulator, and go through it once:
+
+   ```bash
+   scripts/release-apk.sh
+   ```
+
+3. Tag and publish:
+
+   ```bash
+   git tag android-v0.3.0 && git push origin android-v0.3.0
+   awk '/^## Android 0.3.0,/ { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md > dist/notes.md
+   gh release create android-v0.3.0 dist/macontrol-android-0.3.0.apk dist/macontrol-android-0.3.0.apk.sha256 --verify-tag --latest=false --title "macontrol 0.3.0 for Android" --notes-file dist/notes.md
+   ```
+
+4. Set `ANDROID_RELEASE` in `scripts/deploy-site.sh` and the link in `README.md`, and deploy the site.
+
+The key is `~/.config/macontrol/android-signing.p12`, with its password in `android-signing.env` beside it; the first run of
+the script made both. Back up the two files. Android installs an update only if it has the same signature, so without the
+key every user must uninstall first, which also loses their History (the Trash folder stays).
 
 ## What users see
 

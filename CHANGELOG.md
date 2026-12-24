@@ -2,6 +2,14 @@
 
 What changed in each release. Releases before 1.0 are previews.
 
+## Android 0.3.0, 25 December 2026, preview
+
+The first version for phones, with a version number of its own. The Mac and Windows downloads stay at 0.2.0.
+
+### New
+
+- macontrol on Android 11 and later: Overview, Disk Map with Sunburst, Treemap and Cosmos, Clean, Uninstall, Debloat, History with undo, hardcore mode, and plans from an agent on your computer over USB. It keeps a Trash of its own, because Android has none that apps share. See `docs/ANDROID.md`.
+
 ## 0.2.0, 24 December 2026, preview
 
 macontrol can now fly through your disk, work with coding agents, run in a terminal (on Windows too), delete permanently, remove what belongs to the system, and take Apple's optional apps off your Mac. Everything still goes to the Trash unless you turn on hardcore mode.

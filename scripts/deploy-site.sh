@@ -14,7 +14,7 @@
 # board/ (pages, data, attachments) and downloads/<release>.zip. The release's version, size, date and
 # SHA-256 are written into the HTML, every download link points at the versioned file, and vercel.json gets
 # a 307 from /downloads/latest.zip to it.
-# The Mac zip is served from Vercel; the page links the Windows zip on the GitHub release. dist/ also holds
+# The Mac zip is served from Vercel; the page links the Windows zip and the Android app on their GitHub releases. dist/ also holds
 # release archives, so only dist/site is rebuilt.
 #
 # The page copy describes one release line, SITE_RELEASE. Only a release from that line is served: bump
@@ -29,6 +29,7 @@ cd "$(dirname "$0")/.."
 ROOT="$PWD"
 REPO="Ege-BULUT/macontrol"
 SITE_RELEASE="0.2"
+ANDROID_RELEASE="0.3.0"    # the page links android-v<this> on GitHub: change it once that release exists
 BOARD="${BOARD:-$(git rev-parse --path-format=absolute --git-common-dir)/../.board}"
 OUT="$ROOT/dist/site"
 
@@ -169,7 +170,7 @@ MB="$(awk -v b="$SIZE" 'BEGIN { printf "%.1f MB", b / 1e6 }')"
 DAY="$(LC_ALL=C date -j -f %Y-%m-%d "${PUBLISHED%%T*}" '+%-d %B %Y')"
 find "$OUT" -name '*.html' -not -path "$OUT/board/*" -exec sed -i '' -e "s|/downloads/latest\.zip|/downloads/$FILE|g" \
     -e "s|{{version}}|$VERSION|g" -e "s|{{file}}|$FILE|g" -e "s|{{size}}|$MB|g" -e "s|{{sha256}}|$SHA|g" \
-    -e "s|{{published}}|$DAY|g" {} +
+    -e "s|{{published}}|$DAY|g" -e "s|{{android}}|$ANDROID_RELEASE|g" {} +
 if grep -rlE '\{\{[a-z0-9]+\}\}' --include='*.html' --exclude-dir=board "$OUT"; then
     echo "unfilled placeholders in the files above" >&2; exit 1
 fi
