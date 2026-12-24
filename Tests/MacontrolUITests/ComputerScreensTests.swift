@@ -2,6 +2,7 @@ import Cleaner
 import Foundation
 import MacontrolCore
 @testable import MacontrolUI
+import os
 import Safety
 import ScanEngine
 import Testing
@@ -129,7 +130,7 @@ import TestSupport
         let model = DuplicatesModel(engine: ScanEngine(), trash: nil), home = ScanScope.folder(tmp.url.appendingPathComponent("home"))
         model.scan(home)
         await model.finishScan()
-        #expect(model.hasScanned && model.unread == 0)
+        #expect(model.hasScanned && model.unreadNote == nil)
         model.scan()
         model.stop()
         await model.finishScan()
@@ -138,6 +139,88 @@ import TestSupport
         model.scan()
         await model.finishScan()
         #expect(model.groups.isEmpty && model.subheadline.hasPrefix("1 file could not be read."))
+        // Two copies in a folder that is closed to macontrol, as Documents is before the user allows it.
+        for name in ["c.bin", "d.bin"] { try tmp.file("home/closed/\(name)", size: 1_200_000) }
+        let closed = tmp.url.appendingPathComponent("home/closed").path
+        chmod(closed, 0)
+        defer { chmod(closed, 0o755) }
+        model.scan()
+        await model.finishScan()
+        #expect(model.groups.isEmpty && model.subheadline.hasPrefix("1 file and 1 folder could not be read."))
+    }
+
+    /// Three copies on disk, all but one of them ticked, and the question open.
+    private func openReview(in tmp: TemporaryDirectory, isHardcore: Bool = false, _ onMove: @escaping @Sendable () -> Void = {}) async throws -> DuplicatesModel {
+        for name in ["a", "b", "c"] { try tmp.file("home/\(name).bin", size: 1_200_000) }
+        let home = tmp.url.appendingPathComponent("home"), trash = try tmp.directory("Trash")
+        let model = DuplicatesModel(engine: ScanEngine(), trash: TrashService(journalURL: tmp.url.appendingPathComponent("records/journal.jsonl"), backend: TrashBackend { url in
+            onMove()
+            let place = trash.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.moveItem(at: url, to: place)
+            return place
+        }, home: home))
+        model.hardcore = HardcoreMode(isOn: isHardcore)
+        model.scan(.folder(home))
+        await model.finishScan()
+        model.chooseAll(true)
+        model.beginReview()
+        return model
+    }
+
+    /// Without it: Stop while the restore point is made changes nothing, and a minute later the files are gone for good.
+    @Test func stopCountsWhileTheRestorePointIsMade() async throws {
+        let tmp = try TemporaryDirectory(), model = try await openReview(in: tmp, isHardcore: true)
+        model.support.isOnStartupDisk = { _ in true }
+        model.support.startupAvailable = { 100_000_000_000 }
+        model.support.createRestorePoint = {
+            await MainActor.run { model.stopReview() }
+            return "point"
+        }
+        model.review = nil
+        model.beginReview()
+        model.review?.run.wantsRestorePoint = true
+        #expect(model.review?.run.isPermanent == true)
+        await model.confirmReview()
+        #expect(model.review?.report?.outcomes.count == 2 && model.review?.report?.deletedURLs.isEmpty == true)
+        #expect(["a", "b", "c"].allSatisfy { FileManager.default.fileExists(atPath: tmp.url.path + "/home/\($0).bin") })
+    }
+
+    /// Without the guards: a second click on the button carries the plan out twice, and a scan takes the list away from
+    /// under the question.
+    @Test func anOpenQuestionIsAnsweredOnce() async throws {
+        let tmp = try TemporaryDirectory(), moves = OSAllocatedUnfairLock(initialState: 0)
+        let model = try await openReview(in: tmp) { moves.withLock { $0 += 1 } }
+        model.scan()
+        #expect(!model.isScanning && model.groups.count == 1)
+        async let one: Void = model.confirmReview(), two: Void = model.confirmReview()
+        _ = await (one, two)
+        await model.confirmReview()
+        #expect(moves.withLock { $0 } == 2 && model.review?.report?.outcomes.count == 2)
+    }
+
+    /// Without the wiring: these files go to the Trash although hardcore mode is on, or the map still shows them.
+    @Test func theAppsSwitchAndTheMapKnowThisScreen() async throws {
+        let app = AppModel.demo(), model = app.duplicates
+        #expect(model.hardcore === app.hardcore)
+        let map = app.diskMap, tree = try #require(map.tree), node = try #require(tree.children(of: ScanTree.root).first)
+        model.onMoved([tree.url(of: node)])
+        #expect(map.tree?.isRemoved(node) == true)
+    }
+
+    /// Without the first: the sheet counts in the mode the switch has now, not in the one it was opened in. Without the second:
+    /// the result is compared with an estimate of what is still ticked, which is nothing.
+    @Test func theEstimateBelongsToTheOpenQuestion() async throws {
+        let tmp = try TemporaryDirectory(), model = try await openReview(in: tmp)
+        #expect(model.estimateKey?.mode == .trash)
+        model.hardcore = HardcoreMode(isOn: true)
+        #expect(model.estimateKey?.mode == .trash)
+        await model.refreshEstimate()
+        let bytes = model.estimate.bytes
+        await model.confirmReview()
+        await model.refreshEstimate()
+        #expect(model.estimateKey == nil && model.estimate.bytes == bytes && bytes != 0)
+        model.review = nil
+        #expect(model.estimateKey?.mode == .permanent)
     }
 
     @Test func aFolderThatIsNotThereSaysSo() async {
@@ -217,6 +300,38 @@ import TestSupport
         #expect(machine.asked.isEmpty)
     }
 
+    /// Without it: "may be waiting for your answer", about an app that nobody asked.
+    @Test func anAppThatCouldNotBeAskedIsNotSaidToWait() async {
+        let machine = Machine(), model = model(machine)
+        await model.refresh()
+        model.toggle(["/A/Big.app"])
+        model.beginReview()
+        machine.closable = []
+        await model.confirmReview()
+        #expect(machine.asked.isEmpty && model.review?.stillOpen == ["/A/Big.app"])
+        #expect(model.review?.message.contains("waiting") == false && model.review?.message.contains("could not ask") == true)
+    }
+
+    /// Without the guard: a second click asks every app twice.
+    @Test func aSecondAnswerAsksNobodyAgain() async {
+        let machine = Machine(), model = model(machine)
+        machine.refuses = [1]
+        await model.refresh()
+        model.toggle(["/A/Big.app"])
+        model.beginReview()
+        async let one: Void = model.confirmReview(), two: Void = model.confirmReview()
+        _ = await (one, two)
+        await model.confirmReview()
+        #expect(machine.asked == [1])
+    }
+
+    /// Without the place: with nothing compressed, what is available takes the grey of what macOS uses, and the bar looks full.
+    @Test func everyPartKeepsItsColour() async {
+        let model = model(Machine())
+        await model.refresh()
+        #expect(model.parts.map(\.name) == ["Programs", "macOS", "Available"] && model.parts.map(\.place) == [0, 2, 3])
+    }
+
     /// Without it: a ticked app that ended on its own is ticked again when the person opens it anew.
     @Test func anAppThatEndedIsNoLongerTicked() async {
         let machine = Machine(), model = model(machine)
@@ -256,7 +371,7 @@ import TestSupport
 
 @Suite struct StartupModelTests {
     nonisolated final class Machine: @unchecked Sendable {
-        var isOn = true, obeys = true
+        var isOn = true, obeys = true, switched = 0
     }
 
     func model(_ machine: Machine) -> StartupModel {
@@ -265,7 +380,10 @@ import TestSupport
             var item = item
             item.isOn = machine.isOn
             return [item, StartupItem(id: "b", name: "B", label: "b", program: nil, when: "", isOn: true, control: .administrator)]
-        }, set: { if machine.obeys { machine.isOn = $1 } }))
+        }, set: {
+            machine.switched += 1
+            if machine.obeys { machine.isOn = $1 }
+        }))
     }
 
     @Test func switchesBothWays() async {
@@ -286,6 +404,28 @@ import TestSupport
         #expect(model.items[0].isOn && model.problems["a"] == "macOS did not switch it.")
         await model.reload()
         #expect(model.problems.isEmpty, "what it says now is what is")
+    }
+
+    /// Without the guard: a double click switches twice, and launchd gets the second order while it carries out the first.
+    @Test func aSwitchThatIsBusyTakesNoSecondOrder() async {
+        let machine = Machine(), model = model(machine)
+        await model.reload()
+        async let one: Void = model.set(model.items[0], false), two: Void = model.set(model.items[0], false)
+        _ = await (one, two)
+        #expect(machine.switched == 1 && !machine.isOn)
+    }
+
+    /// Without it: "Everything here is off" beside a switch that is on, and "Nothing starts on its own" above a line that says
+    /// what macontrol can't see.
+    @Test func theHeadlineAgreesWithTheSwitches() async {
+        func headline(_ items: [(isOn: Bool, isMissing: Bool)]) -> String {
+            StartupModel(system: nil, items: items.enumerated().map { StartupItem(id: "\($0)", name: "A", label: "a", program: "/a", when: "", isOn: $1.isOn, isMissing: $1.isMissing, control: .user) }).headline
+        }
+        #expect(headline([(true, true)]) == "Nothing here starts on its own" && headline([(false, true), (false, false)]) == "Everything here is off")
+        #expect(headline([(true, true), (true, false)]) == "1 program starts on its own")
+        let empty = StartupModel(system: StartupSwitch(items: { [] }, set: { _, _ in }))
+        await empty.reload()
+        #expect(empty.headline == "Nothing here starts on its own")
     }
 
     /// Without one target for all: the space bar on two items, one on and one off, swaps them.

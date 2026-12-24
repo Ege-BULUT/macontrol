@@ -200,8 +200,8 @@ extension TerminalUI {
         let isOver = confirmation.report != nil || confirmation.errorMessage != nil
         return TerminalDialog(
             title: isOver ? (confirmation.errorMessage == nil ? "Done" : "\(name) was not uninstalled") : "Uninstall \(name)?",
-            lines: [confirmation.errorMessage ?? (isOver ? "Empty the \(Here.trash) in \(Here.fileManager) to free the space."
-                : (count == 0 ? "\(name) moves to the \(Here.trash)." : "\(name) and \(count == 1 ? "1 item" : "\(count) items") it left behind move to the \(Here.trash).")
+            lines: [confirmation.errorMessage ?? (confirmation.report.map { Self.afterwards($0)[0] }
+                ?? (count == 0 ? "\(name) moves to the \(Here.trash)." : "\(name) and \(count == 1 ? "1 item" : "\(count) items") it left behind move to the \(Here.trash).")
                     + " Put them back from History until you empty the \(Here.trash), which is when the space is freed.")] + confirmation.notes,
             warning: !isOver && confirmation.appIsRunning ? "\(name) is open. It will be asked to quit first, so save your work." : nil,
             rows: Self.rows(confirmation.rows, report: confirmation.report, notMoved: [:]), confirm: isOver ? nil : "Uninstall", isWorking: confirmation.isWorking,

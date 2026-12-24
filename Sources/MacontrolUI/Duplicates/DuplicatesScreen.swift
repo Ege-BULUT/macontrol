@@ -69,7 +69,7 @@ struct DuplicatesScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if model.groups.isEmpty {
             ContentUnavailableView {
-                Label(!model.hasScanned ? "Nothing compared yet" : model.unread == 0 ? "Every file is one of a kind" : "No copies found", systemImage: model.hasScanned && model.unread == 0 ? "checkmark.seal" : "doc.on.doc")
+                Label(!model.hasScanned ? "Nothing compared yet" : model.unreadNote == nil ? "Every file is one of a kind" : "No copies found", systemImage: model.hasScanned && model.unreadNote == nil ? "checkmark.seal" : "doc.on.doc")
             } description: {
                 Text(model.hasScanned ? "Files smaller than \(ScanEngine.smallestDuplicate.formattedBytes) were left out." : "Pictures saved twice, downloads you already had, exports you moved and kept.")
             } actions: {

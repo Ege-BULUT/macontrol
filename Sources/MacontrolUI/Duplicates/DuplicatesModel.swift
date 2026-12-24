@@ -14,6 +14,8 @@ struct DuplicateReview: Identifiable, RemovalConfirmation {
     /// How many of them are in the cloud, and whether the user agreed that those go from every device.
     var cloudCount = 0
     var cloudConfirmed = false
+    /// Stop was pressed, perhaps before there was anything to stop: the restore point takes a while.
+    var isStopped = false
     var canConfirm: Bool { cloudCount == 0 || cloudConfirmed }
 }
 
@@ -27,8 +29,8 @@ public final class DuplicatesModel {
     private(set) var isScanning = false
     private(set) var hasScanned: Bool
     private(set) var progress: DuplicateProgress?
-    /// Files that could not be read, so nobody knows whether they have copies.
-    private(set) var unread = 0
+    /// What could not be read, so nobody knows whether it has copies.
+    private(set) var unreadNote: String?
     private(set) var scanError: String?
     private(set) var estimate = SpaceEstimate.working
     var review: DuplicateReview?
@@ -58,7 +60,7 @@ public final class DuplicatesModel {
         guard let engine, review == nil else { return }
         if let scope { self.scope = scope }
         scanTask?.cancel()
-        (isScanning, scanError, progress, unread) = (true, nil, nil, 0)
+        (isScanning, scanError, progress, unreadNote) = (true, nil, nil, nil)
         (groups, selection, estimate, hasScanned) = ([], [], .working, false)
         let folder = self.scope.url
         scanTask = Task {
@@ -67,7 +69,7 @@ public final class DuplicatesModel {
                     Task { @MainActor in if self.isScanning { self.progress = news } }
                 }
                 guard !Task.isCancelled else { return }
-                (groups, unread, hasScanned) = (found.groups, found.unread, true)
+                (groups, unreadNote, hasScanned) = (found.groups, found.unreadNote, true)
             } catch {
                 guard !Task.isCancelled else { return }
                 scanError = error.localizedDescription
@@ -138,8 +140,9 @@ public final class DuplicatesModel {
         let mode: DeletionMode
     }
 
-    /// Drives `.task(id:)`: the selection, and the mode, because some files go to the Trash even in hardcore mode.
-    var estimateKey: EstimateKey? { isScanning ? nil : EstimateKey(selection: selection, mode: review?.run.mode ?? hardcore.mode) }
+    /// Drives `.task(id:)`: the selection, and the mode, because some files go to the Trash even in hardcore mode. Nil while
+    /// the result shows, which compares what became free with the estimate the user agreed to.
+    var estimateKey: EstimateKey? { isScanning || review?.report != nil ? nil : EstimateKey(selection: selection, mode: review?.run.mode ?? hardcore.mode) }
 
     /// Asks the engine, which knows that clones share their bytes. Called from `.task(id: estimateKey)`.
     func refreshEstimate() async {
@@ -181,11 +184,15 @@ public final class DuplicatesModel {
     }
 
     /// Every file is compared once more before it moves, which takes a while for big ones. What has moved stays moved.
-    func stopReview() { removal?.cancel() }
+    func stopReview() {
+        review?.isStopped = true
+        removal?.cancel()
+    }
 
     func confirmReview() async {
         guard let pending = review, pending.canConfirm, pending.report == nil, !pending.isWorking, pending.run.restorePointProblem == nil else { return }
         review?.isWorking = true
+        review?.isStopped = false
         defer { review.ifStill(pending.id) { $0.isWorking = false } }
         guard let run = await support.makeRestorePoint(in: self, \.review) else { return }
         let (report, freed) = await support.measuring(run.mode, pending.items.map(\.url)) {
@@ -194,6 +201,7 @@ public final class DuplicatesModel {
                     ?? TrashReport(batch: UUID(), outcomes: pending.items.map { .refused($0.url, .notImplemented) })
             }
             removal = work
+            if review?.isStopped == true { work.cancel() }
             return await work.value
         }
         let gone = Set(report.outcomes.filter(\.leftItsPlace).map(\.url))

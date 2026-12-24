@@ -38,10 +38,19 @@ public struct DuplicateScan: Sendable, Equatable {
     public var groups: [DuplicateGroup]
     /// Files of a size that others have too, which could not be read and so are in no group.
     public var unread: Int
+    /// Folders that could not be looked into, or only in part. Nobody knows what lies in them.
+    public var unreadFolders: Int
 
-    public init(groups: [DuplicateGroup], unread: Int) {
+    public init(groups: [DuplicateGroup], unread: Int, unreadFolders: Int) {
         self.groups = groups
         self.unread = unread
+        self.unreadFolders = unreadFolders
+    }
+
+    /// Nil when everything was read.
+    public var unreadNote: String? {
+        let parts = [(unread, "file"), (unreadFolders, "folder")].filter { $0.0 > 0 }.map { "\($0.0.formatted()) \($0.1)\($0.0 == 1 ? "" : "s")" }
+        return parts.isEmpty ? nil : parts.joined(separator: " and ") + " could not be read."
     }
 }
 
@@ -79,9 +88,10 @@ extension ScanEngine {
     private static func group(
         _ tree: ScanTree, minimumSize: UInt64, cancellation: Cancellation, progress: @escaping @Sendable (DuplicateProgress) -> Void
     ) throws -> DuplicateScan {
-        let sizes = Dictionary(grouping: candidates(in: tree, minimumSize: minimumSize), by: tree.logicalSize)
+        let found = candidates(in: tree, minimumSize: minimumSize)
+        let sizes = Dictionary(grouping: found.files, by: tree.logicalSize)
             .filter { $1.count > 1 }.sorted { $0.key * UInt64($0.value.count) > $1.key * UInt64($1.value.count) }
-        let work = DuplicateWork(total: sizes.reduce(0) { $0 + $1.key * UInt64($1.value.count) }, progress: progress)
+        let work = DuplicateWork(total: sizes.reduce(0) { $0 + $1.key * UInt64($1.value.count) }, unreadFolders: found.unreadFolders, progress: progress)
         DispatchQueue.concurrentPerform(iterations: sizes.count) { index in
             let (size, nodes) = sizes[index]
             guard !cancellation.isCancelled else { return }
@@ -113,15 +123,16 @@ extension ScanEngine {
         return work.result
     }
 
-    /// Nodes of the files worth comparing.
-    static func candidates(in tree: ScanTree, minimumSize: UInt64, programs: [URL] = [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(systemFolder)] + sharedFolders) -> [Int] {
+    /// Nodes of the files worth comparing, and how many of the folders on the way could not be read.
+    static func candidates(in tree: ScanTree, minimumSize: UInt64, programs: [URL] = [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(systemFolder)] + sharedFolders) -> (files: [Int], unreadFolders: Int) {
         // By identity: a path has many spellings.
         let programs = Set(programs.compactMap(FileIdentity.init(url:)))
-        var found: [Int] = [], folders = [ScanTree.root]
+        var found: [Int] = [], unread = 0, folders = [ScanTree.root]
         while let folder = folders.popLast() {
             let children = tree.children(of: folder)
             // The root was the user's choice.
             guard folder == ScanTree.root || !isOneThing(tree.name(of: folder), Set(children.map { tree.name(of: $0).lowercased() })) else { continue }
+            if !tree.flags(of: folder).isDisjoint(with: [.unreadable, .incomplete]) { unread += 1 }
             for child in children {
                 let flags = tree.flags(of: child)
                 if flags.contains(.directory) {
@@ -136,7 +147,7 @@ extension ScanEngine {
                 }
             }
         }
-        return found
+        return (found, unread)
     }
 
     private static let programFolders: Set = ["node_modules", "site-packages", "cache", "caches"]
@@ -223,9 +234,10 @@ private final class DuplicateWork: @unchecked Sendable {
     private let progress: @Sendable (DuplicateProgress) -> Void
     private var done: UInt64 = 0, told = Date.distantPast
     private var groups: [DuplicateGroup] = [], unread = 0
+    private let unreadFolders: Int
 
-    init(total: UInt64, progress: @escaping @Sendable (DuplicateProgress) -> Void) {
-        (self.total, self.progress) = (total, progress)
+    init(total: UInt64, unreadFolders: Int, progress: @escaping @Sendable (DuplicateProgress) -> Void) {
+        (self.total, self.unreadFolders, self.progress) = (total, unreadFolders, progress)
     }
 
     /// Tells about ten times a second at most.
@@ -249,7 +261,7 @@ private final class DuplicateWork: @unchecked Sendable {
     var result: DuplicateScan {
         func gain(_ group: DuplicateGroup) -> UInt64 { group.size * UInt64(group.files.count - 1) }
         return lock.withLock {
-            DuplicateScan(groups: groups.sorted { (gain($0), $1.files[0].url.path) > (gain($1), $0.files[0].url.path) }, unread: unread)
+            DuplicateScan(groups: groups.sorted { (gain($0), $1.files[0].url.path) > (gain($1), $0.files[0].url.path) }, unread: unread, unreadFolders: unreadFolders)
         }
     }
 }

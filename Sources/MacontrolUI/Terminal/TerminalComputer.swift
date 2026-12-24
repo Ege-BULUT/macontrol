@@ -12,7 +12,7 @@ extension TerminalUI {
         let model = model.duplicates
         guard !model.groups.isEmpty else {
             if model.isScanning { return message(model.headline, model.subheadline, buttons: [("Stop", "x")], area, &canvas) }
-            return message(model.headline, model.subheadline, buttons: [(model.hasScanned ? "Compare again" : "Compare files in Home", "r")], area, &canvas)
+            return message(model.headline, isFiltering ? folderLine.joined(separator: " ") : model.subheadline, buttons: [(model.hasScanned ? "Compare again" : "Compare files in Home", "r"), ("Another folder…", "f")], area, &canvas)
         }
         if let card = sideCard(&area, &canvas) {
             let chosen = model.estimate.bytes ?? model.chosen.reduce(0) { $0 + $1.allocated }
@@ -23,7 +23,7 @@ extension TerminalUI {
         } else {
             foot(model.selectionSummary, model.footnote, &area, &canvas)
         }
-        head(model.headline, [model.subheadline], &area, &canvas)
+        head(model.headline, [model.subheadline] + folderLine, &area, &canvas)
         var rows: [TerminalRow] = []
         for group in model.groups {
             rows.append(.header(group.files[0].url.lastPathComponent, trailing: DuplicatesModel.title(group)))
@@ -44,6 +44,7 @@ extension TerminalUI {
         let model = model.duplicates
         switch key {
         case .character("h"): if !model.isScanning { model.scan(.home) }
+        case .character("f"): if !model.isScanning { (isFiltering, folder, isFolderMissing) = (true, "", false) }
         case .character("x"): model.stop()
         case .character("a"): model.chooseAll(!model.hasAllChosen)
         case .character("m"): model.beginReview()
@@ -51,14 +52,25 @@ extension TerminalUI {
         }
     }
 
+    /// The folder being typed after `f`.
+    private var folderLine: [String] { isFiltering ? ["Folder: \(folder)▏"] + (isFolderMissing ? ["There is no such folder."] : []) : [] }
+
+    func compareTypedFolder() {
+        let url = Here.url(typed: folder)
+        var isFolder: ObjCBool = false
+        guard !folder.isEmpty, FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue else { return isFolderMissing = true }
+        isFiltering = false
+        model.duplicates.scan(.folder(url))
+    }
+
     func dialog(for review: DuplicateReview) -> TerminalDialog {
         let model = model.duplicates, count = review.items.count
         return TerminalDialog(
             title: review.report?.summary(of: count) ?? (count == 1 ? "Move 1 copy to the \(Here.trash)?" : "Move \(count) copies to the \(Here.trash)?"),
-            lines: [review.report == nil ? model.estimate.question : "Empty the \(Here.trash) in \(Here.fileManager) to free the space."],
+            lines: review.report.map(Self.afterwards) ?? [model.estimate.question],
             warning: review.cloudCount == 0 || review.report != nil ? nil : "\(DiskMapText.itemCount(review.cloudCount)) in \(Here.cloudDrive): they go from every device.",
             rows: Self.rows(review.items.map { TrashSheetRow(url: $0.url, bytes: $0.allocated) }, report: review.report, notMoved: [:]),
-            confirm: review.report == nil && review.canConfirm ? "Move to \(Here.trash)" : nil, isWorking: review.isWorking,
+            confirm: review.report == nil ? "Move to \(Here.trash)" : nil, canConfirm: review.canConfirm, isWorking: review.isWorking,
             option: review.cloudCount == 0 || review.report != nil ? nil : TerminalDialog.Option(
                 key: "c", words: "\(review.cloudConfirmed ? "[x]" : "[ ]") Remove from \(Here.cloudDrive) on every device", press: { model.review?.cloudConfirmed.toggle() }
             ),
@@ -78,12 +90,14 @@ extension TerminalUI {
             for (index, line) in note.enumerated() { canvas.put(line, x: box.x + 2, y: box.y + 1 + index, style: .dim) }
         }
         head(model.headline, [model.subheadline], &area, &canvas)
+        // Before a key moved it, the cursor is on the first one.
+        let chosen = cursors[SidebarItem.startup.rawValue] ?? model.groups.first?.items.first?.id
         var rows: [TerminalRow] = []
         for group in model.groups {
             rows.append(.header(group.title))
             for item in group.items {
                 func flip() { Task { await model.set(item, !item.isOn) } }
-                let canSwitch = item.control == .user, isChosen = cursors[SidebarItem.startup.rawValue] == item.id
+                let canSwitch = item.control == .user, isChosen = chosen == item.id
                 rows.append(TerminalRow(
                     id: item.id, text: item.name, style: item.isOn ? .plain : .dim, detail: item.when, trailing: canSwitch ? "" : item.isOn ? "On" : "Off", trailingStyle: .dim,
                     button: canSwitch ? (words: model.switching.contains(item.id) ? "…" : item.isOn ? "On" : "Off", press: { flip() }) : nil,
@@ -104,7 +118,7 @@ extension TerminalUI {
         let model = model.memory, colors: [UInt32] = [Orbit.accent, Orbit.branch(1), 0x525863]
         if let reading = model.reading, let card = sideCard(&area, &canvas) {
             summary(
-                zip(model.parts.dropLast(), colors).map { ($0.name, $0.bytes, $1) }, rest: reading.available, title: reading.available.formattedBytes, note: "available",
+                model.parts.filter { $0.place < colors.count }.map { ($0.name, $0.bytes, colors[$0.place]) }, rest: reading.available, title: reading.available.formattedBytes, note: "available",
                 words: MemoryModel.footnote, action: ("Quit…", !model.chosen.isEmpty, { model.beginReview() }), in: card, &canvas
             )
         } else {
@@ -117,6 +131,7 @@ extension TerminalUI {
             let shown = model.rows.filter { $0.canQuit == isApps }
             guard !shown.isEmpty else { continue }
             rows.append(.header(title))
+            if !isApps { rows += TerminalRow.note(MemoryModel.noQuit, indent: 0, width: area.width - 5) }
             for row in shown {
                 func tick() { model.setChecked(!model.isChecked(row), row) }
                 rows.append(TerminalRow(

@@ -60,6 +60,8 @@ struct TerminalDialog {
     var rows: [TerminalRow]
     /// The word beside `y`; nil when there is nothing left to confirm.
     var confirm: String?
+    /// False until the option is ticked. The button is there before that, so that it does not appear under the pointer.
+    var canConfirm = true
     var isWorking = false
     var option: Option?
     /// For work that can take long.
@@ -91,6 +93,8 @@ final class TerminalUI {
     /// Uninstall's right side, Debloat has none.
     var isInDetail = false
     var isFiltering = false
+    /// Duplicates: the folder being typed, and whether Return found none there.
+    var folder = "", isFolderMissing = false
     var showsHelp = false
     /// The Agent plan the user is asked about, as it was when the question opened.
     var approving: AgentSession?
@@ -250,7 +254,7 @@ final class TerminalUI {
         case .character(let character) where character == dialog.option?.key: dialog.option?.press()
         case .character("x") where dialog.isWorking: dialog.onStop?()
         // Never Return: it is the key people press without reading.
-        case .character("y") where dialog.confirm != nil && !dialog.isWorking: dialog.onConfirm()
+        case .character("y") where dialog.confirm != nil && dialog.canConfirm && !dialog.isWorking: dialog.onConfirm()
         case .escape, .character("n"), .character("q"): close(dialog)
         case .enter where dialog.confirm == nil: close(dialog)
         default: break
@@ -265,12 +269,17 @@ final class TerminalUI {
 
     private func type(_ key: TerminalKey) {
         func edit(_ change: (inout String) -> Void) {
-            if model.selection == .clean { change(&model.clean.query) } else { editAppFilter(change) }
+            switch model.selection {
+            case .clean: change(&model.clean.query)
+            case .duplicates: change(&folder); isFolderMissing = false
+            default: editAppFilter(change)
+            }
         }
         switch key {
         case .character(let character): edit { $0.append(character) }
         case .backspace: edit { if !$0.isEmpty { $0.removeLast() } }
         case .escape: edit { $0 = "" }; isFiltering = false
+        case .enter where model.selection == .duplicates: compareTypedFolder()
         case .enter, .up, .down: isFiltering = false
         default: break
         }
@@ -450,7 +459,7 @@ final class TerminalUI {
 
     /// What the keys do here. A click on one is the key.
     private func keyLine(x: Int, _ canvas: inout TerminalCanvas) {
-        let hints: [(String, String, TerminalKey)] = isFiltering ? [("Return", "Done", .enter), ("Esc", "Clear", .escape)] : keys + [("?", "Keys", .character("?")), ("q", "Quit", .character("q"))]
+        let hints: [(String, String, TerminalKey)] = isFiltering ? [("Return", model.selection == .duplicates ? "Compare" : "Done", .enter), ("Esc", model.selection == .duplicates ? "Cancel" : "Clear", .escape)] : keys + [("?", "Keys", .character("?")), ("q", "Quit", .character("q"))]
         var x = x
         let y = canvas.rows - 1
         for (name, words, key) in hints {
@@ -540,7 +549,7 @@ final class TerminalUI {
         if row.id != nil || row.group != nil {
             let markEnd = mark != nil && row.id != nil ? x + 2 : x
             let target = row.id != nil ? row : lists[name]?.first { $0.id == row.group } ?? row
-            addTarget(line, id, click: { [weak self] mouse in self?.click(target, in: name, isOnMark: mouse.x < markEnd) }, secondClick: { [weak self] _ in
+            addTarget(line, id, click: { [weak self] mouse in self?.click(target, in: name, isOnMark: target.mark != .none && mouse.x < markEnd) }, secondClick: { [weak self] _ in
                 self?.setCursor(target.id, in: name)
                 // A row with a switch of its own is not ticked, so this must not switch it.
                 if target.button == nil { target.space?() }
@@ -616,7 +625,7 @@ final class TerminalUI {
         }
         var x = box.x + 3
         if let confirm = dialog.confirm {
-            x += 1 + button("y  \(confirm)", "confirm", x: x, y: y, width: TerminalCanvas.width(of: confirm) + 9, height: 3, isMain: true, on: &canvas) { [weak self] in
+            x += 1 + button("y  \(confirm)", "confirm", x: x, y: y, width: TerminalCanvas.width(of: confirm) + 9, height: 3, isMain: true, isEnabled: dialog.canConfirm, on: &canvas) { [weak self] in
                 // The second half of a double click on the button that asked is not an answer.
                 if let opened = self?.dialogOpened, MapClock.now - opened.time > 0.4 { dialog.onConfirm() }
             }
@@ -638,9 +647,9 @@ final class TerminalUI {
             ("← →", "Out of and into a folder or a list"), ("v", "Disk Map: Sunburst, Treemap or Cosmos"), ("m", "Move \(hasApps ? "to the \(Here.trash) or uninstall what is ticked" : "what is ticked to the \(Here.trash)"); asks first"),
             ("u", "Put a History entry back"), ("d", "Agent: decline the plan. Disk Map: scan the startup disk"), ("h", "Scan your home folder"),
             ("l", "Agent: show the item on the Disk Map"), ("/", hasApps ? "Filter Clean and Uninstall" : "Filter Clean"),
-            ("o", "Reveal in \(Here.fileManager)"), ("r", "Scan again"), ("q", "Quit"),
+            ("o", "Reveal in \(Here.fileManager)"), ("r", "Scan again"), ("f", "Duplicates: compare another folder" + (hasApps ? ". Uninstall: which apps" : "")), ("q", "Quit"),
             ("Mouse", "Click to choose and open, right click to tick, wheel to scroll or fly"),
-        ] + (hasApps ? [("f s", "Uninstall: which apps, and their order")] : [])
+        ] + (hasApps ? [("s", "Uninstall: the order of the apps")] : [])
         return TerminalDialog(
             title: "Keys", rows: keys.map { TerminalRow(text: $0.0.padding(toLength: 9, withPad: " ", startingAt: 0) + $0.1) }, onClose: { [weak self] in self?.showsHelp = false }
         )

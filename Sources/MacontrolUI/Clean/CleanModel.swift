@@ -168,7 +168,7 @@ public final class CleanModel {
     /// would otherwise start another walk of the whole selection, competing with the scan for the disk.
     /// The mode is part of it: in hardcore mode, items that still go to the Trash (D4) free nothing now.
     /// An open review keeps its own mode, so the View menu's Turn Off does not change the figure its sheet shows.
-    var estimateKey: EstimateKey? { isScanning ? nil : EstimateKey(selection: selection, mode: estimateMode) }
+    var estimateKey: EstimateKey? { isScanning || review?.report != nil ? nil : EstimateKey(selection: selection, mode: estimateMode) }
 
     private var estimateMode: DeletionMode { review?.run.mode ?? hardcore.mode }
 
@@ -179,7 +179,7 @@ public final class CleanModel {
 
     /// Recomputes what the checked items free. Called from `.task(id: estimateKey)`, which cancels stale runs.
     func refreshEstimate() async {
-        guard !isScanning else { return }
+        guard estimateKey != nil else { return }
         let selected = estimateMode == .permanent ? selectedItems.filter { support.trashOnlyReason($0.url) == nil } : selectedItems
         let allocated = selected.reduce(0) { $0 + $1.measurement.allocated }
         guard let engine, cleaner != nil else {

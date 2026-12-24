@@ -73,10 +73,10 @@ import TestSupport
         try file("in/Programs/one.dat")
         try file("in/two.dat")
         let tree = try await Fixtures.scanTree(tmp.url.appendingPathComponent("in"))
-        #expect(ScanEngine.candidates(in: tree, minimumSize: 1000, programs: []).count == 2)
+        #expect(ScanEngine.candidates(in: tree, minimumSize: 1000, programs: []).files.count == 2)
         // The same folder under another spelling.
         let programs = tmp.url.appendingPathComponent("in/../in/Programs")
-        #expect(ScanEngine.candidates(in: tree, minimumSize: 1000, programs: [programs]).map(tree.name(of:)) == ["two.dat"])
+        #expect(ScanEngine.candidates(in: tree, minimumSize: 1000, programs: [programs]).files.map(tree.name(of:)) == ["two.dat"])
     }
 
     /// Without the exception, one loose library hides everything a person downloaded.
@@ -104,7 +104,7 @@ import TestSupport
             let path = try file(name).path
             try #require(setxattr(path, XATTR_RESOURCEFORK_NAME, "abc", 3, 0, 0) == 0)
         }
-        #expect(try await ScanEngine().duplicates(in: tmp.url, minimumSize: 1000) == DuplicateScan(groups: [], unread: 0))
+        #expect(try await ScanEngine().duplicates(in: tmp.url, minimumSize: 1000) == DuplicateScan(groups: [], unread: 0, unreadFolders: 0))
     }
 
     @Test func aFileThatCannotBeReadIsCountedNotGrouped() async throws {
@@ -112,7 +112,7 @@ import TestSupport
         let locked = try file("two.dat")
         chmod(locked.path, 0)
         let scan = try await ScanEngine().duplicates(in: tmp.url, minimumSize: 1000)
-        #expect(scan == DuplicateScan(groups: [], unread: 1))
+        #expect(scan == DuplicateScan(groups: [], unread: 1, unreadFolders: 0))
     }
 
     @Test func suggestsTheFiledOriginal() async throws {

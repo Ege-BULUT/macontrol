@@ -48,7 +48,7 @@ extension TrashOutcome {
         .failed(item.url, message: "Not moved, because another macontrol is moving copies. Try again in a moment.")
     }
 
-    static func stopped(_ item: TrashItem) -> TrashOutcome { .failed(item.url, message: "Stopped before it moved.") }
+    static func stopped(_ item: TrashItem) -> TrashOutcome { .failed(item.url, message: "Not moved, because you stopped it.") }
 
     /// `TrashItem.requiresCopy` did not hold when the item's turn came.
     static func noCopyLeft(_ item: TrashItem, _ copy: URL) -> TrashOutcome {

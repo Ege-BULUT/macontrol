@@ -88,7 +88,7 @@ struct MemoryScreen: View {
 
 /// How the memory is shared out, with a legend that carries the numbers.
 private struct MemoryBar: View {
-    let parts: [(name: String, bytes: UInt64)]
+    let parts: [(name: String, bytes: UInt64, place: Int)]
     private static let colors: [Color] = [.indigo, .teal, .gray, .primary.opacity(0.12)]
 
     var body: some View {
@@ -97,7 +97,7 @@ private struct MemoryBar: View {
             GeometryReader { space in
                 HStack(spacing: 2) {
                     ForEach(parts.indices, id: \.self) { index in
-                        Rectangle().fill(Self.colors[index])
+                        Rectangle().fill(Self.colors[parts[index].place])
                             .frame(width: max(0, space.size.width - 6) * Double(parts[index].bytes) / Double(total))
                     }
                 }
@@ -108,7 +108,7 @@ private struct MemoryBar: View {
             HStack(spacing: 20) {
                 ForEach(parts.indices, id: \.self) { index in
                     HStack(spacing: 6) {
-                        RoundedRectangle(cornerRadius: 2).fill(Self.colors[index]).frame(width: 10, height: 10).accessibilityHidden(true)
+                        RoundedRectangle(cornerRadius: 2).fill(Self.colors[parts[index].place]).frame(width: 10, height: 10).accessibilityHidden(true)
                         Text(parts[index].name)
                         Text(parts[index].bytes.formattedBytes).foregroundStyle(.secondary).monospacedDigit()
                     }

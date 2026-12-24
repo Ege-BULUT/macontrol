@@ -17,8 +17,8 @@ extension TerminalUI {
             + [open, ("←", "Up", .left), key("v", "View"), ("Space", "Discard Pile", .character(" ")), key("m", "Move to \(Here.trash)…")]
         case .clean: [space, key("a", "Whole group"), key("/", "Filter"), key("m", "Review and Clean…")]
         case .duplicates where model.duplicates.isScanning: [key("x", "Stop")]
-        case .duplicates where model.duplicates.groups.isEmpty: [key("r", "Compare files")]
-        case .duplicates: [space, key("a", model.duplicates.hasAllChosen ? "No copies" : "All copies"), key("m", "Remove…")]
+        case .duplicates where model.duplicates.groups.isEmpty: [key("r", "Compare files"), key("f", "Another folder")]
+        case .duplicates: [space, key("a", model.duplicates.hasAllChosen ? "No copies" : "All copies"), key("m", "Remove…"), key("f", "Another folder")]
         case .startup: [("Space", "On or off", .character(" "))]
         case .memory: [space, key("m", "Quit…")]
         case .uninstall, .debloat: appKeys
@@ -55,12 +55,14 @@ extension TerminalUI {
         _ = area.cut(1)
     }
 
-    /// One or two lines at the bottom, where there is no room for a card.
+    /// A few lines at the bottom, where there is no room for a card.
     func foot(_ title: String, _ note: String?, _ area: inout Area, _ canvas: inout TerminalCanvas) {
         guard area.height > 5 else { return }
-        let box = area.cutBottom(note == nil ? 2 : 3)
+        // Two lines of a note at most, and one where the list needs the room.
+        let wrapped = note.map { TerminalCanvas.wrap($0, to: area.width - 3) } ?? [], lines = wrapped.count == 2 && area.height > 16 ? wrapped : [note].compactMap { $0 }
+        let box = area.cutBottom(lines.count + 2)
         canvas.put(title, x: box.x + 2, y: box.y + 1, width: box.width - 3, style: .bold)
-        if let note { canvas.put(note, x: box.x + 2, y: box.y + 2, width: box.width - 3, style: .dim) }
+        for (index, line) in lines.enumerated() { canvas.put(line, x: box.x + 2, y: box.y + 2 + index, width: box.width - 3, style: .dim) }
     }
 
     /// A screen with nothing on it yet, and the keys that change that.

@@ -20,14 +20,14 @@ extension Commands {
                     "groups": .array(shown.map { group in
                         .object(["bytes": .bytes(group.size), "keep": .string(group.files[0].url.path), "copies": .array(group.files.dropFirst().map { .string($0.url.path) })])
                     }),
-                    "total": .int(found.groups.count), "extraBytes": .bytes(extra), "unread": .int(found.unread),
+                    "total": .int(found.groups.count), "extraBytes": .bytes(extra), "unread": .int(found.unread), "unreadFolders": .int(found.unreadFolders),
                 ]),
                 text: (found.groups.isEmpty ? "No copies of \(ScanEngine.smallestDuplicate.formattedBytes) or more." : shown.map { group in
                     table([(group.size, "keep  \(group.files[0].url.path)")] + group.files.dropFirst().map { (group.size, "copy  \($0.url.path)") })
                 }.joined(separator: "\n\n")
                     + (found.groups.count > shown.count ? "\n\n… and \(found.groups.count - shown.count) more (--limit)" : "")
                     + "\n\nThe copies hold at most \(extra.formattedBytes). Copies that share their space on the disk, as the ones made in Finder do, free less.")
-                    + (found.unread > 0 ? " \(found.unread == 1 ? "1 file" : "\(found.unread) files") could not be read." : "")
+                    + (found.unreadNote.map { " " + $0 } ?? "")
             )
         }
     }

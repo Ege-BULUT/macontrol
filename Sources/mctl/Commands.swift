@@ -402,14 +402,7 @@ struct Commands: Sendable {
     }
 
     /// `standardized`, not `standardizedFileURL`: that one drops /private, and the catalog's own paths keep it.
-    func expand(_ path: String) -> URL {
-        #if os(Windows)
-        let isInHome = path == "~" || path.hasPrefix("~/") || path.hasPrefix("~\\")
-        return URL(fileURLWithPath: isInHome ? FileManager.default.homeDirectoryForCurrentUser.path + path.dropFirst() : path).standardized
-        #else
-        return URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardized
-        #endif
-    }
+    func expand(_ path: String) -> URL { Here.url(typed: path) }
 
     private func tree(_ folder: String?) async throws -> ScanTree {
         let root = folder.map(expand) ?? FileManager.default.homeDirectoryForCurrentUser

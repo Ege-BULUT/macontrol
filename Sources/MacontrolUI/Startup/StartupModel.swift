@@ -59,9 +59,9 @@ public final class StartupModel {
     }
 
     var headline: String {
-        let on = items.count { $0.isOn && !$0.isMissing }
-        if items.isEmpty { return hasLoaded ? "Nothing starts on its own" : "Looking for startup items…" }
-        return on == 0 ? "Everything here is off" : on == 1 ? "1 program starts on its own" : "\(on) programs start on their own"
+        let on = items.count { $0.isOn && !$0.isMissing }, none = "Nothing here starts on its own"
+        if items.isEmpty { return hasLoaded ? none : "Looking for startup items…" }
+        return on == 0 ? (items.contains(where: \.isOn) ? none : "Everything here is off") : on == 1 ? "1 program starts on its own" : "\(on) programs start on their own"
     }
 
     #if os(Windows)

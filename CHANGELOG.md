@@ -8,7 +8,7 @@ Three new sections on every system: Duplicates, Startup and Memory. The Mac and 
 
 ### New
 
-- Duplicates (⌘8): finds files that hold exactly the same bytes, in your home folder or a folder you pick. Nothing starts ticked, and the last copy of a file can't be ticked. Right before a copy moves it is compared, byte for byte, with the one that stays; if that one changed or went away, nothing moves. A file in the Trash never counts as the copy that stays, and two macontrols at the same time can't take one copy each. Stop ends a long comparison, and what has not moved yet stays. Apps and their parts, caches, hidden folders, folders with a Git repository and your Library are left out, because a missing file breaks something there.
+- Duplicates (⌘8): finds files that hold exactly the same bytes, in your home folder or a folder you pick (`f` in the terminal). Nothing starts ticked, and the last copy of a file can't be ticked. Right before a copy moves it is compared, byte for byte, with the one that stays; if that one changed or went away, nothing moves. A file in the Trash never counts as the copy that stays, and two macontrols at the same time can't take one copy each. Stop ends a long comparison, and what has not moved yet stays. What could not be read is counted and said. Files that are only in the cloud, apps and their parts, caches, hidden folders, folders with a Git repository and your Library are left out: reading the first would download them, and a missing file breaks something in the others.
 - Startup (⌘9): the programs that start on their own, with a switch. On a Mac the switch is launchd's own, on Windows it is the one Task Manager uses, so nothing is deleted and either system can turn it back on. What needs an administrator is listed and left to System Settings or Task Manager.
 - Memory (⌘0): what holds the memory, and a way to quit the apps you tick. Apps are asked to quit, never forced. There is no "free up memory" button: emptying what the system keeps ready makes a computer slower, not faster.
 - `mctl duplicates`, `mctl startup` and `mctl memory`, also over MCP. They only look: an agent can put a copy in a plan and name the file that stays (`--copy-of`), and the two are compared again right before the copy moves. It can't switch a startup item or quit an app.
@@ -17,6 +17,9 @@ Three new sections on every system: Duplicates, Startup and Memory. The Mac and 
 ### Fixed
 
 - Terminal: after a second scan in Clean, the footer went on "working out what this frees" for ever.
+- Terminal: a double click on "Remove from iCloud Drive on every device", in the Disk Map's question, could also answer it: "Move to Trash" appeared right under the pointer. The button now has its place from the start, and is off until the box is ticked.
+- Terminal: when nothing moved, the result no longer says to empty the Trash.
+- Clean, after a permanent deletion: the note on space that snapshots still hold went away while the result was still open.
 - Undo works on disks with ExFAT or FAT, such as most USB sticks. It used to fail there and leave the files in that disk's Trash.
 - An approval of a plan counts for exactly the items on the screen. A program that changed the plan's file without raising its revision could get another item approved.
 - A plan that takes longer than ten minutes to carry out is no longer taken for an abandoned one, which a second approval could start again.

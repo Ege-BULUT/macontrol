@@ -174,7 +174,10 @@ public final class AppModel {
 
     /// ⌘O.
     func choose(_ folder: URL) {
-        if selection == .duplicates { duplicates.scan(.folder(folder)) } else { scan(.folder(folder)) }
+        guard selection != .duplicates else { return duplicates.scan(.folder(folder)) }
+        // These show nothing of a scan, and no button that stops it.
+        if [.startup, .memory].contains(selection) { selection = .diskMap }
+        scan(.folder(folder))
     }
 
     public func stopScan() {

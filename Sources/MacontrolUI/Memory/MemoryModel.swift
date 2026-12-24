@@ -32,6 +32,8 @@ struct MemoryReview: Identifiable {
     var isWorking = false
     /// Set when done: the ones that are still open.
     var stillOpen: Set<String>?
+    /// The ones that were asked. An app can stop being one that macontrol may ask while the question is open.
+    var asked: Set<String> = []
     var before: UInt64?
     var after: UInt64?
 }
@@ -96,13 +98,15 @@ public final class MemoryModel {
         guard let pending = review, !pending.isWorking, pending.stillOpen == nil else { return }
         review?.isWorking = true
         review?.before = source.reading()?.available
-        let asked = pending.rows.flatMap(\.closable)
         // The app may have ended while the question was open, and another program may have its number now.
         let list = source.programs, now = Dictionary(await Task.detached { list() }.value.map { ($0.id, $0.processes) }, uniquingKeysWith: +)
-        for row in pending.rows { for process in row.closable where now[row.id]?.contains(process) == true && source.closable().contains(process) { source.quit(process) } }
+        // By app, what is still there, and of that what may be asked.
+        let there = Dictionary(uniqueKeysWithValues: pending.rows.map { row in (row.id, row.closable.filter { now[row.id]?.contains($0) == true }) })
+        let asked = there.mapValues { processes in processes.filter { source.closable().contains($0) } }.filter { !$0.value.isEmpty }
+        for row in pending.rows { asked[row.id]?.forEach(source.quit) }
         let clock = ContinuousClock(), deadline = clock.now + source.patience
-        while asked.contains(where: source.isRunning), clock.now < deadline { try? await Task.sleep(for: .milliseconds(250)) }
-        let open = Set(pending.rows.filter { $0.closable.contains(where: source.isRunning) }.map(\.id))
+        while asked.values.joined().contains(where: source.isRunning), clock.now < deadline { try? await Task.sleep(for: .milliseconds(250)) }
+        let open = Set(there.filter { $0.value.contains(where: source.isRunning) }.keys)
         selection.subtract(pending.rows.map(\.id).filter { !open.contains($0) })
         // One that began before the apps quit knows only the old figures.
         while isRefreshing { try? await Task.sleep(for: .milliseconds(20)) }
@@ -110,6 +114,7 @@ public final class MemoryModel {
         guard review?.id == pending.id else { return }
         review?.isWorking = false
         review?.stillOpen = open
+        review?.asked = Set(asked.keys)
         review?.after = reading?.available
     }
 }
@@ -131,10 +136,12 @@ extension MemoryModel {
         }
     }
 
-    var parts: [(name: String, bytes: UInt64)] {
+    /// Without the empty ones. `place` is the same for the same part, whatever is left out.
+    var parts: [(name: String, bytes: UInt64, place: Int)] {
         guard let reading else { return [] }
         // Windows says neither how much it squeezed together nor what it uses itself.
-        return [(reading.system == 0 ? "In use" : "Programs", reading.programs), ("Compressed", reading.compressed), (Here.system, reading.system), ("Available", reading.available)].filter { $0.1 > 0 }
+        return [(reading.system == 0 ? "In use" : "Programs", reading.programs), ("Compressed", reading.compressed), (Here.system, reading.system), ("Available", reading.available)]
+            .enumerated().map { ($1.0, $1.1, $0) }.filter { $0.1 > 0 }
     }
 
     var selectionSummary: String {
@@ -162,7 +169,8 @@ extension MemoryReview {
 
     var message: String {
         guard let stillOpen else { return MemoryModel.footnote }
-        let open = stillOpen.isEmpty ? "" : "An app that is still open may be waiting for your answer. "
+        let open = (stillOpen.isDisjoint(with: asked) ? "" : "An app that is still open may be waiting for your answer. ")
+            + (stillOpen.isSubset(of: asked) ? "" : "macontrol could not ask every one of them: an app without a window or a menu bar icon can't be asked. ")
         guard let before, let after, after > before else { return open + "Available memory did not grow." }
         return open + "\((after - before).formattedBytes) more memory is available."
     }

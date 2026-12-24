@@ -145,6 +145,62 @@ import TestSupport
         model.rescan()
         #expect(!model.isScanning)
         #expect(await until { model.memory.reading != nil })
+        // A folder for the Disk Map, chosen where nothing of its scan shows.
+        model.choose(tmp.url.appendingPathComponent("other"))
+        #expect(model.isScanning && model.selection == .diskMap)
+        model.stopScan()
+    }
+
+    /// Without it: only the home folder can be compared, and on Windows there is no window with "Choose Folder…".
+    @Test func anotherFolderCanBeTyped() async throws {
+        let tmp = try TemporaryDirectory(), ui = try duplicates(in: tmp) { $0 }, model = ui.model.duplicates
+        await model.finishScan()
+        for name in ["d", "e"] { try tmp.file("rq/\(name).bin", size: 1_300_000) }
+        press(ui, "f" + tmp.url.path + "/rqq")
+        #expect(frame(ui).contains("/rqq▏") && !ui.isDone)
+        ui.press(.enter)
+        #expect(frame(ui).contains("There is no such folder.") && !model.isScanning)
+        ui.press(.backspace)
+        #expect(!frame(ui).contains("There is no such folder."))
+        ui.press(.enter)
+        #expect(model.isScanning && !ui.isFiltering)
+        await model.finishScan()
+        #expect(model.groups.map { $0.files.map(\.url.lastPathComponent).sorted() } == [["d.bin", "e.bin"]])
+        // Escape leaves everything as it was.
+        press(ui, "f/")
+        ui.press(.escape)
+        #expect(!ui.isFiltering && !model.isScanning && model.groups.count == 1)
+    }
+
+    /// Without it: every screen asks the kernel about every process, every three seconds.
+    @Test func onlyMemoryReadsTheMemory() async throws {
+        let ui = TerminalUI(model: .demo(selection: .overview))
+        ui.tick()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(ui.model.memory.reading == nil)
+        ui.show(.memory)
+        ui.tick()
+        #expect(await until { ui.model.memory.reading != nil })
+    }
+
+    /// Without a button that is there from the start: a double click on the box that agrees to a removal from iCloud also confirms
+    /// it, or closes the question, because "Move to Trash" appears right under the pointer.
+    @Test(arguments: [(80, 24), (120, 36)]) func aDoubleClickOnTheCloudBoxIsNoAnswer(columns: Int, rows: Int) async throws {
+        for offset in 0..<8 {
+            let ui = TerminalUI(model: .demo(selection: .duplicates)), model = ui.model.duplicates, cloud = model.groups[0].files[1].url
+            model.support.isInCloud = { $0 == cloud }
+            press(ui, "m")
+            _ = ui.render(columns: columns, rows: rows)
+            try await Task.sleep(for: .milliseconds(420))
+            let box = try #require(ui.targets.last { $0.id == "option" }?.area)
+            for _ in 0..<2 {
+                ui.press(.mouse(TerminalMouse(action: .click, x: box.x + offset, y: box.y)))
+                _ = ui.render(columns: columns, rows: rows)
+            }
+            try await Task.sleep(for: .milliseconds(20))
+            press(ui, "y")
+            #expect(model.review != nil && model.review?.isWorking == false && model.review?.report == nil, "column \(offset)")
+        }
     }
 
     private func until(_ isTrue: () -> Bool) async -> Bool {
@@ -159,6 +215,9 @@ import TestSupport
         ui.press(.enter)
         let row = try #require(ui.cursorRow?.id)
         for action in [TerminalMouse.Action.click, .click, .secondClick] { try click(ui, "row-startup-\(row)", action); frame(ui) }
+        // The row has no box to tick, so its left edge is nothing special.
+        let area = try #require(ui.targets.last { $0.id == "row-startup-\(row)" }?.area)
+        for x in area.x..<(area.x + 4) { ui.press(.mouse(TerminalMouse(action: .click, x: x, y: area.y))); frame(ui) }
         try await Task.sleep(for: .milliseconds(50))
         #expect(ui.model.startup.items == before)
         press(ui, " ")

@@ -2,6 +2,16 @@ import Foundation
 
 /// What this system calls things, in the sentences people read, and where macontrol keeps its own files on it.
 public enum Here {
+    /// A path as a person types it, with "~" for home.
+    public static func url(typed path: String) -> URL {
+        #if os(Windows)
+        let isInHome = path == "~" || path.hasPrefix("~/") || path.hasPrefix("~\\")
+        return URL(fileURLWithPath: isInHome ? FileManager.default.homeDirectoryForCurrentUser.path + path.dropFirst() : path).standardized
+        #else
+        return URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardized
+        #endif
+    }
+
     #if os(Windows)
     public static let trash = "Recycle Bin"
     public static let fileManager = "File Explorer"
