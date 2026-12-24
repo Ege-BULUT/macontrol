@@ -109,10 +109,11 @@ struct TrashBatch {
     }
 
     /// Shallowest first, so a folder goes before anything selected inside it; items that wait for another to be gone
-    /// after every item that does not, so an app's bundle goes before its leftovers wherever it lives.
+    /// after every item that does not, so an app's bundle goes before its leftovers wherever it lives; and copies last,
+    /// so a copy stays when the batch took the file that was to stay.
     private static func order(_ items: [TrashItem], _ canonical: [Result<String, RefusalReason>]) -> [Int] {
         func rank(_ index: Int) -> (Int, Int) {
-            (items[index].requiresGone == nil ? 0 : 1, (try? canonical[index].get())?.split(separator: "/").count ?? 0)
+            (items[index].requiresCopy != nil ? 2 : items[index].requiresGone != nil ? 1 : 0, (try? canonical[index].get())?.split(separator: "/").count ?? 0)
         }
         return items.indices.sorted { rank($0) < rank($1) }
     }
@@ -147,7 +148,7 @@ struct TrashBatch {
         case .success(let checked): identity = checked
         case .failure(let reason): return [.refused(item.url, reason)]
         }
-        if let copy = item.requiresCopy, !FileBytes.areCopies(URL(fileURLWithPath: path), copy) { return [.noCopyLeft(item, copy)] }
+        if let copy = item.requiresCopy, !FileBytes.areCopies(URL(fileURLWithPath: path), copy, identity: identity) { return [.noCopyLeft(item, copy)] }
 
         let inside = keep.filter { $0.hasPrefix(lowered + "/") }
         if inside.isEmpty { return [sink(item.url, canonical: path, identity: identity, allocated: item.allocated)] }

@@ -19,10 +19,13 @@ extension DuplicatesModel {
             case nil: "Listing files"
             }
         }
-        if groups.isEmpty { return Self.scopeNote }
-        let found = "\(groups.count == 1 ? "1 file has" : "\(groups.count.formatted()) files have") exact copies in \(scope.title). One of each always stays."
-        return unread == 0 ? found : "\(found) \(unread == 1 ? "1 file" : "\(unread.formatted()) files") could not be read."
+        let found = groups.isEmpty ? Self.scopeNote
+            : "\(groups.count == 1 ? "1 file has" : "\(groups.count.formatted()) files have") exact copies in \(scope.title). One of each always stays."
+        return unread == 0 ? found : "\(unreadNote) \(found)"
     }
+
+    /// Files of a size that others have too. Whether they have copies, nobody knows.
+    var unreadNote: String { "\(unread == 1 ? "1 file" : "\(unread.formatted()) files") could not be read." }
 
     static let scopeNote = "Compares every byte of files of \(ScanEngine.smallestDuplicate.formattedBytes) and more. Leaves out apps and their parts, caches, "
         + "hidden folders, code projects and \(library), where a missing file breaks something."

@@ -12,16 +12,21 @@ public final class FileBytes {
     public let size: UInt64
     #if os(Windows)
     private let file: WindowsFile
+    private let changed: Date
     #else
     private let descriptor: Int32
+    private let changed: timespec
     #endif
 
-    public init?(_ url: URL) {
+    /// `isSteady`: on Windows, nobody may write to it while it is open, and it does not open while someone does. Windows
+    /// may note a change only when the writer is done, so the time of the last one proves less there.
+    public init?(_ url: URL, isSteady: Bool = false) {
         #if os(Windows)
         // FILE_READ_DATA. A cloud placeholder is a link, or says that its data is offline or recalled on reading.
-        guard let file = try? WindowsFile(url.path, access: WindowsFile.readAttributes | 0x1),
-              !file.isFolder, !file.isLink, file.attributes & 0x40_1000 == 0 else { return nil }
+        guard let file = try? WindowsFile(url.path, access: WindowsFile.readAttributes | 0x1, sharing: isSteady ? 0x5 : 0x7),
+              !file.isFolder, !file.isLink, file.attributes & 0x40_1000 == 0, let times = try? file.details() else { return nil }
         self.file = file
+        changed = times.newest
         (identity, size) = (file.identity, file.size)
         #else
         // O_NONBLOCK: a pipe with this name must not hold the caller.
@@ -35,6 +40,20 @@ public final class FileBytes {
         descriptor = opened
         identity = FileIdentity(device: info.st_dev, inode: info.st_ino)
         size = UInt64(info.st_size)
+        changed = info.st_ctimespec
+        #endif
+    }
+
+    /// Whether this very file is still at `url`, and nothing was written to it since it was opened. An open file can be
+    /// read to its end after someone deleted it.
+    public func isStill(at url: URL) -> Bool {
+        #if os(Windows)
+        guard let now = try? WindowsFile(url.path) else { return false }
+        return now.identity == identity && (try? now.details())?.newest == changed
+        #else
+        var now = stat()
+        return lstat(url.path, &now) == 0 && FileIdentity(device: now.st_dev, inode: now.st_ino) == identity
+            && now.st_ctimespec.tv_sec == changed.tv_sec && now.st_ctimespec.tv_nsec == changed.tv_nsec
         #endif
     }
 
@@ -67,10 +86,11 @@ public final class FileBytes {
         return filled
     }
 
-    /// Whether `a` and `b` are two files, not two names of one, that hold exactly the same bytes right now. False when
-    /// either can't be read.
-    public static func areCopies(_ a: URL, _ b: URL) -> Bool {
-        guard let a = FileBytes(a), let b = FileBytes(b), a.identity != b.identity, a.size == b.size else { return false }
+    /// Whether `one` and `other` are two files, not two names of one, that hold exactly the same bytes, and that are both
+    /// still in their places at the end. False when either can't be read, or when `one` is not the file `identity` says.
+    public static func areCopies(_ one: URL, _ other: URL, identity: FileIdentity? = nil) -> Bool {
+        guard let a = FileBytes(one, isSteady: true), let b = FileBytes(other, isSteady: true), a.identity == identity ?? a.identity,
+              a.identity != b.identity, a.size == b.size else { return false }
         let step = 1 << 20
         let buffers = UnsafeMutableRawBufferPointer.allocate(byteCount: step * 2, alignment: 16)
         defer { buffers.deallocate() }
@@ -80,8 +100,7 @@ public final class FileBytes {
             guard let count = a.read(at: offset, into: first), count == b.read(at: offset, into: second),
                   memcmp(first.baseAddress!, second.baseAddress!, count) == 0 else { return false }
             offset += UInt64(count)
-            // A file that shrank or grew while it was read is not the one that was compared.
-            if count < step { return offset == a.size }
+            if count < step { return offset == a.size && a.isStill(at: one) && b.isStill(at: other) }
         }
     }
 }

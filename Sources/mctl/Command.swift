@@ -48,14 +48,14 @@ struct Command: Sendable {
                 guard let next = rest.popFirst() else { throw AgentError.usage("--\(parts[0]) needs a value.") }
                 return next
             }
-            // `--path A --reason "..."`, repeated: one item each.
-            if parameters.contains(where: { $0.kind == .items }), ["path", "reason"].contains(parts[0]) {
+            // `--path A --copy-of B --reason "..."`, repeated: one item each.
+            if parameters.contains(where: { $0.kind == .items }), let field = ["path": "path", "reason": "reason", "copy-of": "copyOf"][parts[0]] {
                 var items = arguments["items"]?.array ?? []
-                if parts[0] == "path" {
+                if field == "path" {
                     items.append(.object(["path": .string(try value())]))
                 } else {
-                    guard case .object(var last)? = items.popLast(), last["reason"] == nil else { throw AgentError.usage("--reason goes after the --path it explains.") }
-                    last["reason"] = .string(try value())
+                    guard case .object(var last)? = items.popLast(), last[field] == nil else { throw AgentError.usage("--\(parts[0]) goes after the --path it belongs to.") }
+                    last[field] = .string(try value())
                     items.append(.object(last))
                 }
                 arguments["items"] = .array(items)
@@ -88,7 +88,8 @@ struct Command: Sendable {
             case .int: value.int != nil
             case .flag: value.bool != nil
             case .list: value.array?.allSatisfy { $0.string != nil } == true
-            case .items: value.array?.allSatisfy { $0["path"]?.string != nil } == true
+            // A "copyOf" of another type must not pass for none: the check it asks for would be skipped.
+            case .items: value.array?.allSatisfy { $0["path"]?.string != nil && ($0["copyOf"] == nil || $0["copyOf"]?.string != nil) } == true
             }
             guard fits else { throw AgentError.usage("\(key) has the wrong type.") }
         }
@@ -96,7 +97,7 @@ struct Command: Sendable {
 
     var usage: String {
         let words = parameters.map { parameter in
-            if parameter.kind == .items { return "[--path <path> --reason <why>]..." }
+            if parameter.kind == .items { return "[--path <path> --reason <why> [--copy-of <path>]]..." }
             let word = parameter.isPositional ? "<\(parameter.name)>" : parameter.kind == .flag ? "--\(parameter.name)" : "--\(parameter.name) <\(parameter.kind == .int ? "n" : "text")>"
             return parameter.isRequired ? word : "[\(word)]" + (parameter.kind == .list ? "..." : "")
         }
@@ -125,7 +126,10 @@ struct Command: Sendable {
                 schema["type"] = .string("array")
                 schema["items"] = .object([
                     "type": .string("object"), "required": .array([.string("path"), .string("reason")]),
-                    "properties": .object(["path": .object(["type": .string("string")]), "reason": .object(["type": .string("string")])]),
+                    "properties": .object([
+                        "path": .object(["type": .string("string")]), "reason": .object(["type": .string("string")]),
+                        "copyOf": .object(["type": .string("string"), "description": .string("For a duplicate: the file with the same bytes that stays. This one moves only if both are still the same.")]),
+                    ]),
                 ])
             }
             properties[parameter.name] = .object(schema)

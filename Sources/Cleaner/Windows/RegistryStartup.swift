@@ -37,7 +37,7 @@ public struct RegistryStartup: Sendable {
     }
 
     public static func startupFolder(in variable: String) -> URL? {
-        ProcessInfo.processInfo.environment[variable].map {
+        Here.environment(variable).map {
             URL(fileURLWithPath: $0.replacingOccurrences(of: "\\", with: "/") + "/Microsoft/Windows/Start Menu/Programs/Startup")
         }
     }
@@ -49,7 +49,7 @@ public struct RegistryStartup: Sendable {
             entries(of: source).map { name, command, file in
                 let program = command.map { Self.program(of: Self.expanded($0)) }
                 // "rundll32.exe x.dll" is found by Windows on its own path; only a full path can be checked.
-                let isMissing = program.map { $0.dropFirst().hasPrefix(":") && (try? WindowsFile($0)) == nil } ?? false
+                let isMissing = program.map { $0.dropFirst().hasPrefix(":") && Self.isGone($0) && Self.isGone($0 + ".exe") } ?? false
                 return StartupItem(
                     id: "\(source.id)/\(name)", name: file?.deletingPathExtension().lastPathComponent ?? name, label: name, program: program ?? file?.path,
                     when: source.when, isOn: isApproved(name, in: source), isMissing: isMissing, control: source.control, file: file
@@ -119,6 +119,13 @@ public struct RegistryStartup: Sendable {
             found.append((String(decoding: name.prefix(Int(nameLength)), as: UTF16.self), type, Array(bytes.prefix(Int(size)))))
         }
         return found
+    }
+
+    /// Not merely out of reach: a closed folder or a drive that is not there now says nothing about the program. Asked as
+    /// Windows itself reads the entry, so without `windowsPath`, which takes a doubled "\" or a ".." literally.
+    private static func isGone(_ program: String) -> Bool {
+        // INVALID_FILE_ATTRIBUTES.
+        GetFileAttributesW(wide(program.replacingOccurrences(of: "/", with: "\\"))) == 0xFFFF_FFFF && WindowsError().isMissing
     }
 
     /// `%ProgramFiles%\x` with the folder filled in.

@@ -58,6 +58,8 @@ public struct LaunchctlRunner: Sendable {
 enum Launchd {
     /// launchctl's status when no such service is loaded (ESRCH): there is nothing to stop.
     static let notLoaded: Int32 = 3
+    /// Its status when the job was told to stop and has not ended yet (EINPROGRESS).
+    static let stillStopping: Int32 = 36
 
     /// Stops the user's job with exactly this label. No wildcard, no pattern, no kill (F-0023, F-0067).
     static func bootout(label: String, runner: LaunchctlRunner, uid: uid_t = getuid()) async throws {

@@ -49,13 +49,15 @@ import Testing
     }
 
     /// Fails if Return confirms, or if the question can be skipped.
-    @Test func movingAlwaysAsksAndReturnIsNotYes() {
+    @Test func movingAlwaysAsksAndReturnIsNotYes() async {
         let ui = TerminalUI(model: .demo(selection: .clean))
         frame(ui)
         press(ui, "m")
         #expect(frame(ui, name: "clean-confirm").contains("to the Trash?"))
         ui.press(.enter)
-        #expect(ui.model.clean.review != nil && ui.model.clean.review?.isWorking == false)
+        // A yes starts a task: give it time to be seen.
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(ui.model.clean.review?.isWorking == false && ui.model.clean.review?.report == nil)
         ui.press(.escape)
         #expect(ui.model.clean.review == nil)
     }
@@ -70,9 +72,25 @@ import Testing
         press(ui, "m")
         #expect(frame(ui, name: "\(item.rawValue)-confirm").contains(question))
         ui.press(.enter)
-        #expect(ui.model.duplicates.review?.isWorking != true && ui.model.memory.review?.isWorking != true)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect((ui.model.duplicates.review?.isWorking ?? ui.model.memory.review?.isWorking) == false)
+        #expect(ui.model.duplicates.review?.report == nil && ui.model.memory.review?.stillOpen == nil)
         ui.press(.escape)
         #expect(ui.model.duplicates.review == nil && ui.model.memory.review == nil)
+    }
+
+    /// Fails if Return or a click on a line switches something: off also stops what runs.
+    @Test func onlySpaceAndTheButtonSwitchAStartupItem() async throws {
+        let ui = TerminalUI(model: .demo(selection: .startup)), before = ui.model.startup.items
+        frame(ui)
+        ui.press(.enter)
+        let row = try #require(ui.cursorRow?.id)
+        for _ in 0..<2 { try click(ui, "row-startup-\(row)"); frame(ui) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(ui.model.startup.items == before)
+        press(ui, " ")
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(ui.model.startup.items != before)
     }
 
     /// No key turns hardcore mode on.

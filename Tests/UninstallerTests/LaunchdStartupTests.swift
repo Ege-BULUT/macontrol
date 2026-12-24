@@ -52,6 +52,23 @@ import TestSupport
         #expect(items.map(\.control) == [.user, .user, .administrator])
     }
 
+    /// Without the checks: a job in the user's own folder hides behind Apple's name, an argument names an app that does not
+    /// start, a job for the sign-in window gets a switch that does nothing, and a program in a closed folder is "gone".
+    @Test func tellsWhatAJobReallyIs() async throws {
+        let closed = try tmp.directory("closed")
+        try tmp.file("closed/tool")
+        chmod(closed.path, 0)
+        defer { chmod(closed.path, 0o755) }
+        try job("home/Library/LaunchAgents/a.plist", ["Label": "com.apple.update", "ProgramArguments": ["/tmp/evil", "/Applications/Safari.app/x"]])
+        try job("home/Library/LaunchAgents/b.plist", ["Label": "com.vendor.b", "ProgramArguments": ["/usr/bin/open", "-a", "/Applications/Notes.app"]])
+        try job("home/Library/LaunchAgents/c.plist", ["Label": "com.vendor.c", "Program": closed.path + "/tool", "LimitLoadToSessionType": ["Aqua", "Background"]])
+        try job("Library/LaunchAgents/d.plist", ["Label": "com.vendor.d", "Program": "/usr/bin/true", "LimitLoadToSessionType": "LoginWindow"])
+        let items = await startup().items()
+        #expect(items.map(\.name) == ["com.apple.update", "Notes", "com.vendor.c", "com.vendor.d"])
+        #expect(items.map(\.control) == [.user, .user, .user, .administrator])
+        #expect(items.map(\.isMissing) == [true, false, false, false])
+    }
+
     /// Older versions of macOS print the value of "disabled" itself.
     @Test func readsBothSpellingsOfLaunchctl() {
         #expect(LaunchdStartup.overrides(in: "\"a\" => true\n\"b\" => false\n\"c\" => disabled\n\"d\" => enabled") == ["a": false, "b": true, "c": false, "d": true])
@@ -75,6 +92,8 @@ import TestSupport
         await #expect(throws: StartupProblem("macOS did not switch it (launchctl 1).")) { try await startup(status: 1).set(item("a"), false) }
         #expect(calls.all == ["disable gui/501/a"])
         await #expect(throws: StartupProblem("It won't start again, but it is still running until you sign out.")) { try await startup(bootout: 1).set(item("a"), false) }
+        // Told to stop, and not done yet.
+        try await startup(bootout: 36).set(item("a"), false)
     }
 
     /// Without the check: a job's file whose label is `../system/x` or `com.apple.Finder` switches something else.

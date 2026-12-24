@@ -54,9 +54,10 @@ extension ScanEngine {
     /// Small files are many and free little.
     public static let smallestDuplicate: UInt64 = 1_000_000
 
-    /// Leaves out what belongs together: apps and other packages, libraries that programs load, caches, hidden folders, code
-    /// projects, and the home folder's Library, where a file missing next to its twin breaks something. Also files with several names, because taking one
-    /// name away frees nothing, and files that are only in the cloud.
+    /// Leaves out what belongs together, where a file missing next to its twin breaks something: apps and other packages,
+    /// libraries that programs load, caches, hidden folders, code projects, the home folder's Library and the places where
+    /// software for everyone goes. Also files with several names, because taking one name away frees nothing, and files
+    /// that are only in the cloud.
     public func duplicates(
         in folder: URL, minimumSize: UInt64 = ScanEngine.smallestDuplicate,
         progress: @escaping @Sendable (DuplicateProgress) -> Void = { _ in }
@@ -81,6 +82,8 @@ extension ScanEngine {
         DispatchQueue.concurrentPerform(iterations: sizes.count) { index in
             let (size, nodes) = sizes[index]
             guard !cancellation.isCancelled else { return }
+            // This thread is not the one that `onOwnThread` prepared.
+            prepareThread()
             let files = nodes.map { (url: tree.url(of: $0), node: $0) }
             var unread = 0
             func sorted(_ files: [(url: URL, node: Int)], by hash: (URL) -> Int?) -> [[(url: URL, node: Int)]] {
@@ -108,7 +111,8 @@ extension ScanEngine {
 
     /// Nodes of the files worth comparing.
     private static func candidates(in tree: ScanTree, minimumSize: UInt64) -> [Int] {
-        let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(systemFolder).path
+        // By identity: a path has many spellings.
+        let programs = Set(([FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(systemFolder)] + sharedFolders).compactMap(FileIdentity.init(url:)))
         var found: [Int] = [], folders = [ScanTree.root]
         while let folder = folders.popLast() {
             let children = tree.children(of: folder)
@@ -119,7 +123,7 @@ extension ScanEngine {
                 if flags.contains(.directory) {
                     let name = tree.name(of: child)
                     guard flags.isDisjoint(with: [.package, .mountPoint, .systemProtected]), !name.hasPrefix("."), !programFolders.contains(name.lowercased()),
-                          name != systemFolder || tree.url(of: child).path != library else { continue }
+                          !programs.contains(tree.identity(of: child)) else { continue }
                     folders.append(child)
                 } else if flags.isDisjoint(with: [.symlink, .dataless, .hardLinked, .systemProtected]), tree.logicalSize(of: child) >= minimumSize,
                           !tree.name(of: child).hasPrefix("."), !programParts.contains((tree.name(of: child) as NSString).pathExtension.lowercased()) {
@@ -135,8 +139,10 @@ extension ScanEngine {
 
     #if os(Windows)
     private static let systemFolder = "AppData"
+    private static let sharedFolders = ["ProgramFiles", "ProgramFiles(x86)", "ProgramData", "SystemRoot"].compactMap { ProcessInfo.processInfo.environment[$0] }.map(URL.init(fileURLWithPath:))
     #else
     private static let systemFolder = "Library"
+    private static let sharedFolders = ["/Applications", "/Library", "/System", "/opt", "/private", "/usr"].map(URL.init(fileURLWithPath:))
     #endif
 
     /// A file someone filed beats one that still lies in Downloads, a plain name beats "report copy", then the older one.
@@ -151,8 +157,13 @@ extension ScanEngine {
 
     private static let end = 1 << 16
 
+    /// What sets a file apart when it is not as long as the scan said: it changed since, or it has a second part that the
+    /// scan counted too (a resource fork). It has no copies then, but it is not unread either.
+    private static func ofItsOwn(_ url: URL) -> Int { url.hashValue }
+
     private static func endsHash(of url: URL, size: UInt64) -> Int? {
-        guard let file = FileBytes(url), file.size == size else { return nil }
+        guard let file = FileBytes(url) else { return nil }
+        guard file.size == size else { return ofItsOwn(url) }
         return withUnsafeTemporaryAllocation(byteCount: end, alignment: 16) { buffer in
             var hasher = Hasher()
             for offset in [0, size > UInt64(end) ? size - UInt64(end) : 0] {
@@ -164,7 +175,8 @@ extension ScanEngine {
     }
 
     private static func hash(of url: URL, size: UInt64, cancellation: Cancellation, read: (UInt64) -> Void) -> Int? {
-        guard let file = FileBytes(url), file.size == size else { return nil }
+        guard let file = FileBytes(url) else { return nil }
+        guard file.size == size else { return ofItsOwn(url) }
         let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: 1 << 20, alignment: 16)
         defer { buffer.deallocate() }
         var hasher = Hasher(), offset: UInt64 = 0

@@ -33,30 +33,38 @@ public struct LaunchdStartup: Sendable {
             (root.appendingPathComponent("Library/LaunchAgents"), "for everyone", .user, user),
             (root.appendingPathComponent("Library/LaunchDaemons"), "for the whole Mac", .administrator, system),
         ]
-        return places.flatMap { place in
-            FileSystem.children(of: place.folder).filter { $0.hasSuffix(".plist") }.sorted().compactMap {
-                item(at: place.folder.appendingPathComponent($0), who: place.who, control: place.control, overrides: place.overrides)
+        return await offCooperativePool {
+            places.flatMap { place in
+                FileSystem.children(of: place.folder).filter { $0.hasSuffix(".plist") }.sorted().compactMap {
+                    item(at: place.folder.appendingPathComponent($0), who: place.who, control: place.control, overrides: place.overrides)
+                }
             }
         }
     }
 
     private func item(at file: URL, who: String, control: StartupItem.Control, overrides: [String: Bool]) -> StartupItem? {
-        guard let job = LaunchdJob(plistAt: file), let plist = FileSystem.propertyList(at: file), !job.label.hasPrefix("com.apple.") else { return nil }
-        let program = job.paths.first, app = job.paths.lazy.compactMap(Self.app).first
+        guard let job = LaunchdJob(plistAt: file), let plist = FileSystem.propertyList(at: file) else { return nil }
+        // Apple's own jobs are not here, but software for everyone may be. In the user's folder, such a name is a disguise.
+        guard !job.label.hasPrefix("com.apple.") || who == "for you" else { return nil }
+        // Only a job of the user's own session can be switched as the user. One for the sign-in window runs elsewhere.
+        let sessions = plist["LimitLoadToSessionType"].map { $0 as? [String] ?? [$0 as? String ?? ""] } ?? ["Aqua"]
+        // An app is named by the program that starts, or by what `open` is told to open. Other arguments are only words.
+        let program = job.paths.first, app = (program == "/usr/bin/open" ? job.paths : [program].compactMap { $0 }).lazy.compactMap(Self.app).first
         return StartupItem(
             id: file.path, name: app.map { $0.deletingPathExtension().lastPathComponent } ?? job.label, label: job.label, program: program,
             when: "\(Self.when(plist)), \(who)", isOn: overrides[job.label] ?? !(plist["Disabled"] as? Bool ?? false),
             // Only a full path says where the program should be.
-            isMissing: program.map { $0.hasPrefix("/") && !FileManager.default.fileExists(atPath: $0) } ?? false,
-            control: control, file: file
+            isMissing: program.map { $0.hasPrefix("/") && Self.isGone($0) } ?? false,
+            control: sessions.contains("Aqua") ? control : .administrator, file: file
         )
     }
 
     public func set(_ item: StartupItem, _ isOn: Bool) async throws {
         // The label is text another program wrote: only one that names a job, and nothing of Apple's.
-        guard item.control == .user, !item.label.isEmpty, !item.label.contains("/"), !item.label.hasPrefix("com.apple.") else {
-            throw StartupProblem("macontrol can't switch this one.")
+        guard !item.label.hasPrefix("com.apple.") else {
+            throw StartupProblem("It is named like a part of macOS, so macontrol does not switch it. Look at its file if you don't know it.")
         }
+        guard item.control == .user, !item.label.isEmpty, !item.label.contains("/") else { throw StartupProblem("macontrol can't switch this one.") }
         let domain = "gui/\(uid)", service = domain + "/" + item.label
         let status = try await runner.run([isOn ? "enable" : "disable", service])
         guard status == 0 else { throw StartupProblem("macOS did not switch it (launchctl \(status)).") }
@@ -65,7 +73,9 @@ public struct LaunchdStartup: Sendable {
             // next sign-in.
             _ = try? await runner.run(["bootstrap", domain, item.id])
         } else {
-            do { try await Launchd.bootout(label: item.label, runner: runner, uid: uid) } catch {
+            do { try await Launchd.bootout(label: item.label, runner: runner, uid: uid) } catch UninstallError.bootoutFailed(_, Launchd.stillStopping) {
+                // It was told to stop, and takes its time.
+            } catch {
                 throw StartupProblem("It won't start again, but it is still running until you sign out.")
             }
         }
@@ -74,6 +84,12 @@ public struct LaunchdStartup: Sendable {
     /// `"label" => disabled`, or `=> true` on older versions, in what `launchctl print-disabled` prints. True is on.
     static func overrides(in text: String) -> [String: Bool] {
         Dictionary(text.matches(of: /"([^"\n]+)" => (disabled|enabled|true|false)/).map { (String($0.1), $0.2 == "enabled" || $0.2 == "false") }, uniquingKeysWith: { $1 })
+    }
+
+    /// Not merely unreadable: a program in someone else's closed folder may well be there.
+    private static func isGone(_ path: String) -> Bool {
+        var info = stat()
+        return stat(path, &info) != 0 && [ENOENT, ENOTDIR].contains(errno)
     }
 
     /// The outermost app bundle that holds `path`.

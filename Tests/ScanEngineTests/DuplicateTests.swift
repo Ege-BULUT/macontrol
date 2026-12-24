@@ -64,6 +64,21 @@ import TestSupport
         try file("one.dat")
         try tmp.hardLink("two.dat", to: "one.dat")
         #expect(try await ScanEngine().duplicates(in: tmp.url, minimumSize: 1000).groups.isEmpty)
+        // One that also has a name somewhere else is no better, though a real copy lies next to it.
+        try file("in/three.dat", size: 200_000)
+        try file("in/four.dat", size: 200_000)
+        try tmp.hardLink("elsewhere/three.dat", to: "in/three.dat")
+        #expect(try await ScanEngine().duplicates(in: tmp.url.appendingPathComponent("in"), minimumSize: 1000).groups.isEmpty)
+    }
+
+    /// It is longer in the scan than its bytes are, because the scan counts both parts. Without the check it counts as
+    /// "could not be read".
+    @Test func aFileWithAResourceForkIsNeitherACopyNorUnread() async throws {
+        for name in ["one.dat", "two.dat"] {
+            let path = try file(name).path
+            try #require(setxattr(path, XATTR_RESOURCEFORK_NAME, "abc", 3, 0, 0) == 0)
+        }
+        #expect(try await ScanEngine().duplicates(in: tmp.url, minimumSize: 1000) == DuplicateScan(groups: [], unread: 0))
     }
 
     @Test func aFileThatCannotBeReadIsCountedNotGrouped() async throws {
@@ -91,5 +106,34 @@ import TestSupport
         #expect(!FileBytes.areCopies(one, tmp.url.appendingPathComponent("missing.dat")))
         #expect(!FileBytes.areCopies(one, try file("last.dat", size: step * 2 + 10, mark: "x", at: step * 2 + 9)))
         #expect(FileBytes.areCopies(try tmp.file("empty"), try tmp.file("empty too")))
+        #expect(FileBytes.areCopies(one, two, identity: FileIdentity(url: one)))
+        #expect(!FileBytes.areCopies(one, two, identity: FileIdentity(url: two)))
+    }
+
+    @Test func aFileThatChangedOrLeftIsNotStillThere() throws {
+        let url = try file("one.dat"), untouched = try #require(FileBytes(url))
+        #expect(untouched.isStill(at: url))
+        let writer = try FileHandle(forWritingTo: url)
+        try writer.write(contentsOf: Data([1]))
+        try writer.close()
+        #expect(!untouched.isStill(at: url), "written to")
+        let moved = try #require(FileBytes(url))
+        try FileManager.default.moveItem(at: url, to: tmp.url.appendingPathComponent("two.dat"))
+        #expect(!moved.isStill(at: url), "gone")
+        try file("one.dat")
+        #expect(!moved.isStill(at: url), "another file in its place")
+    }
+
+    /// Without the last look: the file that stays is deleted while both are read, an open file can still be read to its
+    /// end, and the other one goes as well.
+    @Test func aFileDeletedDuringTheComparisonIsNoCopy() throws {
+        let files = try ["one.bin", "two.bin"].map { name in
+            let url = try tmp.file(name)
+            // All holes, so it takes no space, and reading it takes long enough.
+            try #require(truncate(url.path, 2_000_000_000) == 0)
+            return url
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(20)) { try? FileManager.default.removeItem(at: files[1]) }
+        #expect(!FileBytes.areCopies(files[0], files[1]))
     }
 }

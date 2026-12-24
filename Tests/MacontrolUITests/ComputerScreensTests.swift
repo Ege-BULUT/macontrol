@@ -30,6 +30,22 @@ import TestSupport
         #expect(model.review == nil)
     }
 
+    /// Without the order: a set has none, so the space bar on a whole group leaves any of its files.
+    @Test func theSpaceBarOnAGroupLeavesTheSuggestedFile() {
+        let model = DuplicatesModel.demo(), group = model.groups[0], urls = Set(group.files.map(\.url))
+        model.chooseAll(false)
+        for _ in 0..<20 {
+            model.toggle(urls)
+            #expect(model.chosen == Array(group.files.dropFirst()))
+            model.toggle(urls)
+            #expect(model.selection.isEmpty)
+        }
+        // Ticks the rest first.
+        model.toggle(group.files[1].url)
+        model.toggle(Set(group.files.dropFirst().map(\.url)))
+        #expect(model.chosen == Array(group.files.dropFirst()))
+    }
+
     @Test func everyFileNamesTheCopyThatStays() {
         let model = DuplicatesModel.demo()
         model.chooseAll(true)
@@ -69,6 +85,24 @@ import TestSupport
         #expect(["a.bin", "b.bin", "other/c.bin"].count { FileManager.default.fileExists(atPath: tmp.url.path + "/home/" + $0) } == 1)
     }
 
+    /// Without it: "No copies in …", though nobody looked, or though a file could not be read.
+    @Test func saysNoCopiesOnlyWhenEveryFileWasCompared() async throws {
+        let tmp = try TemporaryDirectory()
+        try tmp.file("home/a.bin", size: 1_200_000)
+        let model = DuplicatesModel(engine: ScanEngine(), trash: nil), home = ScanScope.folder(tmp.url.appendingPathComponent("home"))
+        model.scan(home)
+        await model.finishScan()
+        #expect(model.hasScanned && model.unread == 0)
+        model.scan()
+        model.stop()
+        await model.finishScan()
+        #expect(!model.hasScanned && !model.headline.hasPrefix("No copies"))
+        chmod(try tmp.file("home/b.bin", size: 1_200_000).path, 0)
+        model.scan()
+        await model.finishScan()
+        #expect(model.groups.isEmpty && model.subheadline.hasPrefix("1 file could not be read."))
+    }
+
     @Test func aFolderThatIsNotThereSaysSo() async {
         let model = DuplicatesModel(engine: ScanEngine(), trash: nil)
         model.scan(.folder(URL(fileURLWithPath: "/nowhere/at/all")))
@@ -81,13 +115,14 @@ import TestSupport
     /// Processes that run, and the ones that were asked to quit.
     nonisolated final class Machine: @unchecked Sendable {
         var running: Set<Int32> = [1, 2, 3, 9], asked: [Int32] = [], refuses: Set<Int32> = [], closable: Set<Int32> = [1, 2, 9]
+        var big: [Int32] = [1, 3], small: [Int32] = [2]
     }
 
     func model(_ machine: Machine) -> MemoryModel {
         MemoryModel(source: MemorySource(
             reading: { MemoryReading(total: 100, programs: 10 * UInt64(machine.running.count), system: 10, compressed: 0, swap: 0, pressure: .normal) },
             programs: {
-                [ProgramMemory(id: "/A/Big.app", bytes: 900_000_000, processes: [1, 3]), ProgramMemory(id: "/A/Small.app", bytes: 5, processes: [2]),
+                [ProgramMemory(id: "/A/Big.app", bytes: 900_000_000, processes: machine.big), ProgramMemory(id: "/A/Small.app", bytes: 5, processes: machine.small),
                  ProgramMemory(id: "/bin/tool", bytes: 60_000_000, processes: [4]), ProgramMemory(id: "/bin/tiny", bytes: 5, processes: [5])]
             },
             closable: { machine.closable },
@@ -128,6 +163,18 @@ import TestSupport
         await model.refresh()
         model.setChecked(true, model.rows[0])
         model.beginReview()
+        (machine.big, machine.small) = ([3], [1, 2])
+        await model.confirmReview()
+        #expect(machine.asked.isEmpty)
+    }
+
+    /// The same, and the number belongs to nobody who can be asked.
+    @Test func aProcessThatEndedIsNotAsked() async {
+        let machine = Machine(), model = model(machine)
+        await model.refresh()
+        model.toggle(["/A/Big.app", "/bin/tool"])
+        #expect(model.chosen.map(\.id) == ["/A/Big.app"])
+        model.beginReview()
         machine.closable = [2]
         await model.confirmReview()
         #expect(machine.asked.isEmpty)
@@ -164,6 +211,8 @@ import TestSupport
         await model.reload()
         await model.set(model.items[0], false)
         #expect(model.items[0].isOn && model.problems["a"] == "macOS did not switch it.")
+        await model.reload()
+        #expect(model.problems.isEmpty, "what it says now is what is")
     }
 
     @Test func anAdministratorsItemIsNotTried() async {

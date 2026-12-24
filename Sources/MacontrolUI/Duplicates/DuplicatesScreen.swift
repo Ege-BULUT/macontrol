@@ -69,7 +69,7 @@ struct DuplicatesScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if model.groups.isEmpty {
             ContentUnavailableView {
-                Label(model.hasScanned ? "Every file is one of a kind" : "Nothing compared yet", systemImage: model.hasScanned ? "checkmark.seal" : "doc.on.doc")
+                Label(!model.hasScanned ? "Nothing compared yet" : model.unread == 0 ? "Every file is one of a kind" : "No copies found", systemImage: model.hasScanned && model.unread == 0 ? "checkmark.seal" : "doc.on.doc")
             } description: {
                 Text(model.hasScanned ? "Files smaller than \(ScanEngine.smallestDuplicate.formattedBytes) were left out." : "Pictures saved twice, downloads you already had, exports you moved and kept.")
             } actions: {
@@ -102,7 +102,7 @@ struct DuplicatesScreen: View {
         }
         .listStyle(.inset)
         .onKeyPress(.space) {
-            highlighted.forEach(model.toggle)
+            model.toggle(highlighted)
             return .handled
         }
     }
@@ -162,6 +162,7 @@ private struct DuplicateRow: View {
             Button("Keep Only This One") { model.keepOnly(file, in: group) }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityValue(isChecked ? "selected" : canCheck ? "not selected" : "stays")
     }
 }
 

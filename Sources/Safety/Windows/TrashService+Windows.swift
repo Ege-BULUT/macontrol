@@ -55,7 +55,7 @@ public actor TrashService {
             }
             if let reason = policy.refusal(open, cloudConfirmed: cloudConfirmed) { return .refused(item.url, reason) }
             if let expected = item.expectedIdentity, expected != open.identity { return .refused(item.url, .identityChanged) }
-            if let copy = item.requiresCopy, !FileBytes.areCopies(URL(fileURLWithPath: path), copy) { return .noCopyLeft(item, copy) }
+            if let copy = item.requiresCopy, !FileBytes.areCopies(URL(fileURLWithPath: path), copy, identity: open.identity) { return .noCopyLeft(item, copy) }
             let trashed: String
             do {
                 let size = item.allocated > 0 ? item.allocated : open.size

@@ -397,7 +397,7 @@ struct Commands: Sendable {
 
     private func proposals(_ arguments: Command.Arguments) -> [AgentService.Proposal] {
         (arguments["items"]?.array ?? []).compactMap { item in
-            item["path"]?.string.map { AgentService.Proposal(url: expand($0), reason: item["reason"]?.string) }
+            item["path"]?.string.map { AgentService.Proposal(url: expand($0), reason: item["reason"]?.string, copyOf: item["copyOf"]?.string.map(expand)) }
         }
     }
 

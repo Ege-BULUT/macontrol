@@ -25,7 +25,7 @@ public final class StartupModel {
         guard let system, !isLoading else { return }
         isLoading = true
         let found = await system.items()
-        (items, isLoading, hasLoaded) = (found, false, true)
+        (items, isLoading, hasLoaded, problems) = (found, false, true, [:])
     }
 
     func set(_ item: StartupItem, _ isOn: Bool) async {
@@ -42,6 +42,11 @@ public final class StartupModel {
         if problems[item.id] == nil, let now = items.first(where: { $0.id == item.id }), now.isOn != isOn {
             problems[item.id] = "\(Here.system) did not switch it."
         }
+    }
+
+    /// The space bar on highlighted items.
+    func toggle(_ ids: Set<StartupItem.ID>) async {
+        for item in items where ids.contains(item.id) { await set(item, !item.isOn) }
     }
 
     /// The ones macontrol can switch, then the ones for an administrator.
@@ -65,6 +70,11 @@ public final class StartupModel {
     var subheadline: String { "Off stops it now and keeps it from starting again. The app stays installed, and you can turn it on again." }
     static let systemsOwn = "Apps set to open at login are on macOS's own list, which no other app may read. System Settings shows them, and the ones that need an administrator."
     #endif
+
+    /// The program, or what the system calls the item. A name without a folder is found on the system's own path.
+    static func program(of item: StartupItem) -> String {
+        item.program.map { Here.isAbsolute($0) ? URL(fileURLWithPath: $0).displayPath : $0 } ?? item.label
+    }
 
     static let missing = "Its program is not there any more, so it does nothing. You can turn it off."
 }

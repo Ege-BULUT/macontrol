@@ -82,9 +82,9 @@ extension TerminalUI {
                 rows.append(TerminalRow(
                     id: item.id, text: item.name, style: item.isOn ? .plain : .dim, detail: item.when, trailing: canSwitch ? "" : item.isOn ? "On" : "Off", trailingStyle: .dim,
                     button: canSwitch ? (words: model.switching.contains(item.id) ? "…" : item.isOn ? "On" : "Off", press: { flip() }) : nil,
-                    url: item.file, space: canSwitch ? { flip() } : nil, enter: canSwitch ? { flip() } : nil
+                    url: item.file, space: canSwitch ? { flip() } : nil
                 ))
-                if isChosen, let program = item.program { rows += TerminalRow.note(URL(fileURLWithPath: program).displayPath, indent: 3, width: area.width - 5) }
+                if isChosen { rows += TerminalRow.note(StartupModel.program(of: item), indent: 3, width: area.width - 5) }
                 if let words = model.problems[item.id] ?? (item.isMissing ? StartupModel.missing : nil) { rows += TerminalRow.note(words, indent: 3, style: .caution, width: area.width - 5) }
             }
             rows.append(.blank)
@@ -99,7 +99,7 @@ extension TerminalUI {
         let model = model.memory, colors: [UInt32] = [Orbit.accent, Orbit.branch(1), 0x525863]
         if let reading = model.reading, let card = sideCard(&area, &canvas) {
             summary(
-                zip(model.parts, colors).map { ($0.name, $0.bytes, $1) }, rest: reading.available, title: reading.available.formattedBytes, note: "available",
+                zip(model.parts.dropLast(), colors).map { ($0.name, $0.bytes, $1) }, rest: reading.available, title: reading.available.formattedBytes, note: "available",
                 words: MemoryModel.footnote, action: ("Quit…", !model.chosen.isEmpty, { model.beginReview() }), in: card, &canvas
             )
         } else {
@@ -122,6 +122,8 @@ extension TerminalUI {
             }
             rows.append(.blank)
         }
+        // The list sorts itself again every few seconds: the cursor stays with its row, not with the first place.
+        if cursors[SidebarItem.memory.rawValue] == nil { cursors[SidebarItem.memory.rawValue] = rows.first { $0.id != nil }?.id }
         draw(rows, pane: SidebarItem.memory.rawValue, in: area, on: &canvas)
     }
 

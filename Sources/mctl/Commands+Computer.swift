@@ -8,7 +8,7 @@ extension Commands {
     var computer: [Command] { [duplicates, startup, memory] }
 
     private var duplicates: Command {
-        Command(name: "duplicates", summary: "Files that hold exactly the same bytes. Compares contents, so a big folder takes a while. In a plan, leave out the one named in \"keep\" and say in each reason which file stays. The Duplicates screen checks that again before it moves anything.", parameters: [
+        Command(name: "duplicates", summary: "Files that hold exactly the same bytes. Compares contents, so a big folder takes a while. In a plan, leave out the one named in \"keep\" and give it as copyOf for each copy: both are compared again right before a copy moves.", parameters: [
             Command.Parameter(name: "folder", help: "Where to look (default: your home, without Library, hidden folders and code projects)", isPositional: true),
             Command.Parameter(name: "limit", kind: .int, help: "How many groups to list (default 20)"),
         ]) { arguments in
@@ -23,12 +23,12 @@ extension Commands {
                     }),
                     "total": .int(found.groups.count), "extraBytes": .bytes(extra), "unread": .int(found.unread),
                 ]),
-                text: found.groups.isEmpty ? "No copies of \(ScanEngine.smallestDuplicate.formattedBytes) or more." : shown.map { group in
+                text: (found.groups.isEmpty ? "No copies of \(ScanEngine.smallestDuplicate.formattedBytes) or more." : shown.map { group in
                     table([(group.size, "keep  \(group.files[0].url.path)")] + group.files.dropFirst().map { (group.size, "copy  \($0.url.path)") })
                 }.joined(separator: "\n\n")
                     + (found.groups.count > shown.count ? "\n\n… and \(found.groups.count - shown.count) more (--limit)" : "")
-                    + "\n\nThe copies hold \(extra.formattedBytes)."
-                    + (found.unread > 0 ? " \(found.unread) files could not be read." : "")
+                    + "\n\nThe copies hold \(extra.formattedBytes).")
+                    + (found.unread > 0 ? " \(found.unread == 1 ? "1 file" : "\(found.unread) files") could not be read." : "")
             )
         }
     }

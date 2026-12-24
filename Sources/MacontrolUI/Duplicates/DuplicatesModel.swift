@@ -54,7 +54,7 @@ public final class DuplicatesModel {
         if let scope { self.scope = scope }
         scanTask?.cancel()
         (isScanning, scanError, progress, unread) = (true, nil, nil, 0)
-        (groups, selection, estimate) = ([], [], .working)
+        (groups, selection, estimate, hasScanned) = ([], [], .working, false)
         let folder = self.scope.url
         scanTask = Task {
             do {
@@ -95,6 +95,16 @@ public final class DuplicatesModel {
     func toggle(_ url: URL) {
         guard let group = groups.first(where: { $0.files.contains { $0.url == url } }), let file = group.files.first(where: { $0.url == url }) else { return }
         setChecked(!isChecked(file), file, in: group)
+    }
+
+    /// The space bar on several files: ticks them all, or unticks them when they all are. Goes through the suggested files
+    /// last, so they are the ones that stay when a whole group is meant.
+    func toggle(_ urls: Set<URL>) {
+        let files = groups.flatMap { group in group.files.dropFirst() + group.files.prefix(1) }.map(\.url).filter(urls.contains)
+        let ticked = files.filter(selection.contains), last = ticked.count
+        for url in files where !selection.contains(url) { toggle(url) }
+        // Nothing more could be ticked.
+        if selection.intersection(urls).count == last { selection.subtract(ticked) }
     }
 
     /// Ticks every file of the group but `file`.

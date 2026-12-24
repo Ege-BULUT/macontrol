@@ -53,10 +53,13 @@ public struct AgentService: Sendable {
     public struct Proposal: Sendable, Hashable {
         public var url: URL
         public var reason: String?
+        /// The file with the same bytes that stays.
+        public var copyOf: URL?
 
-        public init(url: URL, reason: String?) {
+        public init(url: URL, reason: String?, copyOf: URL? = nil) {
             self.url = url
             self.reason = reason
+            self.copyOf = copyOf
         }
     }
 
@@ -91,7 +94,9 @@ public struct AgentService: Sendable {
         for proposal in proposals {
             let url = proposal.url
             if let found = known[url.path] {
-                items.append(item(for: found, reason: proposal.reason, rules: rules))
+                var item = item(for: found, reason: proposal.reason, rules: rules)
+                item.copyOf = proposal.copyOf?.path
+                items.append(item)
                 continue
             }
             guard let identity = FileIdentity(url: url) else { throw AgentError.usage("There is nothing at \(url.path.printable).") }
@@ -102,9 +107,10 @@ public struct AgentService: Sendable {
                 path: url.path, identity: identity, bytes: bytes, rule: nil, ruleTitle: kind?.title, safety: .review, checked: false,
                 card: AgentSession.ReasonCard(
                     why: proposal.reason,
-                    effect: kind?.effect ?? "macontrol does not know what this is, so it can't say what removing it changes.",
+                    effect: proposal.copyOf.map { "\($0.path) stays. macontrol compares the two, byte for byte, right before this one moves." }
+                        ?? kind?.effect ?? "macontrol does not know what this is, so it can't say what removing it changes.",
                     recovery: Self.recovery
-                ), hold: verdict.words, isBlocked: verdict.isNever
+                ), hold: verdict.words, isBlocked: verdict.isNever, copyOf: proposal.copyOf?.path
             ))
         }
         return items
@@ -220,7 +226,7 @@ public struct AgentService: Sendable {
             case .never(let reason): held[item.path] = reason
             case .person(let reason) where decider == .agent: held[item.path] = reason
             case .person, .agent:
-                batch.append(TrashItem(url: item.url, expectedIdentity: identity, allocated: found?.measurement.allocated ?? item.bytes))
+                batch.append(TrashItem(url: item.url, expectedIdentity: identity, allocated: found?.measurement.allocated ?? item.bytes, requiresCopy: item.copyOf.map { URL(fileURLWithPath: $0) }))
             }
         }
         guard !batch.isEmpty else { return (TrashReport(batch: UUID(), outcomes: []), held) }

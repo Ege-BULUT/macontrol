@@ -6,6 +6,7 @@ import SwiftUI
 /// What holds the memory, and a way to quit apps. No "free up" button: emptying caches makes a Mac slower, not faster.
 struct MemoryScreen: View {
     @Bindable var model: MemoryModel
+    @State private var highlighted: Set<String> = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,12 +33,16 @@ struct MemoryScreen: View {
     }
 
     private var list: some View {
-        List {
+        List(selection: $highlighted) {
             let apps = model.rows.filter(\.canQuit), others = model.rows.filter { !$0.canQuit }
             if !apps.isEmpty { Section("Apps you can quit") { ForEach(apps) { row($0) } } }
             if !others.isEmpty { Section("Runs in the background") { ForEach(others) { row($0) } } }
         }
         .listStyle(.inset)
+        .onKeyPress(.space) {
+            model.toggle(highlighted)
+            return .handled
+        }
     }
 
     private func row(_ row: MemoryRow) -> some View {
@@ -57,6 +62,7 @@ struct MemoryScreen: View {
         .padding(.vertical, 2)
         .help(row.canQuit ? "" : MemoryModel.noQuit)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(row.canQuit ? (model.isChecked(row) ? "selected" : "not selected") : "cannot be selected")
     }
 
     private var footer: some View {

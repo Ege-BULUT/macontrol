@@ -140,7 +140,7 @@ public final class ScanEngine: Sendable {
 }
 
 #if os(macOS)
-private func prepareThread() { stopDatalessMaterialization() }
+func prepareThread() { stopDatalessMaterialization() }
 
 extension ScanEngine {
     private static func measure(_ url: URL, options: ScanOptions, cancellation: Cancellation) throws -> ItemMeasurement {
@@ -204,7 +204,7 @@ extension ScanEngine {
 }
 #else
 /// Files kept online only are opened without fetching them, one by one (`WindowsFile`).
-private func prepareThread() {}
+func prepareThread() {}
 #endif
 
 /// Carries a consumer's cancellation to a walk that may not exist yet.

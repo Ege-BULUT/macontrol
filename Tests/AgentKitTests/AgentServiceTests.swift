@@ -324,6 +324,27 @@ struct AgentFixture {
         #expect(FileManager.default.fileExists(atPath: kept.path))
     }
 
+    /// Without the check: the user approves a copy, the file that was to stay changed since the plan, and the last good one goes.
+    @Test func aCopyInAPlanGoesOnlyWhileTheOtherOneStays() async throws {
+        let fixture = try AgentFixture(), all = commands(fixture)
+        let kept = try fixture.tmp.file("home/Movies/a.mov", size: 3000), copies = try ["b", "c"].map { try fixture.tmp.file("home/Movies/\($0).mov", size: 3000) }
+        func plan(_ copy: URL) async throws -> AgentSession {
+            let plan = try await run("plan", "--path", copy.path, "--copy-of", kept.path, "--reason", "Twice", in: all)
+            var session = try fixture.service.store.load(try #require(plan.json["session"]?.string))
+            #expect(session.items.first?.card.effect.contains("/Movies/a.mov stays") == true)
+            session = try fixture.service.store.update(session.id) { $0.items[0].checked = true }
+            return try await fixture.service.apply(session.id, by: .person(revision: session.revision))
+        }
+        #expect(try await plan(copies[0]).items.first?.status == .inTrash)
+        try Data(repeating: 9, count: 3000).write(to: kept)
+        let refused = try await plan(copies[1]).items.first
+        #expect(refused?.status == .notMoved && refused?.message?.contains("no longer an exact copy") == true)
+        #expect(FileManager.default.fileExists(atPath: copies[1].path))
+        // Over MCP: anything but a path is refused, not ignored.
+        let command = try #require(all.first { $0.name == "plan" })
+        #expect(throws: (any Error).self) { try command.validate(["items": .array([.object(["path": .string("/x"), "copyOf": .bool(true)])])]) }
+    }
+
     @Test func startupAndMemoryOnlyLook() async throws {
         var commands = Commands(service: try AgentFixture().service)
         commands.startupItems = {

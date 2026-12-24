@@ -78,6 +78,12 @@ public final class MemoryModel {
         if checked && row.canQuit { selection.insert(row.id) } else { selection.remove(row.id) }
     }
 
+    /// The space bar: ticks them all, or unticks them when they all are.
+    func toggle(_ ids: Set<String>) {
+        let rows = rows.filter { $0.canQuit && ids.contains($0.id) }, all = rows.allSatisfy(isChecked)
+        for row in rows { setChecked(!all, row) }
+    }
+
     var chosen: [MemoryRow] { rows.filter(isChecked) }
     var chosenBytes: UInt64 { chosen.reduce(0) { $0 + $1.program.bytes } }
 
@@ -91,12 +97,15 @@ public final class MemoryModel {
         review?.isWorking = true
         review?.before = source.reading()?.available
         let asked = pending.rows.flatMap(\.closable)
-        // A process that ended since, and whose number another one has now, is not on the list any more.
-        for process in asked where source.closable().contains(process) { source.quit(process) }
+        // The app may have ended while the question was open, and another program may have its number now.
+        let list = source.programs, now = Dictionary(await Task.detached { list() }.value.map { ($0.id, $0.processes) }, uniquingKeysWith: +)
+        for row in pending.rows { for process in row.closable where now[row.id]?.contains(process) == true && source.closable().contains(process) { source.quit(process) } }
         let clock = ContinuousClock(), deadline = clock.now + source.patience
         while asked.contains(where: source.isRunning), clock.now < deadline { try? await Task.sleep(for: .milliseconds(250)) }
         let open = Set(pending.rows.filter { $0.closable.contains(where: source.isRunning) }.map(\.id))
         selection.subtract(pending.rows.map(\.id).filter { !open.contains($0) })
+        // One that began before the apps quit knows only the old figures.
+        while isRefreshing { try? await Task.sleep(for: .milliseconds(20)) }
         await refresh()
         guard review?.id == pending.id else { return }
         review?.isWorking = false
@@ -145,7 +154,7 @@ extension MemoryReview {
     }
 
     var message: String {
-        guard let stillOpen else { return "They are asked to quit, as their own menus do. An app with unsaved work asks you first." }
+        guard let stillOpen else { return MemoryModel.footnote }
         let open = stillOpen.isEmpty ? "" : "An app that is still open may be waiting for your answer. "
         guard let before, let after, after > before else { return open + "Available memory did not grow." }
         return open + "\((after - before).formattedBytes) more memory is available."

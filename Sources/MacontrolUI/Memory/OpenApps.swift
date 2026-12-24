@@ -6,11 +6,11 @@ extension MemorySource {
     static let system = MemorySource(
         reading: { MemoryReading.current() }, programs: { ProgramMemory.current() },
         closable: {
-            let own = ancestors(of: getpid()), apps = NSWorkspace.shared.runningApplications
-            let bundles = Set(apps.compactMap { $0.bundleURL?.path })
-            return Set(apps.filter { app in
-                // A helper inside another app's bundle quits with that app.
-                if let path = app.bundleURL?.path, let outer = path.range(of: ".app/"), bundles.contains(String(path[..<outer.lowerBound]) + ".app") { return false }
+            let own = ancestors(of: getpid())
+            return Set(NSWorkspace.shared.runningApplications.filter { app in
+                // A part of another app is listed under that app's name, so asking it would quit something the question
+                // does not name.
+                if let path = (app.bundleURL ?? app.executableURL)?.path, let holder = ProgramMemory.app(holding: path + "/"), holder != path { return false }
                 let isApple = app.bundleIdentifier?.hasPrefix("com.apple.") ?? false
                 // Apple's menu bar and Dock agents come back at once, and so does the Finder.
                 return !own.contains(app.processIdentifier) && app.bundleIdentifier != "com.apple.finder"

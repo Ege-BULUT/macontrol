@@ -6,6 +6,7 @@ import SwiftUI
 /// What starts on its own, each with a switch.
 struct StartupScreen: View {
     let model: StartupModel
+    @State private var highlighted: Set<StartupItem.ID> = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,12 +24,16 @@ struct StartupScreen: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 18)
             Divider()
-            List {
+            List(selection: $highlighted) {
                 ForEach(model.groups, id: \.control) { group in
                     Section(group.title) { ForEach(group.items) { StartupRow(model: model, item: $0) } }
                 }
             }
             .listStyle(.inset)
+            .onKeyPress(.space) {
+                Task { await model.toggle(highlighted) }
+                return .handled
+            }
         }
         .safeAreaInset(edge: .bottom) { footer }
         .navigationTitle("Startup")
@@ -59,7 +64,7 @@ private struct StartupRow: View {
             Image(nsImage: icon).resizable().frame(width: 28, height: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.name).lineLimit(1)
-                Text(item.program.map { URL(fileURLWithPath: $0).displayPath } ?? item.label)
+                Text(StartupModel.program(of: item))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 if let problem = model.problems[item.id] {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.cautionText)

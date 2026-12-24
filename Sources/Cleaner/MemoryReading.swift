@@ -47,14 +47,19 @@ public struct ProgramMemory: Sendable, Hashable, Identifiable {
         // The pages of Safari and of every app that shows web pages.
         if id.hasSuffix("com.apple.WebKit.WebContent") { return "Web pages of Safari and other apps" }
         let name = id.lastPathComponentName
-        return ["app", "exe"].contains(name.pathExtensionName.lowercased()) ? String(name.dropLast(4)) : name
+        return [".app", ".exe"].contains { name.count > 4 && name.lowercased().hasSuffix($0) } ? String(name.dropLast(4)) : name
     }
 
-    /// Adds up what each process holds by program, largest first. Everything inside an app's bundle is that app.
+    /// The app that `path` lies in: everything inside an app's bundle is that app, but a folder of applications in it holds
+    /// apps of their own, as Xcode's does with Simulator.
+    public static func app(holding path: String) -> String? {
+        let own = path.range(of: "/Applications/", options: .backwards).flatMap { path.range(of: ".app/", range: $0.upperBound..<path.endIndex) }
+        return (own ?? path.range(of: ".app/")).map { String(path[..<$0.lowerBound]) + ".app" }
+    }
+
+    /// Adds up what each process holds by program, largest first.
     static func grouped(_ processes: [(id: Int32, path: String, bytes: UInt64)]) -> [ProgramMemory] {
-        let programs = Dictionary(grouping: processes) { process in
-            process.path.range(of: ".app/").map { String(process.path[..<$0.lowerBound]) + ".app" } ?? process.path
-        }
+        let programs = Dictionary(grouping: processes) { app(holding: $0.path) ?? $0.path }
         return programs.map { ProgramMemory(id: $0, bytes: $1.reduce(0) { $0 + $1.bytes }, processes: $1.map(\.id).sorted()) }
             .sorted { ($0.bytes, $1.id) > ($1.bytes, $0.id) }
     }
@@ -62,5 +67,4 @@ public struct ProgramMemory: Sendable, Hashable, Identifiable {
 
 private extension String {
     var lastPathComponentName: String { split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? self }
-    var pathExtensionName: String { split(separator: ".").last.map(String.init) ?? "" }
 }

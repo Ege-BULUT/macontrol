@@ -8,14 +8,21 @@ extension MemoryReading {
         status.dwLength = DWORD(MemoryLayout<MEMORYSTATUSEX>.size)
         guard GlobalMemoryStatusEx(&status) else { return nil }
         let used = status.ullTotalPhys - status.ullAvailPhys
-        // Windows keeps room for what programs asked for in memory and the page file together. What is beyond the memory
-        // itself has to be on the disk.
-        let promised = status.ullTotalPageFile - status.ullAvailPageFile
         let left = Double(status.ullAvailPhys) / Double(max(status.ullTotalPhys, 1))
         return MemoryReading(
-            total: status.ullTotalPhys, programs: used, system: 0, compressed: 0, swap: promised > status.ullTotalPhys ? promised - status.ullTotalPhys : 0,
+            total: status.ullTotalPhys, programs: used, system: 0, compressed: 0, swap: inPageFiles(),
             pressure: left < 0.05 ? .critical : left < 0.12 ? .tight : .normal
         )
+    }
+
+    /// Windows says it in pages, which are 4 KB on x64 and on ARM.
+    private static func inPageFiles() -> UInt64 {
+        var pages: UInt64 = 0
+        _ = K32EnumPageFilesW({ sum, file, _ in
+            if let sum, let file { sum.assumingMemoryBound(to: UInt64.self).pointee += UInt64(file.pointee.TotalInUse) }
+            return true
+        }, &pages)
+        return pages * 4096
     }
 }
 
@@ -31,18 +38,16 @@ extension ProgramMemory {
         })
     }
 
-    private typealias Counters = @convention(c) (HANDLE?, UnsafeMutableRawPointer?, DWORD) -> Int32
-
     /// What only this process holds, wherever it is kept.
     private static func privateBytes(_ process: HANDLE) -> UInt64? {
-        // psapi.h is not part of the WinSDK module; the call is in kernel32 all the same.
-        let kernel = "kernel32.dll".withCString(encodedAs: UTF16.self) { GetModuleHandleW($0) }
-        guard let call = GetProcAddress(kernel, "K32GetProcessMemoryInfo") else { return nil }
-        // PROCESS_MEMORY_COUNTERS_EX: two 32-bit numbers, then nine sizes, PrivateUsage last.
-        var counters = [UInt64](repeating: 0, count: 10)
-        let size = DWORD(counters.count * 8)
-        counters[0] = UInt64(size)
-        return unsafeBitCast(call, to: Counters.self)(process, &counters, size) != 0 ? counters[9] : nil
+        var counters = PROCESS_MEMORY_COUNTERS_EX()
+        let size = DWORD(MemoryLayout<PROCESS_MEMORY_COUNTERS_EX>.size)
+        counters.cb = size
+        // Declared for the older struct, which this one begins with.
+        let isRead = withUnsafeMutablePointer(to: &counters) {
+            $0.withMemoryRebound(to: PROCESS_MEMORY_COUNTERS.self, capacity: 1) { K32GetProcessMemoryInfo(process, $0, size) }
+        }
+        return isRead ? UInt64(counters.PrivateUsage) : nil
     }
 }
 
@@ -81,7 +86,7 @@ public enum OpenWindows {
         while next > 4, own.insert(next).inserted, let parent = processes[next] { next = parent }
         // Windows Terminal is not always the parent: the console's window belongs to it.
         if let console = GetConsoleWindow(), let terminal = GetAncestor(console, 3) { own.insert(process(of: terminal)) }
-        let windows = (ProcessInfo.processInfo.environment["SystemRoot"] ?? #"C:\Windows"#).replacingOccurrences(of: "\\", with: "/").lowercased() + "/"
+        let windows = (Here.environment("SystemRoot") ?? #"C:\Windows"#).replacingOccurrences(of: "\\", with: "/").lowercased() + "/"
         return Set(all().map(process).filter { id in
             guard id > 4, !own.contains(id), let handle = OpenProcess(0x1000, false, id) else { return false }
             defer { CloseHandle(handle) }
@@ -90,14 +95,18 @@ public enum OpenWindows {
         }.map { Int32(bitPattern: $0) })
     }
 
-    /// Posts WM_CLOSE to its windows. A program with unsaved work asks first, and may stay open.
+    /// Posts WM_CLOSE to its windows. A program with unsaved work asks first, and may stay open. A window that waits for
+    /// its own dialog is disabled, and nobody could click its close button either.
     public static func close(_ id: Int32) {
-        for window in all() where process(of: window) == DWORD(bitPattern: id) { PostMessageW(window, 0x10, 0, 0) }
+        for window in all() where process(of: window) == DWORD(bitPattern: id) && IsWindowEnabled(window) { PostMessageW(window, 0x10, 0, 0) }
     }
 
     public static func isRunning(_ id: Int32) -> Bool {
         // To wait for its end, for no time at all.
-        guard let handle = OpenProcess(0x10_0000, false, DWORD(bitPattern: id)) else { return false }
+        guard let handle = OpenProcess(0x10_0000, false, DWORD(bitPattern: id)) else {
+            // It is there, and may not be asked.
+            return WindowsError().isDenied
+        }
         defer { CloseHandle(handle) }
         return WaitForSingleObject(handle, 0) == 0x102
     }
@@ -108,7 +117,17 @@ public enum OpenWindows {
         return id
     }
 
-    /// Windows a user sees and can close: visible, with a title, and not a dialog of another one.
+    /// Closing a terminal ends whatever runs in it, without a question. The last one is what a Store app shows, which is
+    /// asleep in the background and does not answer.
+    private static let leftAlone: Set = ["ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "Windows.UI.Core.CoreWindow"]
+
+    private static func kind(of window: HWND) -> String {
+        var name = [UInt16](repeating: 0, count: 256)
+        let length = GetClassNameW(window, &name, Int32(name.count))
+        return String(decoding: name.prefix(Int(max(0, length))), as: UTF16.self)
+    }
+
+    /// Windows a user sees and can close: visible, with a title, not a dialog of another one, and not a terminal.
     private static func all() -> [HWND] {
         var found: [HWND] = []
         withUnsafeMutablePointer(to: &found) { list in
@@ -118,6 +137,6 @@ public enum OpenWindows {
                 return true
             }, LPARAM(Int(bitPattern: list)))
         }
-        return found
+        return found.filter { !leftAlone.contains(kind(of: $0)) }
     }
 }

@@ -36,8 +36,15 @@ extension ProgramMemory {
             let answer = withUnsafeMutablePointer(to: &usage) {
                 $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(id, RUSAGE_INFO_V4, $0) }
             }
-            guard answer == 0, let path = ProcessSnapshot.executablePath(of: id) else { return nil }
+            guard answer == 0, let path = ProcessSnapshot.executablePath(of: id) ?? name(of: id) else { return nil }
             return (id, path, usage.ri_phys_footprint)
         })
+    }
+
+    /// For a program whose file is gone since it started, as after an update: the kernel has no path for it any more.
+    private static func name(of process: Int32) -> String? {
+        var buffer = [CChar](repeating: 0, count: 256)
+        guard proc_name(process, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        return buffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
     }
 }

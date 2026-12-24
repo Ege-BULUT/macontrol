@@ -43,11 +43,11 @@ public final class WindowsFile {
     public let size: UInt64
 
     /// Opens what is at `path` itself, a link included, unless `followingLinks`. Nothing is locked: every kind of
-    /// sharing stays allowed, and files kept online only are not downloaded.
-    public init(_ path: String, access: UInt32 = WindowsFile.readAttributes, followingLinks: Bool = false) throws {
+    /// `sharing` stays allowed (read 1, write 2, delete 4), and files kept online only are not downloaded.
+    public init(_ path: String, access: UInt32 = WindowsFile.readAttributes, sharing: UInt32 = 0x7, followingLinks: Bool = false) throws {
         // Folders need backup semantics; the other two are "the link itself" and "do not fetch from the cloud".
         let flags: UInt32 = 0x0200_0000 | 0x0010_0000 | (followingLinks ? 0 : 0x0020_0000)
-        let opened = path.windowsPath.withCString(encodedAs: UTF16.self) { CreateFileW($0, access, 0x7, nil, 3, flags, nil) }
+        let opened = path.windowsPath.withCString(encodedAs: UTF16.self) { CreateFileW($0, access, sharing, nil, 3, flags, nil) }
         guard let opened, opened != INVALID_HANDLE_VALUE else { throw WindowsError() }
         var information = BY_HANDLE_FILE_INFORMATION()
         guard GetFileInformationByHandle(opened, &information) else {
