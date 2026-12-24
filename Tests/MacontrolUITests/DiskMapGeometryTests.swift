@@ -108,7 +108,7 @@ import Testing
     /// F-0043: thresholds are in device pixels, so a Retina layout resolves more items, never fewer.
     @Test func smallItemThresholdIsInDevicePixels() throws {
         let tree = DiskMapFixtures.mixed(seed: 11, folders: 120)
-        for style in MapStyle.allCases {
+        for style in [MapStyle.sunburst, .treemap] {
             let standard = try MapLayoutBuilder.build(tree, DiskMapFixtures.key(style, scale: 1))
             let retina = try MapLayoutBuilder.build(tree, DiskMapFixtures.key(style, scale: 2))
             let named = { (layout: MapLayout) in layout.elements.filter { $0.node != nil }.count }
@@ -121,7 +121,8 @@ import Testing
         }
     }
 
-    @Test(arguments: MapStyle.allCases)
+    /// `CosmosTests` does this for Cosmos, whose things have no simple middle.
+    @Test(arguments: [MapStyle.sunburst, .treemap])
     func hitTestFindsEveryLeafElement(style: MapStyle) throws {
         let tree = DiskMapFixtures.mixed()
         let layout = try MapLayoutBuilder.build(tree, DiskMapFixtures.key(style))
@@ -137,6 +138,7 @@ import Testing
                 let ring = layout.ring(element.depth)
                 let angle = (start + end) / 2, distance = (ring.inner + ring.outer) / 2 * radius
                 point = CGPoint(x: layout.size.width / 2 + distance * sin(angle), y: layout.size.height / 2 - distance * cos(angle))
+            case .place: continue
             }
             #expect(layout.element(at: point) == index)
             checked += 1

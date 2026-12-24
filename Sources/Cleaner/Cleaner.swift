@@ -73,7 +73,7 @@ public final class Cleaner: Sendable {
                     let (matches, guardrail) = await offCooperativePool { [self] in
                         (matcher.matches(for: catalog.rules), currentGuard())
                     }
-                    let jobs = matches.map { Job(rule: $0.rule, url: $0.url, identity: nil) }
+                    let jobs = matches.map { Job(rule: $0.rule, url: $0.url, identity: nil, isKept: $0.isKept) }
                     try await evaluate(jobs, guardrail: guardrail) { _, item in
                         if let item { continuation.yield(item) }
                     }
@@ -84,6 +84,20 @@ public final class Cleaner: Sendable {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    /// What the catalog says about these paths right now, freshly matched and measured; a path no rule matches is
+    /// absent. Agent plans come from a file anyone can write, so their rule and safety level are never read from it.
+    public func items(at urls: [URL]) async throws -> [URL: CleanupItem] {
+        let wanted = Set(urls.map(\.path))
+        let (matches, guardrail) = await offCooperativePool { [self] in
+            (matcher.matches(for: catalog.rules).filter { wanted.contains($0.url.path) }, currentGuard())
+        }
+        var found: [URL: CleanupItem] = [:]
+        try await evaluate(matches.map { Job(rule: $0.rule, url: $0.url, identity: nil, isKept: $0.isKept) }, guardrail: guardrail) { _, item in
+            if let item { found[item.url] = item }
+        }
+        return found
     }
 
     /// The guard again, with what runs and what changed right now. Call it immediately before the
@@ -97,7 +111,11 @@ public final class Cleaner: Sendable {
             unchecked.skipReason = "Could not be checked again"
             return unchecked
         }
-        let jobs = items.map { Job(rule: $0.rule, url: $0.url, identity: $0.identity) }
+        // A version kept at scan time can stop being one of the newest only by being replaced, so the list is read again.
+        let kept = await offCooperativePool { [self] in
+            Set(matcher.matches(for: catalog.rules.filter { $0.keepNewest != nil }).filter(\.isKept).map(\.url))
+        }
+        let jobs = items.map { Job(rule: $0.rule, url: $0.url, identity: $0.identity, isKept: kept.contains($0.url)) }
         try? await evaluate(jobs, guardrail: guardrail) { index, item in
             if let item { rechecked[index] = item } else { rechecked[index].skipReason = "No longer there" }
         }
@@ -109,6 +127,7 @@ public final class Cleaner: Sendable {
         var url: URL
         /// The scan's identity when rechecking; a new scan reads it.
         var identity: FileIdentity?
+        var isKept = false
     }
 
     private func currentGuard() -> InUseGuard {
@@ -147,7 +166,7 @@ public final class Cleaner: Sendable {
         }
         return CleanupItem(
             rule: job.rule, url: job.url, identity: identity, measurement: measurement,
-            skipReason: guardrail.skipReason(for: job.url, rule: job.rule, measurement: measurement),
+            skipReason: job.isKept ? "Newest version, kept" : guardrail.skipReason(for: job.url, rule: job.rule, measurement: measurement),
             caution: InUseGuard.caution(for: job.url, rule: job.rule, measurement: measurement)
         )
     }

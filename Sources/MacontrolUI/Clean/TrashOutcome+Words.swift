@@ -1,4 +1,5 @@
 import Foundation
+import MacontrolCore
 import Safety
 
 extension TrashOutcome {
@@ -36,7 +37,7 @@ extension TrashOutcome {
     /// Stopped with the whole item in the Trash, nothing deleted: journaled as trashed, so History can put it back and
     /// counts it in the Trash, and so do Clean and Disk Map (T-0073 review 2).
     var isWholeInTrash: Bool {
-        if case .failed(_, let message) = self { message.hasPrefix("Moved to the Trash") } else { false }
+        if case .failed(_, let message) = self { message.hasPrefix("Moved to the \(Here.trash)") } else { false }
     }
 
     /// No longer at its path: in the Trash, deleted, or stopped halfway with the rest in the Trash.
@@ -47,7 +48,7 @@ extension TrashOutcome {
     /// moved ("Not removed: the administrator password was not given."), which "Could not move it: " would double.
     func words(in mode: DeletionMode) -> String {
         switch self {
-        case .trashed: "Moved to the Trash"
+        case .trashed: "Moved to the \(Here.trash)"
         case .deleted: "Deleted permanently"
         case .refused(_, let reason): reason.words
         case .failed(let url, _) where isPartlyDeleted: PermanentText.partlyDeleted(nameInTrash ?? url.lastPathComponent)
@@ -59,7 +60,7 @@ extension TrashOutcome {
     /// runs to that closing phrase, not to the next quote: a name can hold quotes.
     private var nameInTrash: String? {
         guard case .failed(_, let message) = self, let start = message.range(of: "as \"")?.upperBound,
-              let end = message.range(of: "\". Empty the Trash", range: start..<message.endIndex)?.lowerBound else { return nil }
+              let end = message.range(of: "\". Empty the \(Here.trash)", range: start..<message.endIndex)?.lowerBound else { return nil }
         return String(message[start..<end])
     }
 
@@ -70,14 +71,14 @@ extension RefusalReason {
     var words: String {
         switch self {
         case .protectedLocation(let name): "Not moved: macontrol never deletes \(name)"
-        case .systemProtected: "Not moved: macOS protects this item"
-        case .locked: "Not moved: it is locked (Finder, Get Info)"
-        case .holdsLocked(let item): "Not moved: it holds \(item), which is locked (Finder, Get Info)"
+        case .systemProtected: "Not moved: \(Here.system) protects this item"
+        case .locked: "Not moved: it is locked (\(Here.fileManager), Get Info)"
+        case .holdsLocked(let item): "Not moved: it holds \(item), which is locked (\(Here.fileManager), Get Info)"
         case .identityChanged: "Not moved: it changed since the scan. Scan again."
         case .missing: "Not moved: it is already gone"
-        case .needsCloudConfirmation: "Not moved: it is in iCloud, so deleting it would delete it on every device"
-        case .needsAdministrator: "Not moved: it needs an administrator. Use Reveal in Finder."
-        case .notImplemented: "Not moved: moving to the Trash is not available in this build"
+        case .needsCloudConfirmation: "Not moved: it is in \(Here.cloud), so deleting it would delete it on every device"
+        case .needsAdministrator: "Not moved: it needs an administrator. Use Reveal in \(Here.fileManager)."
+        case .notImplemented: "Not moved: moving to the \(Here.trash) is not available in this build"
         }
     }
 }
@@ -93,8 +94,8 @@ extension TrashReport {
     /// "Moved 2 of 3 items to the Trash"
     func summary(of count: Int) -> String {
         let moved = trashedURLs.count
-        if moved == count { return count == 1 ? "Moved to the Trash" : "Moved all \(count) items to the Trash" }
+        if moved == count { return count == 1 ? "Moved to the \(Here.trash)" : "Moved all \(count) items to the \(Here.trash)" }
         if moved == 0 { return count == 1 ? "Nothing was moved" : "None of the \(count) items were moved" }
-        return "Moved \(moved) of \(count) items to the Trash"
+        return "Moved \(moved) of \(count) items to the \(Here.trash)"
     }
 }

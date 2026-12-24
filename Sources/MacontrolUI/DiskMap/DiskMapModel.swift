@@ -40,6 +40,11 @@ public final class DiskMapModel {
     /// Why the last "Add to Discard Pile" was refused, shown until the selection changes.
     var stagingMessage: String?
 
+    /// Where an agent (or the plan on the Agent screen) points, until the user closes it or a new scan loses it.
+    var spotlight: MapSpotlight?
+    /// Waits for the scan that will hold it.
+    @ObservationIgnored var pendingSpotlight: (url: URL, note: String)?
+
     var backStack: [Int] = []
     var forwardStack: [Int] = []
 
@@ -56,6 +61,10 @@ public final class DiskMapModel {
     private(set) var layout: MapLayout?
     private var layoutCache: [LayoutKey: MapLayout] = [:]
     private var cacheOrder: [LayoutKey] = []
+    /// The camera's way to the folder just opened or left. The view shows it instead of `layout` while it lasts.
+    private(set) var flight: MapFlight?
+    /// What just went to the Trash, on its way out of the Cosmos view.
+    private(set) var fall: CosmosFall?
     // The side list asks for its rows on every selection change; sorting a flat folder of 200k
     // names took 244 ms there, so the sort and the rows are kept until what they depend on changes.
     @ObservationIgnored var sortedCache: (version: Int, node: Int, children: [Int])?
@@ -139,6 +148,12 @@ public final class DiskMapModel {
         forwardStack = []
         trashed = []
         layout = nil
+        flight = nil
+        fall = nil
+        let pointed = pendingSpotlight ?? spotlight.map { ($0.url, $0.note) }
+        pendingSpotlight = nil
+        spotlight = nil
+        if let pointed { _ = putSpotlight(on: pointed.0, note: pointed.1) }
         pile.removeAll()
         for item in staged {
             guard let node = newTree.node(at: item.url), newTree.identity(of: node) == item.identity else { continue }
@@ -253,23 +268,57 @@ public final class DiskMapModel {
 
     // MARK: Layout
 
-    func layoutKey(width: Double, height: Double, scale: Double) -> LayoutKey {
-        LayoutKey(treeVersion: treeVersion, focus: focus, style: style, width: Int(width), height: Int(height), scale: scale)
+    func layoutKey(width: Double, height: Double, scale: Double, pixel: Int = 2) -> LayoutKey {
+        LayoutKey(treeVersion: treeVersion, focus: focus, style: style, width: Int(width), height: Int(height), scale: scale, pixel: pixel)
     }
 
-    /// Shows the layout for `key`, from the cache or computed off the main actor.
-    /// Called from `.task(id:)`, so a newer request cancels this one.
-    func prepareLayout(_ key: LayoutKey) async {
-        if let cached = layoutCache[key] {
-            layout = cached
-            return
+    /// Shows the layout for `key`, from the cache or computed off the main actor. `isAnimated` flies there from the
+    /// folder on screen. Called from `.task(id:)`, so a newer request cancels this one.
+    func prepareLayout(_ key: LayoutKey, isAnimated: Bool = false) async {
+        guard let result = await makeLayout(key) else { return }
+        let old = layout
+        var next: MapFlight?
+        if isAnimated, let tree, let old, old.key.focus != key.focus, old.key.isSameView(as: key) {
+            func trip() -> MapTrip {
+                MapTrip(from: flight?.trip.position(at: MapClock.now) ?? .at(old.key.focus), to: key.focus, in: tree, start: MapClock.now)
+            }
+            var layouts = (flight?.layouts ?? [:]).merging([old.key.focus: old, key.focus: result]) { $1 }
+            for folder in trip().folders where layouts[folder]?.key.isSameView(as: key) != true {
+                var stop = key
+                stop.focus = folder
+                layouts[folder] = await makeLayout(stop)
+            }
+            guard !Task.isCancelled, key.treeVersion == treeVersion else { return }
+            // Drawing the stops took a moment, so the trip starts over from where the camera is now.
+            next = MapFlight(trip: trip(), layouts: layouts)
         }
-        guard let tree, key.treeVersion == treeVersion else { return }
-        guard let result = try? await MapLayoutBuilder.layout(of: tree, for: key), result.key.treeVersion == treeVersion else { return }
-        layoutCache[key] = result
-        cacheOrder.append(key)
-        if cacheOrder.count > 12 { layoutCache[cacheOrder.removeFirst()] = nil }
+        if isAnimated, let tree, let old, old.key.focus == key.focus, old.key.treeVersion != key.treeVersion {
+            fall = CosmosFall(before: old, after: result, in: tree, start: MapClock.now)
+        } else if old?.key != key {
+            fall = nil
+        }
+        flight = next
         layout = result
+        let ends = [next.map { $0.trip.start + $0.trip.duration }, fall.map { $0.start + CosmosFall.duration }].compactMap { $0 }.max()
+        guard let ends else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(max(0, ends - MapClock.now)))
+            if flight?.trip.start == next?.trip.start { flight = nil }
+            if let fall, fall.start + CosmosFall.duration <= MapClock.now { self.fall = nil }
+        }
+    }
+
+    /// Nothing else can be clicked on the way.
+    var isMoving: Bool { flight?.frame(at: MapClock.now) != nil || fall.map { MapClock.now < $0.start + CosmosFall.duration } ?? false }
+
+    private func makeLayout(_ key: LayoutKey) async -> MapLayout? {
+        if let cached = layoutCache[key] { return cached }
+        guard let tree, key.treeVersion == treeVersion else { return nil }
+        guard let result = try? await MapLayoutBuilder.layout(of: tree, for: key), result.key.treeVersion == treeVersion else { return nil }
+        if layoutCache[key] == nil { cacheOrder.append(key) }
+        layoutCache[key] = result
+        if cacheOrder.count > 24 { layoutCache[cacheOrder.removeFirst()] = nil }
+        return result
     }
 
     /// The top-level "smaller items" of the focus in the current layout, if any.

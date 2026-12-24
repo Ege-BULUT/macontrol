@@ -1,6 +1,6 @@
 # Contributing to macontrol
 
-The repository is private for now. It will be opened once licensing is final, and until then only people with access can send changes. This guide already applies to them.
+The repository is public, under the [MIT license](LICENSE).
 
 Questions about using the app are answered in the [docs](https://macontrol.vercel.app/docs/) and the [FAQ](https://macontrol.vercel.app/docs/faq.html). Bugs, safety reports and feature requests go through the issue forms. Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
 

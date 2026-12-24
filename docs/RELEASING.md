@@ -7,9 +7,10 @@ the grant. With the certificate it is `identifier "dev.macontrol.Macontrol" and 
 H"…"`, the same for every build signed with it. There is no paid Apple account (board journal
 M-0045), so there is no notarization.
 
-GitHub Actions builds and publishes a release when a `v*` tag is pushed, and only then. The repo is
-private, and macOS runner minutes count 10x against the free 2,000 a month. Tests run on the
-maintainer's Mac before tagging; CI tests come once the repo is public.
+The maintainer builds, signs and publishes from their Mac, so the signing key never leaves it. GitHub
+Actions can do the same when a `v*` tag is pushed, once it has the key (step 2 below). macOS tests run
+on the maintainer's Mac before tagging. The Windows zip always comes from GitHub Actions, which builds
+and tests every push on Windows (`.github/workflows/windows.yml`).
 
 ## One-time setup
 
@@ -31,14 +32,20 @@ maintainer's Mac before tagging; CI tests come once the repo is public.
    search list and re-checks that `codesign` signs without a prompt. None of these files are in
    the repo.
 
-2. Give the certificate to GitHub. Run these yourself, as `Ege-BULUT` (`gh auth status`):
+   A new certificate also needs its hash in `RELEASE_REQUIREMENT`, in `.github/workflows/release.yml`
+   (see "If the key leaks").
+
+2. Optional: give the certificate to GitHub, so that a pushed tag builds the release there. Run these
+   yourself, as `Ege-BULUT` (`gh auth status`):
 
    ```bash
    gh secret set MACONTROL_SIGNING_P12 --repo Ege-BULUT/macontrol < ~/.config/macontrol/macontrol-signing.p12.b64
    (. ~/.config/macontrol/signing.env && printf %s "$MACONTROL_SIGNING_PASSWORD" | gh secret set MACONTROL_SIGNING_PASSWORD --repo Ege-BULUT/macontrol)
+   gh variable set MACONTROL_RELEASE_ON_GITHUB --body true --repo Ege-BULUT/macontrol
    ```
 
-   The workflow refuses to run without them. It never falls back to ad hoc signing.
+   Without the variable the workflow skips the release. With it and without the secrets it fails: it
+   never falls back to ad hoc signing.
 
 3. Back up `macontrol-signing.p12` and `MACONTROL_SIGNING_PASSWORD` (in `signing.env`) offline,
    for example in a password manager. A lost certificate means every user grants Full Disk Access
@@ -55,8 +62,7 @@ maintainer's Mac before tagging; CI tests come once the repo is public.
    This removes the plain copies, not the key. The keychain file plus the password in
    `signing.env` are still a full copy, readable by anything running as you, and the keychain can
    be decrypted offline with that password (see "Who can sign as macontrol"). The script imports
-   the key with `security import -x`, which blocks `security export`, not that offline read. The
-   key made on 2026-09-24 was imported before `-x` and is extractable.
+   the key with `security import -x`, which blocks `security export`, not that offline read.
    `scripts/test-signing.sh` checks the scripts and the workflow's certificate check without
    touching a real keychain.
 
@@ -74,21 +80,33 @@ codesign -d -r- build/Macontrol.app     # designated => identifier "dev.macontro
 ## Cutting a release
 
 1. On main: set `VERSION` in `scripts/bundle-app.sh`, and add a `## 0.2.0, <date>, preview`
-   section to `CHANGELOG.md`. The workflow fails if the tag and `VERSION` differ, and uses that
-   section as the release notes.
+   section to `CHANGELOG.md`. That section becomes the release notes.
 2. Run `swift test` and commit.
-3. Tag and push the tag:
+3. Push, and wait until the Windows workflow is green for that commit. Its `windows` artifact holds
+   `mctl-<version>-windows-x86_64.zip`.
+4. Build, check the signature against the pinned requirement, and zip:
+
+   ```bash
+   scripts/bundle-app.sh release
+   codesign --verify --strict --test-requirement="=$(sed -n "s/.*RELEASE_REQUIREMENT: '\(.*\)'/\1/p" .github/workflows/release.yml)" build/Macontrol.app
+   ditto -c -k --norsrc --noextattr --keepParent build/Macontrol.app dist/Macontrol-0.2.0.zip
+   gh run download --name windows --dir dist/windows "$(gh run list --workflow windows.yml --commit "$(git rev-parse HEAD)" --json databaseId --jq '.[0].databaseId')"
+   mv dist/windows/dist/*.zip dist/
+   (cd dist && for zip in *-0.2.0*.zip; do shasum -a 256 "$zip" > "$zip.sha256"; done)
+   ```
+
+5. Tag, push the tag, and publish with this version's section of `CHANGELOG.md` as the notes:
 
    ```bash
    git tag v0.2.0 && git push origin v0.2.0
-   gh run watch --repo Ege-BULUT/macontrol
+   awk '/^## 0.2.0,/ { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md > dist/notes.md
+   gh release create v0.2.0 dist/*-0.2.0*.zip dist/*-0.2.0*.zip.sha256 --verify-tag --title "Macontrol 0.2.0" --notes-file dist/notes.md
    ```
 
-   A tag with a suffix (`v0.2.0-beta.1`) becomes a pre-release, and the site never serves it. The
-   tagged commit must contain `.github/workflows/release.yml`.
+   A tag with a suffix (`v0.2.0-beta.1`) is a pre-release (`--prerelease`), and the site never serves it.
 
-`.github/workflows/release.yml` then, on a `macos-26` runner with Xcode 26.6 (the maintainer's Xcode,
-Swift 6.3):
+With `MACONTROL_RELEASE_ON_GITHUB` set, pushing the tag is enough for the Mac zip.
+`.github/workflows/release.yml`, on a `macos-26` runner with Xcode 26.6 (Swift 6.3):
 
 - imports the two secrets into a temporary keychain, deleted at the end;
 - runs `scripts/bundle-app.sh release` with `SIGN_IDENTITY="macontrol Self-Signed"`, checks the
@@ -104,7 +122,8 @@ the first run's summary page. The job stops after 15 minutes.
 
 ## Publishing the download
 
-The repo is private, so users download from the site, not from GitHub. After the release exists:
+The site serves the Mac zip itself and links the Windows zip on the GitHub release. After the release
+exists:
 
 ```bash
 scripts/deploy-site.sh

@@ -31,6 +31,7 @@ private struct DiskMapWorkspace: View {
             VStack(spacing: 0) {
                 MapHeader(model: model, tree: tree)
                 Divider()
+                if let spotlight = model.spotlight { SpotlightNote(spotlight: spotlight) { model.spotlight = nil } }
                 VStack(spacing: 0) {
                     MapChart(model: model, tree: tree)
                         .padding(Theme.spacing)
@@ -84,6 +85,27 @@ private struct DiskMapWorkspace: View {
             return .ignored
         }
         return .handled
+    }
+}
+
+/// What the spotlight is about, above the map.
+private struct SpotlightNote: View {
+    let spotlight: MapSpotlight
+    let close: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(spotlight.url.displayPath).font(.headline).lineLimit(1).truncationMode(.middle)
+                Text(spotlight.note).fixedSize(horizontal: false, vertical: true).lineLimit(4)
+            }
+            Spacer(minLength: 12)
+            Button("Done", action: close)
+        }
+        .padding(.horizontal, Theme.spacing)
+        .padding(.vertical, 10)
+        .background(Color.accentColor.opacity(0.12))
+        .accessibilityElement(children: .contain)
     }
 }
 

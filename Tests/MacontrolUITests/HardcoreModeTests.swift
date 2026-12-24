@@ -32,13 +32,13 @@ import Testing
                 #expect(frame.minX >= 0 && frame.maxX <= size.width, "the checkbox spans \(frame.minX)...\(frame.maxX): \(place)")
                 // Box and label both shown: the label alone is about 100 pt.
                 #expect(frame.width >= 110, "the checkbox is \(frame.width) pt wide: \(place)")
-                #expect(Self.checkboxes(in: view).map(\.state) == [.off], "\(place)")
+                if Self.checkboxesAreButtons { #expect(Self.checkboxes(in: view).map(\.state) == [.off], "\(place)") }
                 #expect(Self.bannerControls(in: window).isEmpty, "a banner while off: \(place)")
 
                 model.hardcore.isOn = true
                 RunLoop.main.run(until: Date().addingTimeInterval(0.3))
                 let on = try #require(window.toolbar?.items.last?.view)
-                #expect(Self.checkboxes(in: on).map(\.state) == [.on], "\(place)")
+                if Self.checkboxesAreButtons { #expect(Self.checkboxes(in: on).map(\.state) == [.on], "\(place)") }
                 #expect(Self.bannerControls(in: window).count == 1, "no banner while on: \(place)")
             }
         }
@@ -237,7 +237,10 @@ import Testing
         ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap(buttons)
     }
 
-    /// SwiftUI's checkboxes are small square AppKit buttons; its link buttons are wide, and push buttons are not AppKit views.
+    /// macOS 27 draws SwiftUI's checkbox without an AppKit button, so a test there can't read its state from the views.
+    nonisolated static let checkboxesAreButtons = if #available(macOS 27, *) { false } else { true }
+
+    /// Until macOS 26, SwiftUI's checkboxes are small square AppKit buttons; its link buttons are wide, and push buttons are not AppKit views.
     static func checkboxes(in view: NSView) -> [NSButton] {
         buttons(in: view).filter { abs($0.frame.width - $0.frame.height) < 1 && $0.frame.width <= 22 }
     }

@@ -1,4 +1,6 @@
+#if os(macOS)
 import Darwin
+#endif
 import Foundation
 
 /// Full Disk Access state, probed by trying to open files that only FDA unlocks.
@@ -13,6 +15,10 @@ public enum FullDiskAccess: Sendable, Equatable {
     /// One `open()` per path, cheap enough to poll every second. Opening also makes macOS list
     /// the app in the Full Disk Access pane most of the time (P8, not guaranteed).
     public static func probe(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> FullDiskAccess {
+        #if os(Windows)
+        // Windows has no such switch: what an account may not read is said folder by folder.
+        return .granted
+        #else
         let probes = [
             "Library/Application Support/com.apple.TCC/TCC.db",
             "Library/Safari",
@@ -27,6 +33,7 @@ public enum FullDiskAccess: Sendable, Equatable {
             if errno == EPERM || errno == EACCES { sawDenial = true }
         }
         return sawDenial ? .denied : .unknown
+        #endif
     }
 
     /// Opens the Full Disk Access pane of System Settings.

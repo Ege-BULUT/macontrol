@@ -5,16 +5,18 @@ import SwiftUI
 struct MapFillLayer: View, Equatable {
     let layout: MapLayout
     let tree: ScanTree
+    /// Where the elements are while the map flies to another folder.
+    var camera: MapCamera?
     @Environment(\.colorScheme) private var colorScheme
 
     static func == (lhs: MapFillLayer, rhs: MapFillLayer) -> Bool {
-        lhs.layout.key == rhs.layout.key
+        lhs.layout.key == rhs.layout.key && lhs.camera == rhs.camera
     }
 
     var body: some View {
         let dark = colorScheme == .dark
         Canvas { context, size in
-            let geometry = MapGeometry(layout: layout, size: size)
+            let geometry = MapGeometry(layout: layout, size: size, camera: camera)
             let separator = dark ? Color(white: 0.12) : Color.white
             for element in layout.elements {
                 let path = geometry.path(for: element)
@@ -34,10 +36,13 @@ struct MapFillLayer: View, Equatable {
         for element in layout.elements {
             let rect = geometry.rect(for: element)
             let isContainer = !element.children.isEmpty
+            // On the way into a folder, the inner map brings the names of what is in it.
+            if let camera, case .tile(let tile) = element.shape, tile != camera.from, camera.from.size != layout.size, camera.from.contains(tile) { continue }
+            guard rect.minX < geometry.size.width, rect.maxX > 0, rect.minY < geometry.size.height, rect.maxY > 0 else { continue }
             guard rect.width >= 40, rect.height >= (isContainer ? MapLayoutBuilder.headerHeight : 22) else { continue }
             let fill = MapPalette.rgb(branch: element.branch, depth: element.depth, dark: dark)
             let ink: Color = element.item.isSmallerItems ? .primary : (fill.prefersDarkText ? .black.opacity(0.82) : .white)
-            let label = MapGeometry.label(for: element, in: tree)
+            let label = DiskMapText.label(for: element, in: tree)
             let origin = CGPoint(x: rect.minX + 5, y: rect.minY + (isContainer ? 1.5 : 4))
             let width = rect.width - 10
             guard let name = fitted(label.name, font: isContainer ? headerFont : nameFont, color: ink, width: width, in: context) else { continue }
@@ -76,6 +81,7 @@ struct MapHighlightLayer: View {
     let hovered: Int?
     let selection: MapItem?
     let staged: Set<Int>
+    var spotlight: Int?
 
     var body: some View {
         Canvas { context, size in
@@ -88,6 +94,14 @@ struct MapHighlightLayer: View {
                     layer.clip(to: path)
                     layer.stroke(Self.hatch(in: path.boundingRect), with: .color(.white.opacity(0.45)), lineWidth: 1)
                 }
+            }
+            if let spotlight, let index = layout.elements.firstIndex(where: { $0.node == spotlight || $0.holds(spotlight) }) {
+                // Everything else steps back, so the eye lands on one place.
+                let path = geometry.path(for: layout.elements[index])
+                var rest = Path(CGRect(origin: .zero, size: size))
+                rest.addPath(path)
+                context.fill(rest, with: .color(Color(nsColor: .windowBackgroundColor).opacity(0.62)), style: FillStyle(eoFill: true))
+                context.stroke(path, with: .color(.accentColor), lineWidth: 4)
             }
             if let hovered, layout.elements.indices.contains(hovered) {
                 let path = geometry.path(for: layout.elements[hovered])
@@ -119,6 +133,7 @@ struct MapHighlightLayer: View {
 struct MapGeometry {
     let layout: MapLayout
     let size: CGSize
+    var camera: MapCamera?
 
     private var scaleX: Double { layout.size.width > 0 ? size.width / layout.size.width : 1 }
     private var scaleY: Double { layout.size.height > 0 ? size.height / layout.size.height : 1 }
@@ -128,7 +143,8 @@ struct MapGeometry {
     }
 
     func rect(for element: MapElement) -> CGRect {
-        guard case .tile(let rect) = element.shape else { return .zero }
+        guard case .tile(var rect) = element.shape else { return .zero }
+        if let camera { rect = camera.tile(rect) }
         return CGRect(x: rect.minX * scaleX, y: rect.minY * scaleY, width: rect.width * scaleX, height: rect.height * scaleY)
     }
 
@@ -140,8 +156,8 @@ struct MapGeometry {
         case .tile:
             return Path(rect(for: element))
         case .wedge(let start, let end):
-            let ring = layout.ring(element.depth)
-            let inner = ring.inner * radius, outer = ring.outer * radius - 1
+            guard let place = (camera ?? .still(layout)).wedge(start: start, end: end, depth: element.depth) else { return Path() }
+            let (start, end) = (place.start, place.end), inner = place.inner * radius, outer = max(inner, place.outer * radius - 1)
             // Angles run clockwise from 12 o'clock; SwiftUI's run from 3 o'clock.
             let from = Angle.radians(start - .pi / 2), to = Angle.radians(end - .pi / 2)
             var path = Path()
@@ -154,19 +170,12 @@ struct MapGeometry {
             path.addArc(center: center, radius: inner, startAngle: to, endAngle: from, clockwise: true)
             path.closeSubpath()
             return path
-        }
-    }
-
-    static func label(for element: MapElement, in tree: ScanTree) -> (name: String, size: String) {
-        switch element.item {
-        case .node(let node): (tree.name(of: node), element.bytes.formattedBytes)
-        case .smallerItems(_, let members): (DiskMapText.smallerItems(members.count), element.bytes.formattedBytes)
+        case .place:
+            return Path()
         }
     }
 }
 
-extension MapItem {
-    var isSmallerItems: Bool {
-        if case .smallerItems = self { true } else { false }
-    }
+extension MapPalette.RGB {
+    var color: Color { Color(.sRGB, red: red / 255, green: green / 255, blue: blue / 255) }
 }

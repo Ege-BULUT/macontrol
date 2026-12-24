@@ -12,16 +12,43 @@ public struct RuleRejection: Sendable, Hashable {
 /// area (Keychains, ~/.ssh, Mail, Messages, Containers, the user's documents, iCloud), is refused.
 public enum PatternValidator {
     /// Absolute locations outside home that a rule may name. Everything else absolute is refused.
+    #if os(Windows)
+    static let allowedAbsoluteRoots: [String] = []
+    #else
     static let allowedAbsoluteRoots = ["/System/Volumes/Data/macOS Install Data"]
+    #endif
 
     /// Folders under home a rule may reach into, as lowercased components.
+    #if os(Windows)
+    static let allowedHomeRoots: [[String]] = [
+        "AppData/Local/Google/Chrome/User Data", "AppData/Local/Microsoft/Edge/User Data", "AppData/Local/BraveSoftware/Brave-Browser/User Data",
+        "AppData/Local/Mozilla/Firefox/Profiles", "AppData/Local/npm-cache", "AppData/Local/Yarn", "AppData/Local/pip", "AppData/Local/NuGet",
+        "AppData/Local/pnpm", "AppData/Local/uv", "AppData/Local/ms-playwright", "AppData/Local/Temp", "AppData/Local/CrashDumps",
+        "AppData/Local/D3DSCache", "AppData/Local/NVIDIA", "AppData/Local/AMD", "AppData/Roaming/Code",
+        ".nuget", ".gradle", ".m2", ".cargo", ".local/share/claude/versions", ".claude/projects", ".codex/sessions",
+        ".cache/puppeteer", ".cache/huggingface/hub",
+    ].map { $0.lowercased().split(separator: "/").map(String.init) }
+
+    /// Folders a rule may name as a whole: a tool's cache with nothing else around it.
+    static let wholeFolders: Set = ["appdata/local/go-build"]
+    #else
     static let allowedHomeRoots: [[String]] = [
         "Library/Caches", "Library/Logs", "Library/Developer", "Library/pnpm", "Library/Application Support/MobileSync/Backup",
         ".npm", ".gradle", ".m2", ".cargo",
+        ".local/share/claude/versions", ".claude/projects", ".codex/sessions",
+        ".cache/uv", ".cache/puppeteer", ".cache/huggingface/hub",
     ].map { $0.lowercased().split(separator: "/").map(String.init) }
 
+    /// Folders a rule may name as a whole: none here, every cache has a folder around it.
+    static let wholeFolders: Set<String> = []
+    #endif
+
     /// Patterns here may only belong to `manual` rules: device backups and installer data are listed, never cleaned.
-    static let manualOnlyRoots = ["~/library/application support/mobilesync/backup", "/system/volumes/data/macos install data"]
+    /// So are agents' conversations: they are the user's history, not a cache.
+    static let manualOnlyRoots = [
+        "~/library/application support/mobilesync/backup", "/system/volumes/data/macos install data",
+        "~/.claude/projects", "~/.codex/sessions",
+    ]
 
     /// `~/Library/<folder>/*` is allowed only for these; `~/Library/Developer/*` would take Xcode and every simulator.
     static let libraryFoldersOpenToGlobs: Set = ["caches", "logs"]
@@ -53,7 +80,8 @@ public enum PatternValidator {
         if let problem = problem(withComponents: components) { return problem }
         guard components.count >= 3 else { return "less than three levels below home" }
         let lowercased = components.map { $0.lowercased() }
-        guard allowedHomeRoots.contains(where: { lowercased.count > $0.count && lowercased.starts(with: $0) }) else {
+        guard wholeFolders.contains(lowercased.joined(separator: "/"))
+            || allowedHomeRoots.contains(where: { lowercased.count > $0.count && lowercased.starts(with: $0) }) else {
             return "outside the folders cleanup rules may use"
         }
         if lowercased[0] == "library" && components.count == 3 && hasGlob(components[2]) && !libraryFoldersOpenToGlobs.contains(lowercased[1]) {

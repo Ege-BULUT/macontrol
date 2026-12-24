@@ -1,89 +1,6 @@
 import Foundation
 import MacontrolCore
 
-/// One thing the user asked to move to the Trash.
-public struct TrashItem: Sendable, Hashable {
-    public var url: URL
-    /// Identity the scan saw. If the path names another object now, the item is refused.
-    public var expectedIdentity: FileIdentity?
-    /// Descendants the user unchecked. The item is then trashed piece by piece so these stay (F-0026).
-    public var keep: [URL]
-    /// The scan's on-disk size, recorded in the journal for History.
-    public var allocated: UInt64
-    /// Remove this item only if nothing exists at this path when its turn comes. An app's leftovers name the
-    /// app's bundle here, so no leftover is touched while the app is installed (DESIGN-debloat section 2.1).
-    public var requiresGone: URL?
-    /// The app this item belongs to, if any: the administrator helper lets an Apple-named item in /Library go only
-    /// when its name starts with this identifier (T-0075).
-    public var bundleIdentifier: String?
-
-    public init(
-        url: URL, expectedIdentity: FileIdentity?, keep: [URL] = [], allocated: UInt64 = 0, requiresGone: URL? = nil,
-        bundleIdentifier: String? = nil
-    ) {
-        self.url = url
-        self.expectedIdentity = expectedIdentity
-        self.keep = keep
-        self.allocated = allocated
-        self.requiresGone = requiresGone
-        self.bundleIdentifier = bundleIdentifier
-    }
-}
-
-/// Where a batch's items end up: the Trash (v1, the default), or gone for good (hardcore mode).
-public enum DeletionMode: String, Sendable, Hashable, Codable {
-    case trash, permanent
-}
-
-public enum RefusalReason: Error, Sendable, Hashable {
-    /// A location macontrol never deletes, or never deletes inside; the string names it for the user.
-    case protectedLocation(String)
-    /// SIP-restricted, sealed or read-only.
-    case systemProtected
-    /// The user set the Locked flag. It is never cleared for them (F-0024, F-0070).
-    case locked
-    /// A folder holding an item the user locked; the string is that item's path inside the folder. Moving the
-    /// folder would carry the locked item into the Trash, one Empty Trash away from deletion.
-    case holdsLocked(String)
-    /// The path now names a different object than the scan saw.
-    case identityChanged
-    case missing
-    /// Inside iCloud Drive or a cloud provider folder: deleting there deletes on every device.
-    case needsCloudConfirmation
-    /// Not writable by this user (root-owned, as a rule), or nested past PATH_MAX. v1 has no privileged
-    /// helper; the UI offers Reveal in Finder.
-    case needsAdministrator
-    /// Used by callers that have no TrashService (previews, demo mode). TrashService never returns it.
-    case notImplemented
-}
-
-public enum TrashOutcome: Sendable, Hashable {
-    case trashed(original: URL, trashedTo: URL)
-    /// Gone for good (permanent mode).
-    case deleted(original: URL)
-    case refused(URL, RefusalReason)
-    case failed(URL, message: String)
-}
-
-public enum RestoreOutcome: Sendable, Hashable {
-    case restored(URL)
-    case failed(URL, message: String)
-}
-
-public struct TrashReport: Sendable {
-    public var batch: UUID
-    public var outcomes: [TrashOutcome]
-    /// What the user should know about an item that went, shown with its outcome: a LaunchDaemon the administrator
-    /// helper removed without stopping, "Its background service may keep running until the next restart."
-    public var notes: [URL: String]
-
-    public init(batch: UUID, outcomes: [TrashOutcome], notes: [URL: String] = [:]) {
-        self.batch = batch
-        self.outcomes = outcomes
-        self.notes = notes
-    }
-}
-
 /// Where trashed items go; returns the item's new location.
 public struct TrashBackend: Sendable {
     public var moveToTrash: @Sendable (URL) throws -> URL
@@ -143,7 +60,7 @@ public actor TrashService {
     }
 
     public static var defaultJournalURL: URL {
-        URL.applicationSupportDirectory.appendingPathComponent("Macontrol/trash-journal.jsonl")
+        Here.folder.appendingPathComponent("trash-journal.jsonl")
     }
 
     /// Checks and trashes each item on its own, continuing past refusals and failures: `remove(items, mode: .trash)`
@@ -168,11 +85,11 @@ public actor TrashService {
     /// `restorePoint` is recorded on every journal line.
     public func remove(
         _ items: [TrashItem], mode: DeletionMode, cloudConfirmed: Bool = false,
-        administrator: PrivilegedLauncher? = nil, restorePoint: String? = nil
+        administrator: PrivilegedLauncher? = nil, restorePoint: String? = nil, origin: RemovalOrigin? = nil
     ) async -> TrashReport {
         var run: TrashBatch
         do {
-            run = try start(mode, cloudConfirmed: cloudConfirmed, restorePoint: restorePoint)
+            run = try start(mode, cloudConfirmed: cloudConfirmed, restorePoint: restorePoint, origin: origin)
         } catch {
             return Self.unjournaled(items, error)
         }
@@ -188,13 +105,13 @@ public actor TrashService {
         return TrashReport(batch: run.id, outcomes: passes.outcomes.flatMap { $0 }, notes: notes)
     }
 
-    private func start(_ mode: DeletionMode, cloudConfirmed: Bool, restorePoint: String?) throws -> TrashBatch {
+    private func start(_ mode: DeletionMode, cloudConfirmed: Bool, restorePoint: String?, origin: RemovalOrigin? = nil) throws -> TrashBatch {
         let journal = try TrashJournal(url: journalURL).openForAppending()
         // Built after the journal's folder exists, so the policy protects it under its real path.
         let policy = ProtectionPolicy(home: home, journal: journalURL)
         return TrashBatch(
             id: UUID(), policy: policy, backend: backend, journal: journal, cloudConfirmed: cloudConfirmed,
-            mode: mode, restorePoint: restorePoint, engine: engine
+            mode: mode, restorePoint: restorePoint, engine: engine, origin: origin
         )
     }
 

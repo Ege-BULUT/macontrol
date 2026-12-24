@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// Map colours: one hue per top-level branch, fading toward the background with depth.
 ///
@@ -11,8 +11,6 @@ nonisolated enum MapPalette {
         init(_ red: Double, _ green: Double, _ blue: Double) {
             (self.red, self.green, self.blue) = (red, green, blue)
         }
-
-        var color: Color { Color(.sRGB, red: red / 255, green: green / 255, blue: blue / 255) }
 
         /// Whether dark text reads better on this colour (relative luminance above the midpoint).
         var prefersDarkText: Bool { 0.2126 * red + 0.7152 * green + 0.0722 * blue > 150 }

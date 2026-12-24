@@ -1,0 +1,82 @@
+# Builds mctl for Windows and runs its tests on every push. macOS tests run on the maintainer's Mac before a release.
+name: Windows
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SWIFT: 6.4.4
+  SWIFT_SHA256: EAD2FD8269437D2FBB993F076F05D04824A93B685F0D290D0CEDF4C35A51A525 # of the installer; changes with SWIFT
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Swift
+        shell: pwsh
+        run: |
+          $url = "https://download.swift.org/swift-$env:SWIFT-release/windows10/swift-$env:SWIFT-RELEASE/swift-$env:SWIFT-RELEASE-windows10.exe"
+          curl.exe -sSfL -o "$env:RUNNER_TEMP\swift.exe" $url
+          $hash = (Get-FileHash "$env:RUNNER_TEMP\swift.exe").Hash
+          if ($hash -ne $env:SWIFT_SHA256) { throw "the Swift installer's SHA-256 is $hash" }
+          $install = Start-Process "$env:RUNNER_TEMP\swift.exe" -ArgumentList '/quiet', '/norestart' -Wait -PassThru
+          if ($install.ExitCode -notin 0, 3010) { throw "the Swift installer stopped with $($install.ExitCode)" }
+          Remove-Item "$env:RUNNER_TEMP\swift.exe"
+          # The installer sets these for new sessions; hand them to the next steps.
+          foreach ($scope in 'Machine', 'User') {
+            [Environment]::GetEnvironmentVariable('Path', $scope) -split ';' | Where-Object { $_ } | Out-File -Append $env:GITHUB_PATH
+            $sdk = [Environment]::GetEnvironmentVariable('SDKROOT', $scope)
+            if ($sdk) { "SDKROOT=$sdk" | Out-File -Append $env:GITHUB_ENV }
+          }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          swift --version
+          swift build --product mctl
+
+      - name: Test
+        shell: pwsh
+        env:
+          CONSOLE_OUT: ${{ runner.temp }}
+        run: swift test
+
+      - name: Package
+        shell: pwsh
+        run: scripts\package-windows.ps1
+
+      # Only Windows' own folders on PATH and no build folder: the zip has to bring everything else.
+      - name: Run the packaged mctl
+        shell: pwsh
+        run: |
+          $mctl = (Get-Item dist\mctl-*\mctl.exe).FullName
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:SDKROOT -ErrorAction Ignore
+          Rename-Item .build built
+          $PSNativeCommandUseErrorActionPreference = $true
+          & $mctl help
+          & $mctl status --json
+          & $mctl scan "$env:USERPROFILE" --json | Select-Object -First 30
+          & $mctl clean
+          '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' | & $mctl mcp
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: |
+            dist/*.zip
+            ${{ runner.temp }}/tui.txt

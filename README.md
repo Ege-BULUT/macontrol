@@ -32,7 +32,7 @@ Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 
 Most disk tools either show you where the space went or offer to clean it up. macontrol does both in one window, on one scan engine and one safety layer.
 
-- **See it.** A sunburst or a treemap of your home folder, the whole disk or any folder, sized by what each item takes up on disk.
+- **See it.** A sunburst, a treemap or a small universe of your home folder, the whole disk or any folder, sized by what each item takes up on disk.
 - **Free it.** Caches, logs and developer leftovers from a vetted catalog, and apps together with the files they leave behind.
 - **Debloat it.** Remove Apple's optional apps, such as Xcode, GarageBand and the iWork apps, with the content they install. Items owned by the system are removed after you enter your administrator password.
 - **Trust the numbers.** Hard links count once, folders it cannot read say "not scanned" instead of 0 B, and Clean and the Disk Map tell you how much emptying the Trash will actually free before anything moves.
@@ -47,7 +47,12 @@ Most disk tools either show you where the space went or offer to clean it up. ma
   <img src="docs/assets/screenshots/disk-map-treemap-light.png" alt="The Disk Map as a treemap: Library, Pictures, Movies, projects, Downloads and Music as nested rectangles with their sizes">
 </picture>
 
-- **Sunburst or treemap** over the same scan. Scan your home folder, the startup disk, or any folder with ⌘O.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/disk-map-cosmos-dark.png">
+  <img src="docs/assets/screenshots/disk-map-cosmos-light.png" alt="The Disk Map as Cosmos: Library, Pictures, Movies, projects, Downloads and Music as galaxies of different sizes, each with its name and size">
+</picture>
+
+- **Sunburst, treemap or Cosmos** over the same scan. Cosmos draws folders as places, from galaxies down to rooms, and flies between them. Scan your home folder, the startup disk, or any folder with ⌘O.
 - **Proportional to bytes.** Area and angle follow size on disk. Items too small to draw are grouped into one "N smaller items" entry that lists them, so nothing silently disappears.
 - **Explore.** Drill into folders, go back and forward, follow the breadcrumb up. The inspector shows size on disk, logical size and share of the folder and of the scan, with Reveal in Finder and Quick Look.
 - **Discard Pile.** Stage items (they turn hatched on the map), then review them together before anything moves.
@@ -70,7 +75,7 @@ Most disk tools either show you where the space went or offer to clean it up. ma
   <img src="docs/assets/screenshots/clean-light.png" alt="Clean: app caches, logs and developer data grouped by category, each item labelled Safe, Review or Manual with its size">
 </picture>
 
-- **A vetted catalog** of 27 rules, shipped inside the signed app: browser caches (Safari, Chrome, Firefox, Edge, Brave, Arc), Xcode build data, device support files and simulator caches, package manager caches (Homebrew, npm, Yarn, pnpm, pip, Cargo, Go, Gradle, Maven, CocoaPods, Carthage, SwiftPM), app caches and logs.
+- **A vetted catalog** of 34 rules, shipped inside the signed app: browser caches (Safari, Chrome, Firefox, Edge, Brave, Arc), Xcode build data, device support files and simulator caches, package manager caches (Homebrew, npm, Yarn, pnpm, pip, Cargo, Go, Gradle, Maven, CocoaPods, Carthage, SwiftPM, uv), app caches and logs. It also knows what coding agents leave behind: old Claude Code versions, Playwright and Puppeteer browsers, Hugging Face downloads. Agents' conversations are listed as Manual, never cleaned.
 - **Safe, Review, Manual.** Only Safe items are preselected. Review items wait for you. Manual items (iPhone and iPad backups, Xcode archives, macOS installer leftovers) show their size and a Reveal in Finder button, and are never cleaned in bulk.
 - **Hands off live data.** Anything changed in the last 10 minutes, or belonging to an app that is running, is skipped and the reason is shown.
 - **Rules fail closed.** Every rule is checked when the catalog loads. A pattern that reaches outside the folders the catalog is meant for drops the whole rule.
@@ -102,6 +107,27 @@ Most disk tools either show you where the space went or offer to clean it up. ma
 - **One password for the whole run.** Everything owned by the system goes in one request to the administrator helper, so macOS shows one password dialog, however many apps you picked.
 
 Only the Xcode profile has been checked against a real install so far. The others come from Apple's install layout and start with their content unticked until they are checked.
+
+### Agents and the terminal
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/agent-dark.png">
+  <img src="docs/assets/screenshots/agent-light.png" alt="The Agent screen: a plan by Claude Code to make room for an Xcode update, with the disk now and after, and a reason for each item">
+</picture>
+
+macontrol comes with a command line tool, `mctl`, so an agent such as Claude Code or Codex can find what fills the disk and prepare a cleanup, and you decide on it.
+
+- **Reasons, not a list.** The Agent screen (⌘7) shows each item with why the agent chose it, what changes without it and how to put it back, and the disk before and after.
+- **Agents move only what rebuilds itself.** `mctl apply` takes Safe items to the Trash. Everything else waits for your tick, and no command accepts an approval.
+- **Your rules file** holds standing answers: `never ~/projects`, `ask user-app-caches`, `allow claude-old-versions`. Open it from Settings.
+- **"Show me."** `mctl show` opens the plan in the app. `mctl spotlight` lights up one folder on the Disk Map with a note.
+- **The same app in a terminal.** `mctl tui` has the same screens, words and number keys, the mouse, and all three Disk Map views with their flights.
+- **MCP.** `mctl mcp` serves the same commands to MCP clients.
+- **Windows too.** `mctl.exe` has the terminal interface and the commands, moves things to the Recycle Bin, and knows Windows' own caches. No window, Uninstall or Debloat there: [docs/WINDOWS.md](docs/WINDOWS.md).
+
+<img src="docs/assets/screenshots/terminal.png" alt="macontrol in a terminal: the section list on the left and the Disk Map as Cosmos, drawn in coloured character cells">
+
+Setup and exact limits: [docs/AGENT-ACCESS.md](docs/AGENT-ACCESS.md). For agents: [skills/macontrol/SKILL.md](skills/macontrol/SKILL.md).
 
 ### Hardcore mode
 

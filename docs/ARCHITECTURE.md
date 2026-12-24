@@ -28,6 +28,8 @@ compiler-checked. `Package.swift` declares every target; only the architect edit
 | `Cleaner` | `CleanupCatalog` (JSON resource), `Cleaner.scan()`, `CleanupItem` | Core, ScanEngine, Safety | T-0045 cleaner-catalog |
 | `Uninstaller` | `Uninstaller.installedApps/plan/uninstall`, `InstalledApp`, `Leftover` | Core, ScanEngine, Safety | T-0046 uninstaller |
 | `MacontrolUI` | SwiftUI: `Shell/ Overview/ Onboarding/ History/ Snapshot/` (app-shell), `DiskMap/` (disk-map), `Clean/ Uninstall/` (clean-uninstall-ui) | all above | T-0047, T-0048, T-0049 |
+| `AgentKit` | `AgentService` (plans, apply), `SessionStore`, `AgentRules`, `ProjectLeftover`, `GrowthStore`, `PhoneQuestion` (`docs/AGENT-ACCESS.md`) | Core, ScanEngine, Safety, Cleaner | agent access |
+| `mctl` | executable: commands, their help and the MCP tools from one table (`Commands.swift`); `mctl tui` runs `MacontrolUI/Terminal` | AgentKit, UI, Uninstaller, Cleaner, Safety | agent access |
 | `Macontrol` | executable: `App`, `--snapshot <dir>` mode; `PrivilegedLauncher.scrubEnvironment()` first | UI, Safety | T-0047 app-shell |
 | `mcscan` | CLI printing the scan total, for `research/bench/run.sh` | ScanEngine | T-0043 |
 | `PrivilegedHelper` | executable `macontrol-priv`: argv parsing and the detach; the logic is in `Safety` (`docs/DESIGN-debloat.md` §3.5) | Core, Safety | M9 privileged-helper |
@@ -105,6 +107,10 @@ action (topic-size-accounting 6, 25-28). Trashed bytes are "In Trash", not "free
 
 ## 5. Deletion model (M7)
 
+- **Agents propose, people approve.** `AgentService.apply(_:by:)` is the only way a plan moves anything. As
+  `.agent` it takes what `AgentRules` and the catalog let an agent move alone; `.person(revision:)` is used only by
+  the app, the terminal UI and the phone answer. The session file is untrusted: rule, safety level and rules file are
+  read again at that moment (`docs/AGENT-ACCESS.md`).
 - **One door.** Only `Sources/Safety` may move or delete. `SafetyTests/SinkAuditTests` holds one forbidden
   list for every file under `Sources/` plus a per-file allowlist (`docs/DESIGN-debloat.md` §3.10): for example
   `unlinkat` only in `Safety/RemovalEngine.swift`, `Process` only at the fixed-path tool launchers, `fork` only
@@ -186,12 +192,27 @@ action (topic-size-accounting 6, 25-28). Trashed bytes are "In Trash", not "free
 - **Structure:** `NavigationSplitView` sidebar: **Overview** (volume capacity, purgeable note, largest folders,
   "N GB safe to clean", permission banner) · **Disk Map** · **Clean** · **Uninstall** · **History** (journal,
   Undo per batch). Scan scope (Home, Macintosh HD, a chosen folder) in the toolbar. ⌘1-⌘5 switch sections.
-- **Disk Map:** sunburst and treemap over the same tree, SwiftUI `Canvas` at native scale (F-0043), layout
+- **Disk Map:** sunburst, treemap and Cosmos over the same tree, SwiftUI `Canvas` at native scale (F-0043), layout
   computed off the main actor and cancellable. Area and angle are **proportional to bytes** (F-0020).
   Children too small to draw merge into a labelled "N smaller items" element that opens in the side list;
   nothing is dropped and rows always add up (F-0016, F-0040). Side list + inspector explain every flag
   ("not scanned: needs Full Disk Access", "in iCloud", "linked elsewhere"). Staging tray ("Discard pile")
   → review sheet with the "frees now" figure → Move to Trash → in-place splice.
+- **Terminal** (`Terminal/`): the same models drawn into a grid of cells. A cell shows two pixels, one above the other
+  ("▀" in two colours), so a map uses the window's layouts, camera and flights at `LayoutKey.pixel` 8. `TerminalUI` draws
+  a frame and keeps its click targets; `TerminalApp` owns the terminal and sends only the cells that changed, 30 times a
+  second while something moves and nothing while nothing does. Return never confirms a move: only `y`, or a click on the
+  button 0.4 seconds or more after the question opened.
+- **Windows** (`docs/WINDOWS.md`): the same models and terminal drawing, built without the window. `Package.swift` leaves out the
+  macOS-only files there and each module's `Windows` folder on macOS. `Here` holds what the two systems call differently.
+  The one-door rule holds: only `Safety/Windows` renames, into the Recycle Bin, and nothing is ever deleted.
+- **Cosmos:** the third map style (`DiskMap/Cosmos/`). `CosmosPainter` draws a folder as a picture of a few hundred
+  pixels a side, with one owner per pixel, so selection and hits work as in the other styles. The scale follows the depth:
+  universe, galaxy, star system, planet, continent, country, city, neighbourhood, building, floor, flat, room. Every folder
+  in a picture has a door, where its own picture fits exactly, and `CosmosZoom` moves both as one. The same input always
+  gives the same picture. Names are drawn by the window or the terminal, in its own font.
+- **Moving between folders:** one camera for all styles (`MapMotion.swift`). `MapTrip` is the way through every folder
+  between two, and can turn around halfway; the window and the terminal only draw its frames.
 - **Keyboard first:** arrows move the selection, Return drills in, Esc/⌘↑ goes up, ⌘[ ⌘] back/forward,
   Space Quick Look, ⌘R Reveal in Finder, ⌘⌫ stage, ⌘F search. Everything reachable without a mouse;
   VoiceOver labels on chart elements; Reduce Motion respected.

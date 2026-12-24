@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
     case overview
@@ -7,6 +7,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
     case uninstall
     case debloat
     case history
+    case agent
 
     public var id: String { rawValue }
 
@@ -18,6 +19,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
         case .uninstall: "Uninstall"
         case .debloat: "Debloat"
         case .history: "History"
+        case .agent: "Agent"
         }
     }
 
@@ -29,11 +31,12 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
         case .uninstall: "trash.square"
         case .debloat: "scissors"
         case .history: "clock.arrow.circlepath"
+        case .agent: "list.bullet.clipboard"
         }
     }
 
-    /// ⌘1-⌘6, in sidebar order.
-    var shortcut: KeyEquivalent {
-        KeyEquivalent(Character(String(Self.allCases.firstIndex(of: self)! + 1)))
-    }
+    #if os(Windows)
+    /// Uninstall and Debloat work from macOS app bundles.
+    public static let allCases: [SidebarItem] = [.overview, .diskMap, .clean, .history, .agent]
+    #endif
 }

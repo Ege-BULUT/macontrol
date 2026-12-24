@@ -1,0 +1,267 @@
+import AgentKit
+import Cleaner
+import Foundation
+@testable import MacontrolUI
+import Testing
+
+/// The terminal screens are drawn into a grid, so these read what a user would see. No terminal is opened.
+@Suite struct TerminalTests {
+    func press(_ ui: TerminalUI, _ keys: String) { for key in keys { ui.press(.character(key)) } }
+
+    /// Set MCTL_FRAMES to a folder to keep the frames as text.
+    @discardableResult
+    func frame(_ ui: TerminalUI, _ columns: Int = 120, _ rows: Int = 36, name: String? = nil) -> String {
+        let canvas = ui.render(columns: columns, rows: rows)
+        if let name, let folder = ProcessInfo.processInfo.environment["MCTL_FRAMES"] {
+            try? Data(canvas.text.utf8).write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".txt"))
+            try? Data(canvas.changes(from: nil, trueColor: true).utf8).write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".ans"))
+        }
+        return canvas.text
+    }
+
+    @Test(arguments: SidebarItem.allCases)
+    func everyScreenDrawsAtEverySize(item: SidebarItem) async {
+        let ui = TerminalUI(model: .demo(selection: item))
+        for (columns, rows) in [(72, 18), (80, 24), (120, 36), (220, 60), (20, 5), (1, 1)] {
+            frame(ui, columns, rows)
+            await ui.layOutMap()
+            let text = frame(ui, columns, rows, name: "\(item.rawValue)-\(columns)")
+            if columns >= 72 { for other in SidebarItem.allCases { #expect(text.contains(other.title)) } }
+        }
+    }
+
+    @Test func numbersSwitchScreensAsInTheApp() {
+        let ui = TerminalUI(model: .demo())
+        for (index, item) in SidebarItem.allCases.enumerated() {
+            press(ui, "\(index + 1)")
+            #expect(ui.model.selection == item)
+        }
+    }
+
+    @Test func spaceTicksTheLineUnderTheCursor() {
+        let ui = TerminalUI(model: .demo(selection: .clean))
+        frame(ui)
+        let item = ui.model.clean.groups[0].items.first { $0.canClean }!
+        while ui.cursorRow?.id != item.url.path { ui.press(.down); frame(ui) }
+        let before = ui.model.clean.isChecked(item)
+        press(ui, " ")
+        #expect(ui.model.clean.isChecked(item) != before)
+    }
+
+    /// Fails if Return confirms, or if the question can be skipped.
+    @Test func movingAlwaysAsksAndReturnIsNotYes() {
+        let ui = TerminalUI(model: .demo(selection: .clean))
+        frame(ui)
+        press(ui, "m")
+        #expect(frame(ui, name: "clean-confirm").contains("to the Trash?"))
+        ui.press(.enter)
+        #expect(ui.model.clean.review != nil && ui.model.clean.review?.isWorking == false)
+        ui.press(.escape)
+        #expect(ui.model.clean.review == nil)
+    }
+
+    /// No key turns hardcore mode on.
+    @Test func hardcoreModeHasNoKey() {
+        for item in SidebarItem.allCases {
+            let ui = TerminalUI(model: .demo(selection: item))
+            for value in UInt8(32)..<127 { frame(ui); press(ui, String(UnicodeScalar(value))) }
+            #expect(!ui.model.hardcore.isOn && !ui.model.hardcore.isAsking)
+        }
+    }
+
+    /// Fails if pasted bytes reach `press`: a clipboard could say "m", then "y".
+    @Test func pastesPressNothing() {
+        var reader = TerminalKeyReader()
+        #expect(reader.keys(from: Array("\u{1B}[200~my".utf8)).isEmpty)
+        #expect(reader.keys(from: Array("y\r\u{1B}[201~q".utf8)) == [.character("q")])
+        #expect(reader.keys(from: Array("\u{1B}[A\u{1B}OB\u{1B}é\u{3}".utf8)) == [.up, .down, .escape, .character("é"), .control("c")])
+    }
+
+    @Test func theAgentScreenShowsReasonsAndForecast() {
+        let ui = TerminalUI(model: .demo(selection: .agent))
+        let text = frame(ui, 140, 50, name: "agent")
+        for words in ["Prepared by Claude Code", "Why", "You last opened Sketchbook in June.", "Without it", "To undo", "Now", "After", "Google Chrome is running"] {
+            #expect(text.contains(words), "\(words)")
+        }
+        // Blocked: Space does nothing.
+        ui.press(.end)
+        frame(ui, 140, 50)
+        press(ui, " ")
+        #expect(ui.model.agent.current?.items.last?.checked == false)
+    }
+
+    @Test func enterOpensAFolderAndLeftGoesBackUp() async {
+        let ui = TerminalUI(model: .demo(selection: .diskMap))
+        frame(ui)
+        await ui.layOutMap()
+        frame(ui, name: "map")
+        let top = ui.model.diskMap.focus
+        ui.press(.enter)
+        #expect(ui.model.diskMap.focus != top)
+        frame(ui)
+        ui.press(.left)
+        #expect(ui.model.diskMap.focus == top)
+    }
+
+    @Test func aSpotlightShowsItsNote() async throws {
+        let ui = TerminalUI(model: .demo(selection: .diskMap))
+        let node = try #require(ui.model.diskMap.tree?.sortedChildren(of: 0).first)
+        let url = try #require(ui.model.diskMap.url(of: node))
+        #expect(ui.model.diskMap.putSpotlight(on: url, note: "Look here"))
+        frame(ui)
+        await ui.layOutMap()
+        #expect(frame(ui, name: "spotlight").contains("Look here"))
+        #expect(ui.cursorRow?.id == String(node))
+        ui.press(.escape)
+        #expect(ui.model.diskMap.spotlight == nil)
+    }
+
+    /// Fails if a mouse report that arrives in two halves is read as keys: "m" moves things to the Trash.
+    @Test func mouseReports() {
+        var reader = TerminalKeyReader()
+        #expect(reader.keys(from: Array("\u{1B}[<0;10;5M\u{1B}[<0;10;5m\u{1B}[<2;1;1M".utf8)) == [mouse(.click, 9, 4), mouse(.move, 9, 4), mouse(.secondClick, 0, 0)])
+        #expect(reader.keys(from: Array("\u{1B}[<64;3;4M\u{1B}[<65;3;4M\u{1B}[<35;3;4M".utf8)) == [mouse(.wheelUp, 2, 3), mouse(.wheelDown, 2, 3), mouse(.move, 2, 3)])
+        let report = Array("\u{1B}[<0;10;5m".utf8)
+        for cut in 1..<report.count {
+            #expect(reader.keys(from: Array(report[..<cut])).isEmpty && reader.isWaiting, "\(cut)")
+            #expect(reader.keys(from: Array(report[cut...])) == [mouse(.move, 9, 4)], "\(cut)")
+        }
+        #expect(reader.keys(from: [0x1B]).isEmpty && reader.isWaiting)
+        #expect(reader.flush() == [.escape] && !reader.isWaiting)
+        #expect(reader.keys(from: Array("\u{1B}[<0;0;5M\u{1B}[<0;5M\u{1B}[<9999999999999999999;1;1M".utf8)).isEmpty)
+    }
+
+    private func mouse(_ action: TerminalMouse.Action, _ x: Int, _ y: Int) -> TerminalKey { .mouse(TerminalMouse(action: action, x: x, y: y)) }
+
+    /// The middle of something that can be clicked.
+    private func click(_ ui: TerminalUI, _ id: String, _ action: TerminalMouse.Action = .click) throws {
+        let area = try #require(ui.targets.last { $0.id == id }?.area, "\(id)")
+        ui.press(mouse(action, area.x + area.width / 2, area.y + area.height / 2))
+    }
+
+    /// Every way in and out with the mouse, in every view.
+    @Test(arguments: MapStyle.allCases)
+    func theMouseGoesInAndOut(style: MapStyle) async throws {
+        let ui = TerminalUI(model: .demo(selection: .diskMap)), map = ui.model.diskMap
+        frame(ui)
+        try click(ui, "style-\(style.rawValue)")
+        #expect(map.style == style)
+        frame(ui)
+        await ui.layOutMap()
+        frame(ui)
+        let layout = try #require(map.layout), area = try #require(ui.targets.first { $0.id == "map" }?.area), top = map.focus
+        #expect(layout.key.style == style)
+        // The first cell of the largest folder that nothing lies on.
+        let largest = try #require(layout.elements[layout.topLevel].first { $0.node.map { map.tree!.isExpandable($0) } ?? false }?.node)
+        let cell = try #require((0..<area.width * area.height).lazy.map { (x: area.x + $0 % area.width, y: area.y + $0 / area.width) }.first { cell in
+            layout.element(at: CGPoint(x: Double(cell.x - area.x) * 8 + 4, y: Double(cell.y - area.y) * 16 + 8)).map { layout.elements[$0].node == largest } ?? false
+                && ui.targets.last { $0.area.contains(cell.x, cell.y) }?.id == "map"
+        })
+        let isPiled = map.pile.contains(largest)
+        ui.press(mouse(.secondClick, cell.x, cell.y))
+        #expect(map.pile.contains(largest) != isPiled)
+        ui.press(mouse(.click, cell.x, cell.y))
+        #expect(map.focus == largest)
+        frame(ui)
+        await ui.layOutMap()
+        frame(ui)
+        ui.press(mouse(.wheelDown, area.x + 2, area.y + 2))
+        #expect(map.focus == top)
+        // The rest of the same turn of the wheel.
+        frame(ui)
+        await ui.layOutMap()
+        frame(ui)
+        ui.press(mouse(.wheelUp, cell.x, cell.y))
+        #expect(map.focus == top)
+        try await Task.sleep(for: .milliseconds(300))
+        ui.press(mouse(.wheelUp, cell.x, cell.y))
+        #expect(map.focus == largest)
+        frame(ui)
+        try click(ui, "folder-\(top)")
+        #expect(map.focus == top)
+    }
+
+    /// Fails if a folder appears without a flight, if the flight never ends, or if a still screen keeps sending.
+    @Test func foldersFlyAndThenTheScreenIsStill() async throws {
+        let ui = TerminalUI(model: .demo(selection: .diskMap), reducesMotion: false), map = ui.model.diskMap
+        map.style = .cosmos
+        frame(ui)
+        await ui.layOutMap()
+        frame(ui)
+        #expect(!ui.isMoving)
+        ui.press(.enter)
+        frame(ui)
+        await ui.layOutMap()
+        #expect(ui.isMoving)
+        let first = ui.render(columns: 120, rows: 36)
+        try await Task.sleep(for: .milliseconds(200))
+        let second = ui.render(columns: 120, rows: 36)
+        #expect(!second.changes(from: first, trueColor: true).isEmpty)
+        let start = MapClock.now
+        while ui.isMoving, MapClock.now - start < 5 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!ui.isMoving)
+        let still = ui.render(columns: 120, rows: 36)
+        #expect(ui.render(columns: 120, rows: 36).changes(from: still, trueColor: true).isEmpty)
+    }
+
+    /// Fails if a click beside the question answers it, or if the second half of a double click can confirm.
+    @Test func aClickConfirmsOnlyOnItsButtonAndNotAtOnce() async throws {
+        let ui = TerminalUI(model: .demo(selection: .clean))
+        frame(ui)
+        press(ui, "m")
+        frame(ui)
+        ui.press(mouse(.click, 0, 0))
+        try click(ui, "confirm")
+        let review = try #require(ui.model.clean.review)
+        #expect(!review.isWorking && review.report == nil)
+        try click(ui, "close")
+        #expect(ui.model.clean.review == nil)
+    }
+
+    @Test func textFits() {
+        #expect(TerminalCanvas.fit("abcdefgh", to: 5) == "abcd…" && TerminalCanvas.fit("abcdefgh", to: 5, middle: true) == "ab…gh")
+        #expect(TerminalCanvas.width(of: "日本e\u{301}🙂") == 7)
+        #expect(TerminalCanvas.wrap("one two  three", to: 7) == ["one two", "three"] && TerminalCanvas.wrap("abcdefghij", to: 4) == ["abcd", "efgh", "ij"])
+        var canvas = TerminalCanvas(columns: 4, rows: 1)
+        canvas.put("日本語", x: 0, y: 0)
+        #expect(canvas.text.contains("日"))
+        #expect(canvas.changes(from: canvas, trueColor: true).isEmpty)
+        #expect(Orbit.code(0xFF0000, isBackground: false, trueColor: false) == "38;5;196" && Orbit.code(0x123456, isBackground: true, trueColor: true) == "48;2;18;52;86")
+    }
+}
+
+@Suite struct AgentScreenTests {
+    @Test func theForecastNeverPromisesMoreThanTheDisk() throws {
+        var session = AgentModel.demo().sessions[0]
+        let forecast = try #require(SpaceForecast(session))
+        #expect(forecast.planned == session.chosenBytes && forecast.freeAfter == forecast.freeBefore + session.chosenBytes)
+        session.capacity = 32_000_000_000
+        #expect(SpaceForecast(session)?.freeAfter == 32_000_000_000)
+        session.availableBefore = nil
+        #expect(SpaceForecast(session) == nil)
+    }
+
+    @Test func blockedItemsCannotBeTicked() throws {
+        let model = AgentModel.demo()
+        let blocked = try #require(model.current?.items.first { $0.isBlocked })
+        model.setChecked(true, blocked)
+        #expect(model.current?.items.first { $0.path == blocked.path }?.checked == false)
+    }
+
+    /// Any page can open a link, so it only ever shows a plan that exists.
+    @Test func linksOnlyShowKnownPlans() {
+        let model = AppModel.demo()
+        model.open(URL(string: "macontrol://session/00000000")!)
+        #expect(model.selection == .overview)
+        model.open(AgentModel.demo().sessions[0].link)
+        #expect(model.selection == .agent)
+    }
+
+    @Test func aMovedItemLeavesTheMap() throws {
+        let map = DiskMapModel.demo()
+        let node = try #require(map.tree?.sortedChildren(of: 0).first)
+        let url = try #require(map.url(of: node)), before = try #require(map.tree?.allocatedSize(of: 0))
+        map.takeOff([url])
+        #expect(map.tree?.isRemoved(node) == true && map.inTrashBytes > 0 && (map.tree?.allocatedSize(of: 0) ?? 0) < before)
+    }
+}

@@ -16,17 +16,21 @@ struct MapChart: View {
         GeometryReader { proxy in
             let key = model.layoutKey(width: proxy.size.width, height: proxy.size.height, scale: displayScale)
             ZStack {
-                if let layout = model.layout {
+                if let flight = model.flight {
+                    MapFlightView(flight: flight, tree: tree)
+                } else if let layout = model.layout, layout.key.style == .cosmos {
+                    CosmosChart(model: model, tree: tree, layout: layout)
+                } else if let layout = model.layout {
                     canvas(layout, size: proxy.size)
                         .id(Self.transitionID(layout))
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                        .transition(.opacity)
                 } else {
                     ProgressView().controlSize(.small)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
-            .animation(reduceMotion ? .easeInOut(duration: 0.15) : .smooth(duration: 0.3), value: model.layout.map(Self.transitionID))
-            .task(id: key) { await model.prepareLayout(key) }
+            .animation(.easeInOut(duration: reduceMotion ? 0.15 : 0.3), value: model.layout.map { reduceMotion ? Self.transitionID($0) : [Self.transitionID($0)[1]] })
+            .task(id: key) { await model.prepareLayout(key, isAnimated: !reduceMotion) }
         }
     }
 
@@ -36,7 +40,7 @@ struct MapChart: View {
         let hovered = hover?.element(in: layout)
         return ZStack {
             MapFillLayer(layout: layout, tree: tree).equatable()
-            MapHighlightLayer(layout: layout, hovered: hovered, selection: model.selection, staged: staged)
+            MapHighlightLayer(layout: layout, hovered: hovered, selection: model.selection, staged: staged, spotlight: model.spotlight?.node)
             if layout.key.style == .sunburst { centerLabel(layout, geometry: geometry) }
             if layout.elements.isEmpty {
                 Text("Empty folder").font(.callout).foregroundStyle(.secondary)
@@ -77,7 +81,7 @@ struct MapChart: View {
         .accessibilityChildren {
             ForEach(Array(layout.topLevel), id: \.self) { index in
                 let element = layout.elements[index]
-                let label = MapGeometry.label(for: element, in: tree)
+                let label = DiskMapText.label(for: element, in: tree)
                 Rectangle()
                     .accessibilityLabel("\(label.name), \(label.size)")
                     .accessibilityAddTraits(.isButton)
@@ -91,9 +95,10 @@ struct MapChart: View {
         }
     }
 
-    /// A new map identity per folder and style, so drilling and switching animate as a new map.
+    /// A new map identity per folder and style. The flight between two folders is `MapFlightView`'s; another style
+    /// fades in.
     private static func transitionID(_ layout: MapLayout) -> [Int] {
-        [layout.key.focus, layout.key.style == .sunburst ? 0 : 1]
+        [layout.key.focus, MapStyle.allCases.firstIndex(of: layout.key.style) ?? 0]
     }
 
     private func item(at location: CGPoint, _ layout: MapLayout, _ geometry: MapGeometry) -> MapItem? {
@@ -128,13 +133,13 @@ struct MapChart: View {
     }
 }
 
-private struct MapTooltip: View {
+struct MapTooltip: View {
     let element: MapElement
     let tree: ScanTree
     let focusBytes: UInt64
 
     var body: some View {
-        let label = MapGeometry.label(for: element, in: tree)
+        let label = DiskMapText.label(for: element, in: tree)
         VStack(alignment: .leading, spacing: 3) {
             Text(label.name).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
             Text("\(label.size) · \(DiskMapText.percent(element.bytes, of: focusBytes)) of this folder")

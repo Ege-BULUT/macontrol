@@ -335,6 +335,13 @@ public final class DebloatModel {
     }
     var isMeasuring: Bool { !hasLoadedApps || rows.contains { $0.plan == nil && $0.failure == nil } }
 
+    /// What exists, never what "you can remove" (ux 3).
+    var headline: String {
+        if isMeasuring { return "Measuring Apple's apps on this Mac…" }
+        if rows.isEmpty { return "No removable Apple apps on this Mac." }
+        return "Apple's removable apps and what they install use \(totalBytes.formattedBytes) on this Mac."
+    }
+
     /// The footer: what goes where (section 4.2).
     var footerText: String {
         let count = tickedRows.count

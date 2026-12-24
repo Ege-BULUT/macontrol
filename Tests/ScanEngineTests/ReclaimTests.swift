@@ -76,6 +76,9 @@ import TestSupport
         #expect(estimate == ReclaimEstimate(freesNow: UInt64(mebibyte), sharedElsewhere: 0))
     }
 
+    /// macOS 27's `ditto --hfsCompression` writes a plain copy, so these tests have no compressed file to measure there.
+    private static let dittoCompresses = if #available(macOS 27, *) { false } else { true }
+
     /// A decmpfs-compressed copy of a highly compressible text file, made by `ditto --hfsCompression`.
     private func compressedFile(in tmp: TemporaryDirectory, named name: String) throws -> URL {
         let plain = tmp.url.appendingPathComponent("plain-\(name)")
@@ -91,7 +94,7 @@ import TestSupport
         return compressed
     }
 
-    @Test func compressedFileFreesItsAllocatedSize() async throws {
+    @Test(.enabled(if: dittoCompresses)) func compressedFileFreesItsAllocatedSize() async throws {
         let tmp = try TemporaryDirectory()
         let compressed = try compressedFile(in: tmp, named: "compressed.txt")
         let allocated = Fixtures.allocatedBytes(compressed)
@@ -105,7 +108,7 @@ import TestSupport
 
     /// F-0004: a Finder Duplicate of a compressed file shares every block (EF_SHARES_ALL_BLOCKS) yet reports
     /// PRIVATESIZE 0 and CLONE_REFCNT 0 like an unshared one, so it must not fall into the ALLOCSIZE rule.
-    @Test func cloneOfACompressedFileFreesNothing() async throws {
+    @Test(.enabled(if: dittoCompresses)) func cloneOfACompressedFileFreesNothing() async throws {
         let tmp = try TemporaryDirectory()
         let compressed = try compressedFile(in: tmp, named: "compressed.txt")
         let clone = tmp.url.appendingPathComponent("clone.txt")

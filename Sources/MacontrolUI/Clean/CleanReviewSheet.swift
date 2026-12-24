@@ -15,8 +15,8 @@ struct CleanReviewSheet: View {
             title: permanent
                 ? PermanentText.title(count: count)
                 : (count == 1 ? "Move 1 item to the Trash?" : "Move \(count) items to the Trash?"),
-            message: permanent ? PermanentText.message(freesUpTo: freesUpTo ?? current.run.bytes(of: rows)) : message,
-            warning: warning(current),
+            message: permanent ? PermanentText.message(freesUpTo: freesUpTo ?? current.run.bytes(of: rows)) : model.reviewMessage,
+            warning: current.warning,
             notes: AdminText.notes(count: current.adminCount, mode: current.run.mode),
             rows: rows,
             confirmTitle: permanent ? PermanentText.confirm : "Move to Trash",
@@ -40,25 +40,5 @@ struct CleanReviewSheet: View {
         case .atMost(let bytes): bytes
         case .working: nil
         }
-    }
-
-    private var message: String {
-        let frees: String = switch model.estimate {
-        case .freesNow(let estimate): "Frees about \(estimate.freesNow.formattedBytes) once you empty the Trash."
-        case .atMost(let bytes): "Frees at most \(bytes.formattedBytes) once you empty the Trash."
-        case .working: "Space is freed once you empty the Trash."
-        }
-        return "\(frees) Put them back from History until you empty the Trash."
-    }
-
-    private func warning(_ review: CleanReview) -> String? {
-        var parts: [String] = []
-        if review.hiddenBySearch > 0 {
-            parts.append("\(review.hiddenBySearch) of these \(review.hiddenBySearch == 1 ? "is" : "are") hidden by your search.")
-        }
-        if review.nestedCount > 0 {
-            parts.append("\(review.nestedCount) selected \(review.nestedCount == 1 ? "item is" : "items are") inside a folder listed here and move with it.")
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 }

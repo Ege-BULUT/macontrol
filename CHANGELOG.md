@@ -2,12 +2,23 @@
 
 What changed in each release. Releases before 1.0 are previews.
 
-## 0.2.0, unreleased, preview
+## 0.2.0, 24 December 2026, preview
 
-macontrol can now delete permanently, remove what belongs to the system, and take Apple's optional apps off your Mac. Everything still goes to the Trash unless you turn on hardcore mode.
+macontrol can now fly through your disk, work with coding agents, run in a terminal (on Windows too), delete permanently, remove what belongs to the system, and take Apple's optional apps off your Mac. Everything still goes to the Trash unless you turn on hardcore mode.
 
 ### New
 
+- Cosmos, a third view on the Disk Map beside Sunburst and Treemap: folders are places, from galaxies, star systems and planets down to cities, buildings, flats and rooms. What you see from outside is what you find inside. A click goes in, and a button on the label adds a thing to the Discard Pile.
+- Opening or leaving a folder on the Disk Map now flies there in every view: what you clicked grows until it fills the map, and going up plays the same way back. With Reduce Motion on, the map just changes.
+- `mctl`, a command line tool inside the app, for coding agents and terminals: find what fills the disk, plan a cleanup with a reason for every item, move Safe items to the Trash, undo. `--json` on every command, and `mctl mcp` for MCP clients. See `docs/AGENT-ACCESS.md`.
+- Agent, a new section (⌘7): plans agents prepared, with why each item was chosen, what changes without it, how to put it back, and the disk before and after. Only you can approve Review items and anything outside the catalog.
+- A rules file for agents, opened from Settings: `never`, `ask` and `allow` lines, and an optional line that lets agents ask you on your phone through OpenCommunicate.
+- Spotlight: an agent can point at one folder on the Disk Map, or one app in Uninstall, with a note.
+- `mctl tui`: the app's seven sections in a terminal, for the mouse and the keyboard, with the three Disk Map views and the flights between folders. Hardcore mode and administrator removals stay in the app.
+- Clean finds what coding agents leave behind: old Claude Code versions (the two newest stay), Playwright and Puppeteer browsers, uv's cache and Hugging Face downloads. Claude Code and Codex conversations are listed but never cleaned.
+- Windows: `mctl.exe` brings the terminal interface and the agent commands to Windows 10 and 11, with a cleanup catalog of its own. Everything goes to the Recycle Bin, and Explorer can restore it. No window, Uninstall, Debloat or hardcore mode there. See `docs/WINDOWS.md`.
+- `mctl projects` finds dependencies, build output and git worktrees in project folders, and `mctl grew` shows which folders grew since the last look.
+- History names the agent and its reason for items an agent proposed.
 - Hardcore mode: a checkbox in the toolbar on every screen. Off, the default at every launch, removals go to the Trash. Turning it on opens a warning you confirm first, and a red banner stays on every screen while it is on. Every permanent removal still has its own confirmation, with a red "Delete Permanently" button that Return never presses.
 - Some items go to the Trash even in hardcore mode: anything in iCloud Drive or another cloud folder, and your notes, contacts, calendars, Safari data and iPhone and iPad backups. The confirmation lists them apart, with the reason.
 - Restore point: the hardcore confirmations in Clean, Uninstall and the Disk Map can make a Time Machine local snapshot first. It is never automatic, and it is offered only for items on the startup disk.
@@ -28,9 +39,10 @@ macontrol can now delete permanently, remove what belongs to the system, and tak
 
 ### How it was tested
 
-- 583 automated tests, including an attack suite that tries link swaps, hostile names, replayed helper results and rewritten requests against the permanent remover and the administrator helper. The helper's tests run it as the current user on temporary folders.
+- 638 automated tests on a Mac, including an attack suite that tries link swaps, hostile names, replayed helper results and rewritten requests against the permanent remover and the administrator helper. The helper's tests run it as the current user on temporary folders. Three of them are skipped on macOS 27, and one checks less there, because macOS 27 no longer gives a test what they read.
+- 15 automated tests on Windows Server 2025, with real files moved to the Recycle Bin and back, and `mctl tui` in a real console.
 - The Xcode profile was checked against a real Xcode 26.6 install on macOS 26.6. The simulator runtime step was run only with `--dry-run`.
-- The release build was signed and checked with `codesign`, but not launched.
+- The release build was signed, checked with `codesign`, and drew every screen without a window. Nobody has clicked through it yet.
 
 ### Known limits
 
@@ -40,7 +52,8 @@ macontrol can now delete permanently, remove what belongs to the system, and tak
 - A hardcore confirmation's title counts items that still go to the Trash, such as your Safari data. The list shows them apart, under "Moved to the Trash" (T-0085).
 - Items the helper moved to the Trash can't be put back from History. Drag them back from the Trash in Finder, which may ask for your password.
 - That Full Disk Access survives an update is checked against the signature macOS stores, not yet through a real update.
-- Apple Silicon only. Requires macOS 14 or later. Not notarized: the first launch needs Open Anyway.
+- `mctl.exe` has not been used by hand on a Windows 10 or 11 desktop yet, and it is not signed.
+- The Mac app is Apple Silicon only. Requires macOS 14 or later. Not notarized: the first launch needs Open Anyway.
 - While an iOS Simulator is running, Clean skips the caches it cannot inspect.
 
 ## 0.1.1, 24 September 2026, preview
@@ -78,7 +91,8 @@ Everything goes to the Trash. Protected locations (your documents, keychains, cl
 
 ### Known limits
 
-- Apple Silicon only. Requires macOS 14 or later.
+- `mctl.exe` has not been used by hand on a Windows 10 or 11 desktop yet, and it is not signed.
+- The Mac app is Apple Silicon only. Requires macOS 14 or later.
 - Not notarized: the first launch needs Open Anyway.
 - Ad hoc signed, so Full Disk Access has to be granted again after installing a new version.
 - Root-owned items and Apple's App Store apps (GarageBand, iMovie, iWork) are marked "Needs admin" and cannot be removed yet.

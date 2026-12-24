@@ -14,7 +14,7 @@ struct MacontrolApp: App {
         .commands { AppCommands(model: model) }
 
         Settings {
-            SettingsView(access: model.access)
+            SettingsView(access: model.access, agent: model.agent)
         }
     }
 }

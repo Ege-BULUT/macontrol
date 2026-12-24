@@ -1,4 +1,5 @@
 import Foundation
+import MacontrolCore
 
 /// What the Disk Map scans, picked in the toolbar.
 public enum ScanScope: Hashable, Sendable {
@@ -9,8 +10,7 @@ public enum ScanScope: Hashable, Sendable {
     var url: URL {
         switch self {
         case .home: FileManager.default.homeDirectoryForCurrentUser
-        // The Data volume holds everything writable; walking "/" would count it twice through firmlinks (F-0031).
-        case .startupDisk: URL(fileURLWithPath: "/System/Volumes/Data")
+        case .startupDisk: Here.startupDisk
         case .folder(let url): url
         }
     }
@@ -18,7 +18,11 @@ public enum ScanScope: Hashable, Sendable {
     var title: String {
         switch self {
         case .home: "Home"
-        case .startupDisk: FileManager.default.displayName(atPath: "/")
+        #if os(Windows)
+        case .startupDisk: String(Here.root.path.prefix(2))
+        #else
+        case .startupDisk: FileManager.default.displayName(atPath: Here.root.path)
+        #endif
         case .folder(let url): FileManager.default.displayName(atPath: url.path)
         }
     }

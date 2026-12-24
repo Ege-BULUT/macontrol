@@ -28,11 +28,12 @@ struct MapHeader: View {
                 Picker("Map Style", selection: $model.style) {
                     Label("Sunburst", systemImage: "circle.circle").tag(MapStyle.sunburst)
                     Label("Treemap", systemImage: "square.grid.2x2").tag(MapStyle.treemap)
+                    Label("Cosmos", systemImage: "globe.europe.africa").tag(MapStyle.cosmos)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                .help("Sunburst or treemap")
+                .help("Sunburst, treemap or Cosmos")
                 Button("Rescan", systemImage: "arrow.clockwise") {
                     let root = tree.rootURL
                     Task { await model.scan(root) }
@@ -48,6 +49,11 @@ struct MapHeader: View {
                 Text("\(tree.allocatedSize(of: model.focus).formattedBytes) · \(DiskMapText.itemCount(tree.fileCount(of: model.focus)))")
                     .font(.title3.monospacedDigit())
                     .foregroundStyle(.secondary)
+                if let picture = model.layout?.picture {
+                    Text(picture.scale.title)
+                        .font(.title3)
+                        .foregroundStyle(.tint)
+                }
                 Spacer()
                 if model.focus != ScanTree.root {
                     Text("\(DiskMapText.percent(tree.allocatedSize(of: model.focus), of: tree.allocatedSize(of: ScanTree.root))) of \(tree.name(of: ScanTree.root))")

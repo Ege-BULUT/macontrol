@@ -20,10 +20,19 @@ public enum SnapshotRenderer {
         var isReady: () -> Bool = { true }
     }
 
-    static func screen(_ item: SidebarItem, suffix: String = "", size: CGSize) -> Shot {
+    static func screen(_ item: SidebarItem, map: MapStyle = .sunburst, suffix: String = "", size: CGSize) -> Shot {
         let model = AppModel.demo(selection: item)
+        model.diskMap.style = map
         return Shot(name: item.rawValue + suffix, view: AnyView(RootView(model: model)), size: size,
                     isReady: { item != .diskMap || model.diskMap.layout != nil })
+    }
+
+    /// An agent pointing at a folder.
+    static var spotlight: Shot {
+        let model = AppModel.demo(selection: .diskMap)
+        let library = URL(fileURLWithPath: "/Users/demo/Library/Developer")
+        _ = model.diskMap.putSpotlight(on: library, note: "Claude Code: Xcode's build data and old simulators are here. The simulators are the bigger part.")
+        return Shot(name: "diskMap-spotlight", view: AnyView(RootView(model: model)), size: windowSize, isReady: { model.diskMap.layout != nil })
     }
 
     static var shots: [Shot] {
@@ -32,6 +41,9 @@ public enum SnapshotRenderer {
         + SidebarItem.allCases.map { screen($0, suffix: "-small", size: RootView.minimumSize) }
         + [
             Shot(name: "overview-limited", view: AnyView(RootView(model: .demo(fullDiskAccess: .denied))), size: windowSize),
+            screen(.diskMap, map: .treemap, suffix: "-treemap", size: windowSize),
+            screen(.diskMap, map: .cosmos, suffix: "-cosmos", size: windowSize),
+            spotlight,
             Shot(name: "onboarding", view: AnyView(OnboardingSheet(access: .demo())), size: nil),
             Shot(name: "onboarding-relaunch", view: AnyView(OnboardingSheet(access: .demo(returnedFromSettings: true))), size: nil),
         ]

@@ -64,6 +64,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Swift and ICU, in the Windows zip only
+
+- Upstream: https://github.com/swiftlang/swift, https://github.com/swiftlang/swift-foundation and https://github.com/unicode-org/icu, as built by the Swift 6.4.4 toolchain
+- Used in: the `.dll` files beside `mctl.exe`, copied by `scripts/package-windows.ps1`. The macOS app uses the ones in macOS.
+- What: the unmodified Swift runtime libraries (Apache-2.0 with Runtime Library Exception) and the ICU code and data in them (Unicode-3.0). The full texts are in [docs/licenses](docs/licenses), and in the zip. `MSVCP140.dll` and `VCRUNTIME140*.dll` beside them are Microsoft's redistributable Visual C++ runtime, unmodified.
+
 <!--
 Entry template:
 

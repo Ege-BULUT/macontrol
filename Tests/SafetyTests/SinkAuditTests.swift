@@ -26,8 +26,11 @@ import Testing
     }
 
     /// Tools run with an argument array at a fixed path: launchctl (v1 and the helper), CoreSimulator's simctl, tmutil.
+    /// One exception to "fixed": AgentKit starts opencom, to ask the user on their phone, at the path the user wrote in
+    /// their own rules file. It only sends a message and reads the answer (docs/AGENT-ACCESS.md).
     static let launchers = [
         "Uninstaller/Launchd", "Uninstaller/SimRuntime.swift", "Safety/RestorePoint.swift", "PrivilegedHelper/LaunchdSystem.swift",
+        "AgentKit/PhoneQuestion.swift",
     ]
 
     static let rules: [Rule] = [
@@ -46,6 +49,9 @@ import Testing
         Rule(#"trashItem\("#, ["Safety/TrashService.swift"]),
         // No flag, mode or owner change to force a delete (F-0024, F-0070): chmod, fchmodat, lchown, chflags...
         Rule(#"(^|[^\w])[fl]?ch(mod|own|flags)(at)?\("#),
+        // Windows' own ways to move, delete, change or start something. Only its Safety folder has any.
+        Rule("SHFileOperation|IFileOperation|MoveFile|DeleteFile|RemoveDirectory|SetFileInformationByHandle", ["Safety/Windows/"]),
+        Rule("CreateProcess|ShellExecute|WinExec|SetFileAttributes|ReplaceFile|CopyFile"),
         // Whole words, so `.font(.system(size:))` passes.
         Rule(#"(?:^|[^\w.])system\("#),
     ] + [

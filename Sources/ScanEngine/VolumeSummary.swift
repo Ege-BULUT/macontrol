@@ -21,6 +21,7 @@ public struct VolumeSummary: Sendable, Equatable {
 
     public var purgeable: UInt64 { availableForImportantUsage > available ? availableForImportantUsage - available : 0 }
 
+    #if os(macOS)
     public static func of(_ url: URL) throws -> VolumeSummary {
         let values = try url.resourceValues(forKeys: [
             .volumeNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey,
@@ -33,4 +34,5 @@ public struct VolumeSummary: Sendable, Equatable {
             availableForImportantUsage: UInt64(values.volumeAvailableCapacityForImportantUsage ?? 0)
         )
     }
+    #endif
 }

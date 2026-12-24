@@ -1,4 +1,6 @@
+#if os(macOS)
 import Darwin
+#endif
 import Foundation
 import MacontrolCore
 
@@ -23,10 +25,15 @@ public struct ScanOptions: Sendable {
         if let workerCount { return max(1, workerCount) }
         let info = ProcessInfo.processInfo
         let count = min(info.activeProcessorCount * 3 / 2, 12)
+        #if os(Windows)
+        return count
+        #else
         let throttled = info.isLowPowerModeEnabled || info.thermalState == .serious || info.thermalState == .critical
         return max(1, throttled ? count / 2 : count)
+        #endif
     }
 
+    #if os(macOS)
     var resolvedDescriptorBudget: Int {
         if let descriptorBudget { return descriptorBudget }
         _ = Self.raisedFileLimit
@@ -43,6 +50,7 @@ public struct ScanOptions: Sendable {
         limit.rlim_cur = min(limit.rlim_max, rlim_t(OPEN_MAX))
         setrlimit(RLIMIT_NOFILE, &limit)
     }()
+    #endif
 }
 
 public struct ScanProgress: Sendable, Equatable {
@@ -87,7 +95,7 @@ public final class ScanEngine: Sendable {
         continuation.onTermination = { _ in cancellation.cancel() }
         let options = options
         Thread {
-            stopDatalessMaterialization()
+            prepareThread()
             do {
                 let tree = try Self.buildTree(root, options: options, cancellation: cancellation) { continuation.yield(.progress($0)) }
                 continuation.yield(.completed(tree))
@@ -102,21 +110,7 @@ public final class ScanEngine: Sendable {
     /// Sizes of one item without keeping a tree. Used by the cleaner and the uninstaller.
     public func measure(_ url: URL) async throws -> ItemMeasurement {
         let options = options
-        return try await Self.onOwnThread { cancellation in
-            var info = stat()
-            guard lstat(url.path, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-            guard info.st_mode & S_IFMT == S_IFDIR else {
-                let dataless = info.st_flags & UInt32(SF_DATALESS) != 0
-                return ItemMeasurement(
-                    allocated: dataless ? 0 : UInt64(info.st_blocks) * 512, logical: UInt64(info.st_size), fileCount: 1,
-                    newestModification: Date(timeIntervalSince1970: TimeInterval(info.newestChange)), isIncomplete: false
-                )
-            }
-            let sink = MeasureSink(root: info)
-            let root = WalkRoot(path: url.path, identity: FileIdentity(device: info.st_dev, inode: info.st_ino), node: 0)
-            try Self.walk([root], sink: sink, options: options, cancellation: cancellation)
-            return sink.measurement
-        }
+        return try await Self.onOwnThread { try Self.measure(url, options: options, cancellation: $0) }
     }
 
     /// What trashing `urls` together and emptying the Trash would free right now (F-0004): private bytes,
@@ -124,16 +118,54 @@ public final class ScanEngine: Sendable {
     /// which the map scan skips because they cost ~65% more kernel time.
     public func reclaimable(_ urls: [URL]) async throws -> ReclaimEstimate {
         let options = options
-        return try await Self.onOwnThread { cancellation in
-            let selection = Selection(urls)
-            let sink = ReclaimSink()
-            selection.readFiles(into: sink)
-            try Self.walk(selection.folders, sink: sink, options: options, cancellation: cancellation)
-            return sink.estimate
-        }
+        return try await Self.onOwnThread { try Self.reclaimable(urls, options: options, cancellation: $0) }
     }
 
     // MARK: Plumbing
+
+    /// Runs blocking file-system work on a thread of its own, never on the cooperative pool.
+    private static func onOwnThread<T: Sendable>(_ work: @escaping @Sendable (Cancellation) throws -> T) async throws -> T {
+        let cancellation = Cancellation()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                Thread {
+                    prepareThread()
+                    continuation.resume(with: Result { try work(cancellation) })
+                }.start()
+            }
+        } onCancel: {
+            cancellation.cancel()
+        }
+    }
+}
+
+#if os(macOS)
+private func prepareThread() { stopDatalessMaterialization() }
+
+extension ScanEngine {
+    private static func measure(_ url: URL, options: ScanOptions, cancellation: Cancellation) throws -> ItemMeasurement {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard info.st_mode & S_IFMT == S_IFDIR else {
+            let dataless = info.st_flags & UInt32(SF_DATALESS) != 0
+            return ItemMeasurement(
+                allocated: dataless ? 0 : UInt64(info.st_blocks) * 512, logical: UInt64(info.st_size), fileCount: 1,
+                newestModification: Date(timeIntervalSince1970: TimeInterval(info.newestChange)), isIncomplete: false
+            )
+        }
+        let sink = MeasureSink(root: info)
+        let root = WalkRoot(path: url.path, identity: FileIdentity(device: info.st_dev, inode: info.st_ino), node: 0)
+        try walk([root], sink: sink, options: options, cancellation: cancellation)
+        return sink.measurement
+    }
+
+    private static func reclaimable(_ urls: [URL], options: ScanOptions, cancellation: Cancellation) throws -> ReclaimEstimate {
+        let selection = Selection(urls)
+        let sink = ReclaimSink()
+        selection.readFiles(into: sink)
+        try walk(selection.folders, sink: sink, options: options, cancellation: cancellation)
+        return sink.estimate
+    }
 
     static func buildTree(
         _ root: URL, options: ScanOptions, cancellation: Cancellation, progress: @escaping (ScanProgress) -> Void
@@ -169,22 +201,11 @@ public final class ScanEngine: Sendable {
         walk.run(progress: progress)
         if cancellation.isCancelled { throw CancellationError() }
     }
-
-    /// Runs blocking file-system work on a thread of its own, never on the cooperative pool.
-    private static func onOwnThread<T: Sendable>(_ work: @escaping @Sendable (Cancellation) throws -> T) async throws -> T {
-        let cancellation = Cancellation()
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                Thread {
-                    stopDatalessMaterialization()
-                    continuation.resume(with: Result { try work(cancellation) })
-                }.start()
-            }
-        } onCancel: {
-            cancellation.cancel()
-        }
-    }
 }
+#else
+/// Files kept online only are opened without fetching them, one by one (`WindowsFile`).
+private func prepareThread() {}
+#endif
 
 /// Carries a consumer's cancellation to a walk that may not exist yet.
 final class Cancellation: @unchecked Sendable {

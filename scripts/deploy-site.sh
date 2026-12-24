@@ -14,15 +14,15 @@
 # board/ (pages, data, attachments) and downloads/<release>.zip. The release's version, size, date and
 # SHA-256 are written into the HTML, every download link points at the versioned file, and vercel.json gets
 # a 307 from /downloads/latest.zip to it.
-# The repo is private, so the zip is served from Vercel, never linked from GitHub. dist/ also holds release
-# archives, so only dist/site is rebuilt.
+# The Mac zip is served from Vercel; the page links the Windows zip on the GitHub release. dist/ also holds
+# release archives, so only dist/site is rebuilt.
 #
 # The page copy describes one release line, SITE_RELEASE. Only a release from that line is served: bump
 # SITE_RELEASE in the same commit that updates the copy for the next minor version. A tag with a suffix
 # (v0.1.2-rc.1) is never served. v0.1.0 is marked as a pre-release on GitHub because the app is a preview, so
 # the tag, not that flag, separates a candidate from a release. The screenshots and the changelog come from the served release's tag,
 # not from the working tree, so a merge to main can't reach the live page before its release does.
-# Needs: cwebp (brew install webp); without --zip, gh logged in as Ege-BULUT with read access to the repo and
+# Needs: cwebp (brew install webp); without --zip, gh logged in and
 # jq (in macOS 15 and later); without --dry-run, vercel.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -65,7 +65,7 @@ else
     [ -n "$TAG" ] || { echo "no v$SITE_RELEASE.x release in $REPO" >&2; exit 1; }
     [ "$TAG" = "$NEWEST" ] || echo "note: serving $TAG, not the newer $NEWEST: only v$SITE_RELEASE.x tags" \
         "without a suffix are served. For the next line, update the copy and SITE_RELEASE together." >&2
-    gh release download "$TAG" --repo "$REPO" --pattern '*.zip' --dir "$OUT/downloads" --clobber
+    gh release download "$TAG" --repo "$REPO" --pattern 'Macontrol-*.zip' --dir "$OUT/downloads" --clobber
     ZIPS=("$OUT"/downloads/*.zip)
     [ ${#ZIPS[@]} -eq 1 ] || { echo "expected one zip in $TAG, got ${#ZIPS[@]}" >&2; exit 1; }
     FILE="$(basename "${ZIPS[0]}")"
@@ -94,10 +94,11 @@ git archive "$REF" CHANGELOG.md docs/assets | tar -x -C "$TAGGED"
 crop_box() {
     case "$1" in
         disk-map-treemap) echo 330 88 1010 1140 ;;
-        clean) echo 325 88 1464 1052 ;;
+        disk-map-cosmos) echo 330 230 986 882 ;;
+        clean|agent) echo 308 88 1464 1052 ;;
         uninstall) echo 748 82 1036 1144 ;;
-        overview) echo 345 105 1430 750 ;;
-        history) echo 345 105 1430 750 ;;
+        overview) echo 322 105 1430 750 ;;
+        history) echo 322 105 1430 750 ;;
         debloat) echo 318 80 1482 1060 ;;
     esac
 }
