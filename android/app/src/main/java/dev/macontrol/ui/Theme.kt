@@ -79,6 +79,7 @@ object Icons {
     val trash = icon("M4.5 6.5 H19.5 M9 6.5 V4.3 H15 V6.5 M6.3 6.5 L7.2 20 H16.8 L17.7 6.5 M10 10.2 V16.3 M14 10.2 V16.3")
     val folder = icon("M3 6.7 Q3 5 4.7 5 H9.3 L11.3 7 H19.3 Q21 7 21 8.7 V17.3 Q21 19 19.3 19 H4.7 Q3 19 3 17.3 Z", isFilled = true)
     val file = icon("M6.5 3.5 H13.5 L18 8 V20.5 H6.5 Z M13.5 3.5 V8 H18")
+    val copies = icon("M8.5 8 H18.5 Q20 8 20 9.5 V18.5 Q20 20 18.5 20 H10 Q8.5 20 8.5 18.5 Z M15.5 5.5 Q15.5 4 14 4 H5.5 Q4 4 4 5.5 V14.5 Q4 16 5.5 16")
     val stack = icon("M12 4 L20 8.5 L12 13 L4 8.5 Z M4 13 L12 17.5 L20 13")
     val up = icon("M12 19 V5 M6 11 L12 5 L18 11")
     val back = icon("M19 12 H5 M11 6 L5 12 L11 18")

@@ -53,7 +53,10 @@ fun RemovalSheet(model: Model, removal: Removal) = ModalBottomSheet(
                     item.path.fileName.toString(), item.path.parent.toString(), item.bytes, leading = { Icon(if (item.stamp.isFolder) Icons.folder else Icons.file, null, Modifier.size(24.dp), colors.quiet) },
                     notes = {
                         when (outcome?.state) {
-                            null -> item.reason?.let { Quiet("The agent says: $it") }
+                            null -> {
+                                item.reason?.let { Quiet("The agent says: $it") }
+                                item.copy?.let { Quiet("Stays: $it") }
+                            }
                             State.TRASHED -> Note("Moved to the Trash", Icons.check, colors.safe)
                             State.DELETED -> Note("Deleted permanently", Icons.check, colors.dangerText)
                             State.PARTLY_DELETED -> Note("Partly deleted. ${outcome.message}; empty the Trash to finish", Icons.warning, colors.review)

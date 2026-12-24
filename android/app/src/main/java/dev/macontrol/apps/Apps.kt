@@ -22,8 +22,8 @@ class App(
 }
 
 /** Reads what is installed. Removing is Android's own dialog. */
-class Apps(private val context: Context) {
-    private val packages = context.packageManager
+class Apps(internal val context: Context) {
+    internal val packages: PackageManager = context.packageManager
 
     val hasUsageAccess: Boolean
         get() = context.getSystemService(AppOpsManager::class.java)

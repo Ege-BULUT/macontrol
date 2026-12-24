@@ -12,7 +12,21 @@ import java.util.concurrent.CancellationException
 /** Files that hold the same bytes, by their nodes in the scan. The first is the one macontrol suggests keeping. */
 class CopyGroup(val files: List<Int>, val size: Long)
 
-class Copies(val groups: List<CopyGroup>, /** Files of a size that others have too, which could not be read. */ val unread: Int)
+class Copies(val groups: List<CopyGroup>, /** Files of a size that others have too, which could not be read. */ val unread: Int) {
+    /** What the copies hold when one of each stays. */
+    val extra get() = groups.sumOf { it.size * (it.files.size - 1) }
+
+    /** Everything but the suggested file of each group. */
+    val suggested get() = groups.flatMapTo(HashSet()) { it.files.drop(1) }
+
+    /** What goes, each with the copy that stays. A group that would lose every file gives nothing. */
+    fun chosen(ticked: Set<Int>): List<Pair<Int, Int>> = groups.flatMap { group ->
+        val stays = group.files.firstOrNull { it !in ticked }
+        if (stays == null) emptyList() else group.files.filter { it in ticked }.map { it to stays }
+    }
+
+    fun without(isGone: (Int) -> Boolean) = Copies(groups.map { CopyGroup(it.files.filterNot(isGone), it.size) }.filter { it.files.size > 1 }, unread)
+}
 
 /**
  * Finds files that hold the same bytes: same size, then the same start and end, then a hash of everything. The hash only
@@ -51,7 +65,7 @@ class CopyFinder(private val tree: ScanTree, private val isCancelled: () -> Bool
                 val name = tree.name(child)
                 if (name.startsWith('.') || tree.has(child, Flag.REPORTED)) continue
                 if (!tree.has(child, Flag.FOLDER)) { if (tree.size(child) >= smallest) found.add(child) }
-                else if (!(folder == 0 && name == TRASH_FOLDER) && name.lowercase() !in CACHES) open.add(child)
+                else if (!(folder == 0 && name == TRASH_FOLDER) && name.lowercase() !in APPS_OWN) open.add(child)
             }
         }
         return found
@@ -90,7 +104,8 @@ class CopyFinder(private val tree: ScanTree, private val isCancelled: () -> Bool
         const val TRASH_FOLDER = "macontrol Trash"
         private const val END = 1 shl 16
         internal const val STEP = 1 shl 20
-        private val CACHES = setOf("cache", "caches", "tempcache", "imagecache", "image_cache")
+        /** Folders whose files an app looks for by name, such as WhatsApp's backups. */
+        private val APPS_OWN = setOf("databases", "cache", "caches", "tempcache", "imagecache", "image_cache")
         private val FILED = setOf("dcim", "pictures", "movies", "music", "documents", "recordings", "audiobooks", "podcasts")
         private val NAMED_AS_COPY = Regex("""[ _-](copy|kopya)|\(\d+\)$|~\d+$""")
 

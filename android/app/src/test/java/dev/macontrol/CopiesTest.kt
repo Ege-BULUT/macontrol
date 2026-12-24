@@ -1,7 +1,9 @@
 package dev.macontrol
 
 import dev.macontrol.core.Contents
+import dev.macontrol.core.Copies
 import dev.macontrol.core.CopyFinder
+import dev.macontrol.core.CopyGroup
 import dev.macontrol.core.ScanTree
 import dev.macontrol.core.Scanner
 import dev.macontrol.core.Stamp
@@ -49,6 +51,17 @@ class CopiesTest {
         return CopyFinder(tree).find().groups.map { group -> group.files.map { tree.filePath(it).removePrefix("$storage/") } }
     }
 
+    /** The bug it catches: every file of a group ticked, and all of them go. */
+    @Test fun aGroupNeverLosesItsLastFile() {
+        val copies = Copies(listOf(CopyGroup(listOf(1, 2, 3), 10), CopyGroup(listOf(4, 5), 100)), 0)
+        assertEquals(120L, copies.extra)
+        assertEquals(setOf(2, 3, 5), copies.suggested)
+        assertEquals(listOf(1 to 2, 3 to 2, 5 to 4), copies.chosen(setOf(1, 3, 5)))
+        assertEquals(emptyList<Pair<Int, Int>>(), copies.chosen(setOf(1, 2, 3, 4, 5)))
+        val left = copies.without { it == 1 || it == 4 }
+        assertEquals(listOf(listOf(2, 3)), left.groups.map { it.files })
+    }
+
     private fun item(path: Path, copy: Path) = TrashItem(path, Stamp.of(path)!!, Contents.of(path), copy = copy)
 
     @Test fun groupsFilesWithTheSameBytesAndSuggestsTheFiledOne() {
@@ -76,6 +89,7 @@ class CopiesTest {
         file("Pictures/.a.jpg")
         file("${Trash.FOLDER}/2026/a.jpg")
         file("Game/cache/a.jpg")
+        file("Android/media/com.whatsapp/WhatsApp/Databases/a.jpg")
         assertEquals(emptyList<List<String>>(), find())
     }
 

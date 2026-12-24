@@ -14,11 +14,18 @@ import androidx.compose.runtime.setValue
 import dev.macontrol.agent.Plan
 import dev.macontrol.apps.App
 import dev.macontrol.apps.Apps
+import dev.macontrol.apps.Recent
+import dev.macontrol.apps.Starter
 import dev.macontrol.apps.addApps
+import dev.macontrol.apps.recent
+import dev.macontrol.apps.starters
 import dev.macontrol.clean.Catalog
 import dev.macontrol.clean.Junk
 import dev.macontrol.clean.Safety
 import dev.macontrol.core.Contents
+import dev.macontrol.core.Copies
+import dev.macontrol.core.CopyFinder
+import dev.macontrol.core.CopyGroup
 import dev.macontrol.core.ScanTree
 import dev.macontrol.core.Scanner
 import dev.macontrol.safety.Entry
@@ -94,6 +101,17 @@ class Model(private val app: Application) {
         private set
     var ticked by mutableStateOf(emptySet<Int>())
     var pile by mutableStateOf(emptyList<Int>())
+    /** Null until someone looks for them: comparing files takes a while. */
+    var copies by mutableStateOf<Copies?>(null)
+        private set
+    /** How far the search for copies is, in bytes. */
+    var comparing by mutableStateOf<Pair<Long, Long>?>(null)
+        private set
+    var tickedCopies by mutableStateOf(emptySet<Int>())
+    var starters by mutableStateOf<List<Starter>?>(null)
+        private set
+    var recent by mutableStateOf<List<Recent>?>(null)
+        private set
     var history by mutableStateOf(emptyList<Entry>())
         private set
     var trashSize by mutableStateOf(0L)
@@ -114,6 +132,7 @@ class Model(private val app: Application) {
         private set
 
     private var job: Job? = null
+    private var copyJob: Job? = null
     val trash get() = Trash(Protected(volumes.map { it.path }), app.filesDir.toPath().resolve("journal.jsonl"))
 
     init {
@@ -136,6 +155,12 @@ class Model(private val app: Application) {
         if (volumes.none { it.path == volume?.path }) volume = volumes.firstOrNull { it.isPrimary } ?: volumes.firstOrNull()
         measure()
         reloadHistory()
+        // Android's page of an app may have stopped it.
+        scope.launch {
+            val (starting, opened) = withContext(Dispatchers.IO) { apps.starters() to apps.recent() }
+            starters = starting
+            recent = opened
+        }
         val isScanning = progress != null
         if (volume?.path != shown || (!could || tree == null) && !isScanning || canReadUsage != measured) scan()
     }
@@ -166,6 +191,10 @@ class Model(private val app: Application) {
         if (!canReadFiles) return
         job?.cancel()
         progress = Progress(0, 0)
+        // They are numbers in the tree that goes now.
+        stopComparing()
+        copies = null
+        tickedCopies = emptySet()
         problem = null
         // Started once `job` is set: up to its first wait it runs right here.
         val next = scope.launch(start = CoroutineStart.LAZY) {
@@ -208,6 +237,36 @@ class Model(private val app: Application) {
         // Another scan may take its place while this waits.
         while (progress != null) job?.join()
         tree
+    }
+
+    /** Reads files, so it starts only when asked to. */
+    fun findCopies() {
+        val tree = tree ?: return
+        if (progress != null) return
+        stopComparing()
+        copies = null
+        tickedCopies = emptySet()
+        comparing = 0L to 0L
+        copyJob = scope.launch {
+            val found = withContext(Dispatchers.IO) { CopyFinder(tree) { !isActive }.find { done, of -> scope.launch { if (isActive && comparing != null) comparing = done to of } } }
+            // Something may have gone to the Trash meanwhile.
+            copies = found.without(tree::isRemoved)
+            comparing = null
+        }
+    }
+
+    fun stopComparing() {
+        copyJob?.cancel()
+        comparing = null
+    }
+
+    /** One file of a group always stays: the last one can't be ticked. */
+    fun canTick(node: Int, group: CopyGroup) = node in tickedCopies || group.files.any { it != node && it !in tickedCopies }
+
+    fun removalOfCopies(): Removal? {
+        val tree = tree ?: return null
+        val items = copies?.chosen(tickedCopies).orEmpty().map { (node, stays) -> TrashItem(Paths.get(tree.filePath(node)), tree.stamp(node), tree.contents(node), copy = Paths.get(tree.filePath(stays))) }
+        return if (items.isEmpty()) null else Removal(items, isHardcore)
     }
 
     private fun catalog() = Catalog(known)
@@ -263,6 +322,8 @@ class Model(private val app: Application) {
                 junk = junk.filter { !tree.isRemoved(it.node) }
                 ticked = ticked.filterTo(HashSet()) { !tree.isRemoved(it) }
                 pile = pile.filter { !tree.isRemoved(it) }
+                copies = copies?.without(tree::isRemoved)
+                tickedCopies = tickedCopies.filterTo(HashSet()) { !tree.isRemoved(it) }
                 revision = tree.version
             }
             removal.plan?.let { save(it.done(report.outcomes)) }

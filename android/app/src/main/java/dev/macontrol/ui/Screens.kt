@@ -144,13 +144,14 @@ private fun icon(category: Category): ImageVector = when (category) {
 
 @Composable
 fun CleanScreen(model: Model, map: MapState, actions: Actions) = Column(Modifier.fillMaxSize()) {
+    Parts(Page.CLEAN, actions)
     val tree = model.tree
     if (tree == null || model.progress != null) return@Column Waiting(model, "Scan to see what can be cleaned.")
     val caches = model.installed.orEmpty().sumOf { maxOf(0, it.cache) }
     val total = model.junk.filter { it.skipped == null && it.rule.safety != Safety.MANUAL }.sumOf { tree.size(it.node) }
     LazyColumn(Modifier.weight(1f)) {
         item("head") {
-            Column(Modifier.padding(horizontal = EDGE).padding(bottom = 14.dp)) {
+            Column(Modifier.padding(horizontal = EDGE).padding(top = 14.dp, bottom = 14.dp)) {
                 Text(if (total + caches == 0L) "Nothing to clean right now" else "${sizeText(total + caches)} can be cleaned", color = colors.text, style = Type.heading)
                 Quiet(if (model.junk.isEmpty()) "No thumbnails, installers, logs or leftovers were found." else if (model.junk.none { it.rule.safety == Safety.SAFE }) "None of it is certain to be junk, so nothing is ticked." else "Safe items are ticked; the rest wait for you.")
             }

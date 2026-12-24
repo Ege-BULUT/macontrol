@@ -52,12 +52,20 @@ import dev.macontrol.Model
 import dev.macontrol.agent.Plan
 import dev.macontrol.map.MapStyle
 
-enum class Page(val title: String) { OVERVIEW("Overview"), MAP("Disk Map"), CLEAN("Clean"), UNINSTALL("Apps"), DEBLOAT("Apps"), HISTORY("History"), AGENT("Agent") }
+/** `part` is its name among the pages that share a tab. */
+enum class Page(val title: String, val part: String = title) {
+    OVERVIEW("Overview"), MAP("Disk Map"), CLEAN("Clean", "Junk"), DUPLICATES("Clean", "Duplicates"), UNINSTALL("Apps", "Uninstall"), DEBLOAT("Apps", "Debloat"), STARTUP("Apps", "Startup"),
+    MEMORY("Apps", "Memory"), HISTORY("History"), AGENT("Agent"),
+}
 
 private enum class Tab(val title: String, val icon: ImageVector, val pages: Set<Page>) {
-    OVERVIEW("Overview", Icons.storage, setOf(Page.OVERVIEW, Page.AGENT)), MAP("Disk Map", Icons.map, setOf(Page.MAP)), CLEAN("Clean", Icons.clean, setOf(Page.CLEAN)),
-    APPS("Apps", Icons.apps, setOf(Page.UNINSTALL, Page.DEBLOAT)), HISTORY("History", Icons.history, setOf(Page.HISTORY)),
+    OVERVIEW("Overview", Icons.storage, setOf(Page.OVERVIEW, Page.AGENT)), MAP("Disk Map", Icons.map, setOf(Page.MAP)), CLEAN("Clean", Icons.clean, setOf(Page.CLEAN, Page.DUPLICATES)),
+    APPS("Apps", Icons.apps, setOf(Page.UNINSTALL, Page.DEBLOAT, Page.STARTUP, Page.MEMORY)), HISTORY("History", Icons.history, setOf(Page.HISTORY)),
 }
+
+/** The pages of one tab, side by side above each of them. */
+@Composable
+fun Parts(page: Page, actions: Actions) = Choice(Tab.entries.first { page in it.pages }.pages.toList(), page, { it.part }, Modifier.padding(horizontal = EDGE), actions.go)
 
 /** What the screens can ask for besides changing the model. */
 class Actions(private val model: Model, private val activity: MainActivity, val go: (Page) -> Unit, val showApp: (String?) -> Unit) {
@@ -108,6 +116,9 @@ fun Root(model: Model, activity: MainActivity) = MacontrolTheme {
                             Page.OVERVIEW -> OverviewScreen(model, map, actions)
                             Page.MAP -> MapScreen(model, map, actions, isWide)
                             Page.CLEAN -> CleanScreen(model, map, actions)
+                            Page.DUPLICATES -> CopiesScreen(model, actions)
+                            Page.STARTUP -> StartupScreen(model, actions)
+                            Page.MEMORY -> MemoryScreen(model, actions)
                             Page.UNINSTALL, Page.DEBLOAT -> AppsScreen(model, page == Page.DEBLOAT, actions)
                             Page.HISTORY -> HistoryScreen(model)
                             Page.AGENT -> AgentScreen(model)

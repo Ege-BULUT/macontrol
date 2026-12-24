@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -104,19 +105,19 @@ fun SectionTitle(text: String, detail: String? = null, modifier: Modifier = Modi
 @Composable
 fun Line(inset: Boolean = false) = HorizontalDivider(Modifier.padding(start = if (inset) 58.dp else 0.dp), color = colors.line)
 
-/** One of a few choices, side by side. */
+/** One of a few choices, side by side. Four have no room for large text in one row, so then they take two. */
 @Composable
-fun <T> Choice(options: List<T>, chosen: T, title: (T) -> String, modifier: Modifier = Modifier, onChoose: (T) -> Unit) = Row(
+fun <T> Choice(options: List<T>, chosen: T, title: (T) -> String, modifier: Modifier = Modifier, onChoose: (T) -> Unit) = Column(
     modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.field).padding(3.dp).selectableGroup(),
 ) {
-    for (option in options) {
+    for (row in options.chunked(if (options.size > 3 && LocalDensity.current.fontScale > 1.15f) 2 else options.size)) Row { for (option in row) {
         val isChosen = option == chosen
         Box(
             Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (isChosen) (if (colors.isDark) Color(0xFF606066) else Color.White) else Color.Transparent)
                 .selectable(isChosen, role = Role.Tab) { onChoose(option) }.heightIn(min = 42.dp).padding(horizontal = 4.dp),
             Alignment.Center,
         ) { Text(title(option), color = colors.text, style = if (isChosen) Type.strong else Type.body, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    }
+    } }
 }
 
 @Composable
