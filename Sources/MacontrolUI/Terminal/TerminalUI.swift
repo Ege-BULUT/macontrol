@@ -141,13 +141,13 @@ final class TerminalUI {
         if now - lastTick > 0.25 {
             if Int(now) != Int(lastTick) { model.agent.reload() }
             lastTick = now
-            if model.selection == .clean, let key = model.clean.estimateKey, key != estimate?.key {
+            // The key is nil while files are read: what comes after has the same key, and not the same estimate.
+            if model.selection == .clean, model.clean.estimateKey != estimate?.key {
                 estimate?.task.cancel()
-                estimate = (key, Task { await model.clean.refreshEstimate() })
+                estimate = model.clean.estimateKey.map { ($0, Task { await model.clean.refreshEstimate() }) }
             }
             if model.selection == .duplicates, model.duplicates.estimateKey != copiesEstimate?.key {
                 copiesEstimate?.task.cancel()
-                // Nil while files are compared: what comes after has the same key, and not the same estimate.
                 copiesEstimate = model.duplicates.estimateKey.map { ($0, Task { await model.duplicates.refreshEstimate() }) }
             }
             if model.selection == .memory, now - memoryRead > 3 {

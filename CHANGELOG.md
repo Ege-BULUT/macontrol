@@ -16,6 +16,7 @@ Three new sections on every system: Duplicates, Startup and Memory. The Mac and 
 
 ### Fixed
 
+- Terminal: after a second scan in Clean, the footer went on "working out what this frees" for ever.
 - Undo works on disks with ExFAT or FAT, such as most USB sticks. It used to fail there and leave the files in that disk's Trash.
 - An approval of a plan counts for exactly the items on the screen. A program that changed the plan's file without raising its revision could get another item approved.
 - A plan that takes longer than ten minutes to carry out is no longer taken for an abandoned one, which a second approval could start again.
