@@ -17,6 +17,9 @@ struct TrashBatch {
     /// Recorded on every journal line of the batch.
     let restorePoint: String?
     let engine: RemovalEngine
+    /// The agent behind the batch, if any, with its reasons by canonical path.
+    private let agent: String?
+    private let reasons: [String: String]
     /// Where each item removed so far went, by canonical path lowercased as the policy compares them.
     private var gone: [String: Gone] = [:]
     /// Set when a journal line could not be written: nothing more is removed without a record.
@@ -45,7 +48,8 @@ struct TrashBatch {
 
     init(
         id: UUID, policy: ProtectionPolicy, backend: TrashBackend, journal: FileHandle, cloudConfirmed: Bool,
-        mode: DeletionMode, restorePoint: String? = nil, engine: RemovalEngine = RemovalEngine()
+        mode: DeletionMode, restorePoint: String? = nil, engine: RemovalEngine = RemovalEngine(),
+        origin: RemovalOrigin? = nil
     ) {
         self.id = id
         self.policy = policy
@@ -55,6 +59,11 @@ struct TrashBatch {
         self.mode = mode
         self.restorePoint = restorePoint
         self.engine = engine
+        self.agent = origin?.agent
+        self.reasons = Dictionary(
+            (origin?.reasons ?? [:]).compactMap { url, reason in (try? ProtectedPaths.canonicalPath(of: url)).map { ($0, reason) } },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     /// Pass 1: every item's pre-flight and sink, except the items that wait for a set-aside one.
@@ -349,7 +358,8 @@ struct TrashBatch {
     ) {
         let entry = JournalEntry(
             batch: id, date: Date(), originalPath: path, trashedPath: destination?.path,
-            identity: identity, allocated: allocated, restored: false, restorePoint: restorePoint, leftInTrash: leftInTrash?.path
+            identity: identity, allocated: allocated, restored: false, restorePoint: restorePoint, leftInTrash: leftInTrash?.path,
+            agent: agent, reason: reasons[path]
         )
         do {
             try TrashJournal.append(entry, to: journal)

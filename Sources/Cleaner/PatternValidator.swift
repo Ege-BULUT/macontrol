@@ -18,10 +18,16 @@ public enum PatternValidator {
     static let allowedHomeRoots: [[String]] = [
         "Library/Caches", "Library/Logs", "Library/Developer", "Library/pnpm", "Library/Application Support/MobileSync/Backup",
         ".npm", ".gradle", ".m2", ".cargo",
+        ".local/share/claude/versions", ".claude/projects", ".codex/sessions",
+        ".cache/uv", ".cache/puppeteer", ".cache/huggingface/hub",
     ].map { $0.lowercased().split(separator: "/").map(String.init) }
 
     /// Patterns here may only belong to `manual` rules: device backups and installer data are listed, never cleaned.
-    static let manualOnlyRoots = ["~/library/application support/mobilesync/backup", "/system/volumes/data/macos install data"]
+    /// So are agents' conversations: they are the user's history, not a cache.
+    static let manualOnlyRoots = [
+        "~/library/application support/mobilesync/backup", "/system/volumes/data/macos install data",
+        "~/.claude/projects", "~/.codex/sessions",
+    ]
 
     /// `~/Library/<folder>/*` is allowed only for these; `~/Library/Developer/*` would take Xcode and every simulator.
     static let libraryFoldersOpenToGlobs: Set = ["caches", "logs"]

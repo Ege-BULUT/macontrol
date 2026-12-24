@@ -196,6 +196,70 @@
       "note": "Downloaded crate sources and the registry index. Cargo fetches them again; builds need the network until it has."
     },
     {
+      "id": "claude-old-versions",
+      "title": "Old Claude Code versions",
+      "category": "developer",
+      "safety": "review",
+      "paths": ["~/.local/share/claude/versions/[0-9]*"],
+      "owners": [],
+      "keepNewest": 2,
+      "note": "Claude Code keeps earlier versions of itself after an update. The two newest stay, and so does any version that is running. If you pinned an older version, keep it."
+    },
+    {
+      "id": "claude-conversations",
+      "title": "Claude Code conversations",
+      "category": "developer",
+      "safety": "manual",
+      "paths": ["~/.claude/projects/*"],
+      "owners": ["claude"],
+      "note": "Session transcripts and memory, one folder per project. Not part of a clean: without them those sessions can't be resumed."
+    },
+    {
+      "id": "codex-conversations",
+      "title": "Codex conversations",
+      "category": "developer",
+      "safety": "manual",
+      "paths": ["~/.codex/sessions/*"],
+      "owners": ["codex"],
+      "note": "Session transcripts, one folder per year. Not part of a clean: without them those sessions can't be resumed."
+    },
+    {
+      "id": "playwright-browsers",
+      "title": "Playwright browsers",
+      "category": "developer",
+      "safety": "review",
+      "paths": ["~/Library/Caches/ms-playwright/*"],
+      "owners": ["playwright"],
+      "note": "Browsers Playwright downloaded for tests and agents. Tests fail until npx playwright install downloads them again."
+    },
+    {
+      "id": "puppeteer-browsers",
+      "title": "Puppeteer browsers",
+      "category": "developer",
+      "safety": "review",
+      "paths": ["~/.cache/puppeteer/*"],
+      "owners": ["puppeteer"],
+      "note": "Browsers Puppeteer downloaded. Scripts fail until npx puppeteer browsers install downloads them again."
+    },
+    {
+      "id": "uv-cache",
+      "title": "uv cache",
+      "category": "developer",
+      "safety": "review",
+      "paths": ["~/.cache/uv/*"],
+      "owners": ["uv", "uvx"],
+      "note": "Downloaded and built Python packages. uv downloads them again; environments cloned from it keep their files, so less space may come back than shown."
+    },
+    {
+      "id": "huggingface-models",
+      "title": "Hugging Face downloads",
+      "category": "developer",
+      "safety": "review",
+      "paths": ["~/.cache/huggingface/hub/*"],
+      "owners": [],
+      "note": "Models and datasets fetched from the Hub. They download again when used, which can take hours; private or deleted ones may not be there any more."
+    },
+    {
       "id": "xcode-archives",
       "title": "Xcode archives",
       "category": "developer",

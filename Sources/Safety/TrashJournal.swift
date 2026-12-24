@@ -19,12 +19,17 @@ public struct JournalEntry: Codable, Sendable, Hashable {
     /// A permanent delete that removed only part of it: where the rest waits in the Trash, so History can say
     /// "partly deleted" instead of "freed" (T-0073 review 1). Nil otherwise, and in older lines.
     public var leftInTrash: String?
+    /// The agent that proposed the removal ("Claude Code"), and its reason for this item. Nil when a person started it
+    /// in the app, and in older lines.
+    public var agent: String?
+    public var reason: String?
 
     public var isPermanent: Bool { trashedPath == nil }
 
     public init(
         batch: UUID, date: Date, originalPath: String, trashedPath: String?, identity: FileIdentity,
-        allocated: UInt64, restored: Bool, restorePoint: String? = nil, asAdministrator: Bool = false, leftInTrash: String? = nil
+        allocated: UInt64, restored: Bool, restorePoint: String? = nil, asAdministrator: Bool = false, leftInTrash: String? = nil,
+        agent: String? = nil, reason: String? = nil
     ) {
         self.batch = batch
         self.date = date
@@ -36,6 +41,8 @@ public struct JournalEntry: Codable, Sendable, Hashable {
         self.restorePoint = restorePoint
         self.asAdministrator = asAdministrator
         self.leftInTrash = leftInTrash
+        self.agent = agent
+        self.reason = reason
     }
 
     public init(from decoder: any Decoder) throws {
@@ -50,7 +57,9 @@ public struct JournalEntry: Codable, Sendable, Hashable {
             restored: try line.decode(Bool.self, forKey: .restored),
             restorePoint: try line.decodeIfPresent(String.self, forKey: .restorePoint),
             asAdministrator: try line.decodeIfPresent(Bool.self, forKey: .asAdministrator) ?? false,
-            leftInTrash: try line.decodeIfPresent(String.self, forKey: .leftInTrash)
+            leftInTrash: try line.decodeIfPresent(String.self, forKey: .leftInTrash),
+            agent: try line.decodeIfPresent(String.self, forKey: .agent),
+            reason: try line.decodeIfPresent(String.self, forKey: .reason)
         )
     }
 }

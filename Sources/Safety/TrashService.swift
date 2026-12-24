@@ -30,6 +30,18 @@ public struct TrashItem: Sendable, Hashable {
     }
 }
 
+/// Who proposed a batch when it was not the person at the app, recorded on its journal lines for History.
+public struct RemovalOrigin: Sendable, Hashable {
+    public var agent: String
+    /// Why each item goes, by the path given in its `TrashItem`.
+    public var reasons: [URL: String]
+
+    public init(agent: String, reasons: [URL: String] = [:]) {
+        self.agent = agent
+        self.reasons = reasons
+    }
+}
+
 /// Where a batch's items end up: the Trash (v1, the default), or gone for good (hardcore mode).
 public enum DeletionMode: String, Sendable, Hashable, Codable {
     case trash, permanent
@@ -168,11 +180,11 @@ public actor TrashService {
     /// `restorePoint` is recorded on every journal line.
     public func remove(
         _ items: [TrashItem], mode: DeletionMode, cloudConfirmed: Bool = false,
-        administrator: PrivilegedLauncher? = nil, restorePoint: String? = nil
+        administrator: PrivilegedLauncher? = nil, restorePoint: String? = nil, origin: RemovalOrigin? = nil
     ) async -> TrashReport {
         var run: TrashBatch
         do {
-            run = try start(mode, cloudConfirmed: cloudConfirmed, restorePoint: restorePoint)
+            run = try start(mode, cloudConfirmed: cloudConfirmed, restorePoint: restorePoint, origin: origin)
         } catch {
             return Self.unjournaled(items, error)
         }
@@ -188,13 +200,13 @@ public actor TrashService {
         return TrashReport(batch: run.id, outcomes: passes.outcomes.flatMap { $0 }, notes: notes)
     }
 
-    private func start(_ mode: DeletionMode, cloudConfirmed: Bool, restorePoint: String?) throws -> TrashBatch {
+    private func start(_ mode: DeletionMode, cloudConfirmed: Bool, restorePoint: String?, origin: RemovalOrigin? = nil) throws -> TrashBatch {
         let journal = try TrashJournal(url: journalURL).openForAppending()
         // Built after the journal's folder exists, so the policy protects it under its real path.
         let policy = ProtectionPolicy(home: home, journal: journalURL)
         return TrashBatch(
             id: UUID(), policy: policy, backend: backend, journal: journal, cloudConfirmed: cloudConfirmed,
-            mode: mode, restorePoint: restorePoint, engine: engine
+            mode: mode, restorePoint: restorePoint, engine: engine, origin: origin
         )
     }
 

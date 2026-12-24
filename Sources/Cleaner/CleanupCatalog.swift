@@ -1,4 +1,5 @@
 import Foundation
+import MacontrolCore
 import os
 
 /// How much trust a rule's matches get in the UI (F-0027).
@@ -35,10 +36,12 @@ public struct CleanupRule: Codable, Sendable, Identifiable, Hashable {
     /// only, takes the owner from a reverse-DNS folder name, and a match without one is never
     /// preselected (F-0015).
     public var owners: [String]?
+    /// For folders that hold one entry per version: this many of the highest version numbers are always skipped.
+    public var keepNewest: Int?
 
     public init(
         id: String, title: String, category: CleanupCategory, safety: SafetyLevel, paths: [String],
-        minimumAgeDays: Int?, note: String, owners: [String]? = nil
+        minimumAgeDays: Int?, note: String, owners: [String]? = nil, keepNewest: Int? = nil
     ) {
         self.id = id
         self.title = title
@@ -48,6 +51,7 @@ public struct CleanupRule: Codable, Sendable, Identifiable, Hashable {
         self.minimumAgeDays = minimumAgeDays
         self.note = note
         self.owners = owners
+        self.keepNewest = keepNewest
     }
 }
 
@@ -72,10 +76,7 @@ public struct CleanupCatalog: Codable, Sendable {
     }
 
     static func unvalidatedBundled() throws -> CleanupCatalog {
-        // SwiftPM's Bundle.module only looks beside the executable; in the .app the resource
-        // bundle sits in Contents/Resources (scripts/bundle-app.sh), where code signing allows it.
-        let resources = Bundle.main.url(forResource: "macontrol_Cleaner", withExtension: "bundle").flatMap(Bundle.init(url:))
-            ?? Bundle.module
+        let resources = Bundle.inApp("macontrol_Cleaner") ?? Bundle.module
         guard let url = resources.url(forResource: "catalog", withExtension: "json") else {
             throw CocoaError(.fileNoSuchFile)
         }

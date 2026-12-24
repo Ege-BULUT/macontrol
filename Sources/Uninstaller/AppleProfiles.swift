@@ -1,4 +1,5 @@
 import Foundation
+import MacontrolCore
 import os
 import Safety
 
@@ -105,8 +106,7 @@ public struct AppleProfiles: Decodable, Sendable {
 
     private static func bundledData() -> Data? {
         // As CleanupCatalog: in the .app the resource bundle sits in Contents/Resources (scripts/bundle-app.sh).
-        let resources = Bundle.main.url(forResource: "macontrol_Uninstaller", withExtension: "bundle").flatMap(Bundle.init(url:))
-            ?? Bundle.module
+        let resources = Bundle.inApp("macontrol_Uninstaller") ?? Bundle.module
         return resources.url(forResource: "apple-apps", withExtension: "json").flatMap { try? Data(contentsOf: $0) }
     }
 

@@ -4,6 +4,8 @@ import Foundation
 struct CatalogMatch: Sendable, Hashable {
     var rule: CleanupRule
     var url: URL
+    /// One of the rule's `keepNewest` versions: listed, never cleaned.
+    var isKept = false
 }
 
 /// Turns validated patterns into concrete items, in-process (F-0025: a glob handed to a shell as a
@@ -22,12 +24,22 @@ struct CatalogMatcher: Sendable {
     func matches(for rules: [CleanupRule]) -> [CatalogMatch] {
         var seen = Set<String>()
         let unique = rules
-            .flatMap { rule in rule.paths.flatMap(expand).map { (match: CatalogMatch(rule: rule, url: $0), folder: $0.path + "/") } }
+            .flatMap { rule in matches(of: rule).map { (match: $0, folder: $0.url.path + "/") } }
             .filter { seen.insert($0.folder).inserted }
         // Sorted bytewise, everything inside `folder/` directly follows it, so neighbours tell containment.
         let folders = unique.map(\.folder).sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
         let containers = Set(zip(folders, folders.dropFirst()).filter { $1.utf8.starts(with: $0.utf8) }.map(\.0))
         return unique.filter { !containers.contains($0.folder) }.map(\.match)
+    }
+
+    private func matches(of rule: CleanupRule) -> [CatalogMatch] {
+        rule.paths.flatMap { pattern in
+            let urls = expand(pattern)
+            // Numeric compare, so 2.1.100 is newer than 2.1.99.
+            let newest = urls.sorted { $0.lastPathComponent.compare($1.lastPathComponent, options: .numeric) == .orderedDescending }
+                .prefix(rule.keepNewest ?? 0)
+            return urls.map { CatalogMatch(rule: rule, url: $0, isKept: newest.contains($0)) }
+        }
     }
 
     /// Matches carry the on-disk spelling, so a rule and the catch-all name the same folder the same way
