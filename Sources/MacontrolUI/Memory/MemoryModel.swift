@@ -46,7 +46,7 @@ public final class MemoryModel {
     var review: MemoryReview?
 
     private let source: MemorySource
-    private var isRefreshing = false
+    private(set) var isRefreshing = false
 
     init(source: MemorySource) { self.source = source }
 

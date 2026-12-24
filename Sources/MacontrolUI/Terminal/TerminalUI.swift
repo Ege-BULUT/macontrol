@@ -113,11 +113,11 @@ final class TerminalUI {
     private var mapSize = (columns: 0, rows: 0)
     private var seenMapSelection: MapItem?
     private var seenMapFocus = -1
-    private var lastTick = 0.0
+    private var lastTick = -1.0
     private var visited: SidebarItem?
     private var estimate: (key: CleanModel.EstimateKey, task: Task<Void, Never>)?
     private var copiesEstimate: (key: DuplicatesModel.EstimateKey, task: Task<Void, Never>)?
-    private var memoryRead = 0.0
+    private var memoryRead = -Double.infinity
     /// Where the cursor was in Memory's list, for when its app ends.
     var memoryPlace = 0
     var planTask: (app: URL?, task: Task<Void, Never>)?

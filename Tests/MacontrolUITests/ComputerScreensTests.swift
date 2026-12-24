@@ -189,13 +189,23 @@ import TestSupport
     /// under the question.
     @Test func anOpenQuestionIsAnsweredOnce() async throws {
         let tmp = try TemporaryDirectory(), moves = OSAllocatedUnfairLock(initialState: 0)
-        let model = try await openReview(in: tmp) { moves.withLock { $0 += 1 } }
+        let model = try await openReview(in: tmp, isHardcore: true) { moves.withLock { $0 += 1 } }
         model.scan()
         #expect(!model.isScanning && model.groups.count == 1)
-        async let one: Void = model.confirmReview(), two: Void = model.confirmReview()
-        _ = await (one, two)
+        model.support.isOnStartupDisk = { _ in true }
+        model.support.startupAvailable = { 100_000_000_000 }
+        var points = 0
+        model.support.createRestorePoint = {
+            points += 1
+            // The second answer, while the first is at work.
+            if points < 3 { await model.confirmReview() }
+            throw CancellationError()
+        }
+        model.review = nil
+        model.beginReview()
+        model.review?.run.wantsRestorePoint = true
         await model.confirmReview()
-        #expect(moves.withLock { $0 } == 2 && model.review?.report?.outcomes.count == 2)
+        #expect(points == 1 && moves.withLock { $0 } == 0)
     }
 
     /// Without the wiring: these files go to the Trash although hardcore mode is on, or the map still shows them.

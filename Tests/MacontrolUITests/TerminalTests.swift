@@ -176,8 +176,9 @@ import TestSupport
     @Test func onlyMemoryReadsTheMemory() async throws {
         let ui = TerminalUI(model: .demo(selection: .overview))
         ui.tick()
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(ui.model.memory.reading == nil)
+        // Whatever the tick started has run up to its first wait once this has.
+        await Task {}.value
+        #expect(!ui.model.memory.isRefreshing && ui.model.memory.reading == nil)
         ui.show(.memory)
         ui.tick()
         #expect(await until { ui.model.memory.reading != nil })
