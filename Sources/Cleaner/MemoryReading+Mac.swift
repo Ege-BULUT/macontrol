@@ -29,8 +29,8 @@ extension MemoryReading {
 
 extension ProgramMemory {
     /// This user's programs, by Activity Monitor's "Memory": what a program would hold with nothing squeezed or moved out,
-    /// so the sum can be more than this Mac has.
-    public static func current() -> [ProgramMemory] {
+    /// so the sum can be more than this Mac has. `apart`: apps to list under their own name, though they lie in another one.
+    public static func current(apart: Set<String> = []) -> [ProgramMemory] {
         grouped(ProcessSnapshot.userProcessIDs().compactMap { id in
             var usage = rusage_info_v4()
             let answer = withUnsafeMutablePointer(to: &usage) {
@@ -38,7 +38,7 @@ extension ProgramMemory {
             }
             guard answer == 0, let path = ProcessSnapshot.executablePath(of: id) ?? name(of: id) else { return nil }
             return (id, path, usage.ri_phys_footprint)
-        })
+        }, apart: apart)
     }
 
     /// For a program whose file is gone since it started, as after an update: the kernel has no path for it any more.

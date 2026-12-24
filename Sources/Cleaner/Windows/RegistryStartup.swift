@@ -125,7 +125,9 @@ public struct RegistryStartup: Sendable {
     /// Windows itself reads the entry, so without `windowsPath`, which takes a doubled "\" or a ".." literally.
     private static func isGone(_ program: String) -> Bool {
         // INVALID_FILE_ATTRIBUTES.
-        GetFileAttributesW(wide(program.replacingOccurrences(of: "/", with: "\\"))) == 0xFFFF_FFFF && WindowsError().isMissing
+        func isMissing(_ path: String) -> Bool { GetFileAttributesW(wide(path)) == 0xFFFF_FFFF && WindowsError().isMissing }
+        let path = program.replacingOccurrences(of: "/", with: "\\")
+        return isMissing(path) && !isMissing(String(path.prefix(2)) + "\\")
     }
 
     /// `%ProgramFiles%\x` with the folder filled in.

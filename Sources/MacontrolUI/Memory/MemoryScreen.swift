@@ -36,7 +36,8 @@ struct MemoryScreen: View {
         List(selection: $highlighted) {
             let apps = model.rows.filter(\.canQuit), others = model.rows.filter { !$0.canQuit }
             if !apps.isEmpty { Section("Apps you can quit") { ForEach(apps) { row($0) } } }
-            if !others.isEmpty { Section("Runs in the background") { ForEach(others) { row($0) } } }
+            if !others.isEmpty { Section(MemoryModel.cannotQuit) { ForEach(others) { row($0) } } }
+            if !model.rows.isEmpty { Text(MemoryModel.aboutTheList).font(.callout).foregroundStyle(.secondary).padding(.vertical, 6).selectionDisabled() }
         }
         .listStyle(.inset)
         .onKeyPress(.space) {

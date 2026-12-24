@@ -108,7 +108,7 @@ extension TerminalUI {
         head(model.headline, [model.subheadline], &area, &canvas)
         let largest = model.rows.first?.program.bytes ?? 1
         var rows: [TerminalRow] = []
-        for (title, isApps) in [("Apps you can quit", true), ("Runs in the background", false)] {
+        for (title, isApps) in [("Apps you can quit", true), (MemoryModel.cannotQuit, false)] {
             let shown = model.rows.filter { $0.canQuit == isApps }
             guard !shown.isEmpty else { continue }
             rows.append(.header(title))
@@ -122,9 +122,15 @@ extension TerminalUI {
             }
             rows.append(.blank)
         }
-        // The list sorts itself again every few seconds: the cursor stays with its row, not with the first place.
-        if cursors[SidebarItem.memory.rawValue] == nil { cursors[SidebarItem.memory.rawValue] = rows.first { $0.id != nil }?.id }
-        draw(rows, pane: SidebarItem.memory.rawValue, in: area, on: &canvas)
+        if !rows.isEmpty { rows += TerminalRow.note(MemoryModel.aboutTheList, indent: 0, width: area.width - 5) }
+        // The list sorts itself again every few seconds: the cursor stays with its row, and with the place when the row is gone.
+        let pane = SidebarItem.memory.rawValue, ids = rows.compactMap(\.id)
+        if let place = ids.firstIndex(where: { $0 == cursors[pane] }) {
+            memoryPlace = place
+        } else if !ids.isEmpty {
+            cursors[pane] = ids[min(memoryPlace, ids.count - 1)]
+        }
+        draw(rows, pane: pane, in: area, on: &canvas)
     }
 
     func dialog(for review: MemoryReview) -> TerminalDialog {

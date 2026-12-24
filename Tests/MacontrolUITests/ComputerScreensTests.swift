@@ -191,6 +191,30 @@ import TestSupport
         await model.refresh()
         #expect(model.rows[0].canQuit && model.chosen.isEmpty)
     }
+
+    /// Without the short form: the kernel says nothing about a process of root, such as the `login` between Terminal and its
+    /// shell, so the terminal that macontrol runs in was offered.
+    @Test func findsTheParentOfAProcessThatBelongsToRoot() {
+        let (own, starter) = (getpid(), getppid())
+        #expect(MemorySource.parent(of: 1) == 0 && MemorySource.parent(of: own) == starter)
+        #expect(MemorySource.parent(of: 99_999_999) == nil)
+        #expect(MemorySource.ancestors(of: own).isSuperset(of: [own, starter]))
+    }
+
+    /// Without it: the list sorts itself again, the app under the cursor ends, and the cursor jumps to the top.
+    @Test func theCursorKeepsItsPlaceWhenItsAppEnds() async {
+        let machine = Machine(), demo = AppModel.demo()
+        let ui = TerminalUI(model: AppModel(selection: .memory, fullDiskAccess: .granted, volume: nil, diskMap: demo.diskMap, clean: demo.clean, uninstall: demo.uninstall, history: demo.history, memory: model(machine)))
+        await ui.model.memory.refresh()
+        _ = ui.render(columns: 120, rows: 36)
+        ui.press(.down)
+        _ = ui.render(columns: 120, rows: 36)
+        #expect(ui.cursorRow?.id == "/A/Small.app")
+        machine.closable = [1]
+        await ui.model.memory.refresh()
+        _ = ui.render(columns: 120, rows: 36)
+        #expect(ui.cursorRow?.id == "/bin/tool")
+    }
 }
 
 @Suite struct StartupModelTests {
@@ -225,6 +249,16 @@ import TestSupport
         #expect(model.items[0].isOn && model.problems["a"] == "macOS did not switch it.")
         await model.reload()
         #expect(model.problems.isEmpty, "what it says now is what is")
+    }
+
+    /// Without one target for all: the space bar on two items, one on and one off, swaps them.
+    @Test func theSpaceBarOnSeveralTurnsThemAllOffFirst() async {
+        let items = [("a", true), ("b", false)].map { StartupItem(id: $0.0, name: $0.0, label: $0.0, program: nil, when: "", isOn: $0.1, control: .user) }
+        let model = StartupModel(system: nil, items: items)
+        await model.toggle(["a", "b"])
+        #expect(model.items.allSatisfy { !$0.isOn })
+        await model.toggle(["a", "b"])
+        #expect(model.items.allSatisfy { $0.isOn })
     }
 
     @Test func anAdministratorsItemIsNotTried() async {

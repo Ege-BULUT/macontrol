@@ -15,6 +15,8 @@ import Testing
             ProgramMemory(id: "/Applications/Tools.app/Contents/Developer/Applications/Phone.app", bytes: 20, processes: [7]), ProgramMemory(id: "/Applications/Tools.app", bytes: 10, processes: [8]),
         ])
         #expect(programs.map(\.name) == ["Web", "node", "Phone", "Tools"])
+        // The holder is closed, and the app in it runs on.
+        #expect(ProgramMemory.grouped([(1, "/A/Tool.app/Contents/emulator/Phone.app/Contents/MacOS/Phone", 5)], apart: ["/A/Tool.app/Contents/emulator/Phone.app"]).map(\.name) == ["Phone"])
         #expect(ProgramMemory(id: "/opt/app", bytes: 0, processes: []).name == "app")
         #expect(ProgramMemory(id: #"C:\Program Files\Web\web.exe"#, bytes: 0, processes: []).name == "web")
     }

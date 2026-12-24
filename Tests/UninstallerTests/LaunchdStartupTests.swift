@@ -21,12 +21,12 @@ import TestSupport
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: tmp.file(path))
     }
 
-    func startup(status: Int32 = 0, bootout: Int32 = 0, disabled: String = "") -> LaunchdStartup {
+    func startup(status: Int32 = 0, bootout: Int32 = 0, bootstrap: Int32 = 0, print: Int32 = 0, disabled: String = "", domain: String = "gui/501") -> LaunchdStartup {
         let calls = calls
         return LaunchdStartup(home: tmp.url.appendingPathComponent("home"), root: tmp.url, runner: LaunchctlRunner { arguments in
             calls.add(arguments)
-            return arguments[0] == "bootout" ? bootout : status
-        } output: { _ in disabled }, uid: 501)
+            return ["bootout": bootout, "bootstrap": bootstrap, "print": print][arguments[0]] ?? status
+        } output: { $0.last == domain ? disabled : "" }, uid: 501)
     }
 
     @Test func listsWhatStartsOnItsOwn() async throws {
@@ -69,6 +69,28 @@ import TestSupport
         #expect(items.map(\.isMissing) == [true, false, false, false])
     }
 
+    /// Without the checks: "zsh" as the program, "its program is gone" for one on a disk that is not connected, and a job
+    /// whose file only an administrator can read is not there at all.
+    @Test func namesTheScriptAndWhatItCannotRead() async throws {
+        try job("Library/LaunchAgents/a.plist", ["Label": "com.vendor.a", "ProgramArguments": ["/bin/zsh", "-l", "/nowhere/check.sh"]])
+        try job("Library/LaunchAgents/b.plist", ["Label": "com.vendor.b", "Program": "/Volumes/No Such Disk \(UUID().uuidString)/tool"])
+        try job("Library/LaunchDaemons/com.vendor.closed.plist", ["Label": "com.vendor.closed", "Program": "/usr/bin/true"])
+        let closed = tmp.url.appendingPathComponent("Library/LaunchDaemons/com.vendor.closed.plist").path
+        chmod(closed, 0)
+        defer { chmod(closed, 0o644) }
+        let items = await startup().items()
+        #expect(items.map(\.name) == ["com.vendor.a", "com.vendor.b", "com.vendor.closed"])
+        #expect(items[0].program == "/nowhere/check.sh")
+        #expect(items.map(\.isMissing) == [true, false, false])
+        #expect(items[2].control == .administrator && items[2].when == "Its file can't be read, for the whole Mac")
+    }
+
+    /// The bug it catches: over SSH, with nobody signed in at the screen, everything that is off reads as on.
+    @Test func readsWhatIsOffWithoutASessionAtTheScreen() async throws {
+        try job("Library/LaunchAgents/a.plist", ["Label": "com.vendor.a", "Program": "/usr/bin/true"])
+        #expect(await startup(disabled: "\"com.vendor.a\" => disabled", domain: "user/501").items().map(\.isOn) == [false])
+    }
+
     /// Older versions of macOS print the value of "disabled" itself.
     @Test func readsBothSpellingsOfLaunchctl() {
         #expect(LaunchdStartup.overrides(in: "\"a\" => true\n\"b\" => false\n\"c\" => disabled\n\"d\" => enabled") == ["a": false, "b": true, "c": false, "d": true])
@@ -86,6 +108,10 @@ import TestSupport
     @Test func onStartsItAgainNowIfItCan() async throws {
         try await startup().set(item("com.vendor.sync"), true)
         #expect(calls.all == ["enable gui/501/com.vendor.sync", "bootstrap gui/501 /tmp/x.plist"])
+        // Refused because it is loaded already.
+        try await startup(bootstrap: 5).set(item("com.vendor.sync"), true)
+        // Refused, and not loaded: "on" alone would be half the truth.
+        await #expect(throws: StartupProblem.self) { try await startup(bootstrap: 5, print: 113).set(item("com.vendor.sync"), true) }
     }
 
     @Test func saysWhenMacOSDidNotDoIt() async throws {

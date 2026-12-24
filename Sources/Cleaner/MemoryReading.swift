@@ -58,8 +58,8 @@ public struct ProgramMemory: Sendable, Hashable, Identifiable {
     }
 
     /// Adds up what each process holds by program, largest first.
-    static func grouped(_ processes: [(id: Int32, path: String, bytes: UInt64)]) -> [ProgramMemory] {
-        let programs = Dictionary(grouping: processes) { app(holding: $0.path) ?? $0.path }
+    static func grouped(_ processes: [(id: Int32, path: String, bytes: UInt64)], apart: Set<String> = []) -> [ProgramMemory] {
+        let programs = Dictionary(grouping: processes) { process in apart.first { process.path.hasPrefix($0 + "/") } ?? app(holding: process.path) ?? process.path }
         return programs.map { ProgramMemory(id: $0, bytes: $1.reduce(0) { $0 + $1.bytes }, processes: $1.map(\.id).sorted()) }
             .sorted { ($0.bytes, $1.id) > ($1.bytes, $0.id) }
     }

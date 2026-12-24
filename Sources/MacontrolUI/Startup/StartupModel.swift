@@ -44,32 +44,35 @@ public final class StartupModel {
         }
     }
 
-    /// The space bar on highlighted items.
+    /// The space bar on highlighted items: off if any of them is on, else on.
     func toggle(_ ids: Set<StartupItem.ID>) async {
-        for item in items where ids.contains(item.id) { await set(item, !item.isOn) }
+        let items = items.filter { $0.control == .user && ids.contains($0.id) }, isOn = items.allSatisfy { !$0.isOn }
+        for item in items { await set(item, isOn) }
     }
 
     /// The ones macontrol can switch, then the ones for an administrator.
     var groups: [(control: StartupItem.Control, title: String, items: [StartupItem])] {
-        [(.user, "You can switch these"), (.administrator, "An administrator can switch these")].compactMap { control, title in
+        [(.user, "You can switch these"), (.administrator, Self.elsewhere)].compactMap { control, title in
             let items = items.filter { $0.control == control }.sorted { ($0.isMissing ? 0 : 1, $0.name.lowercased(), $0.id) < ($1.isMissing ? 0 : 1, $1.name.lowercased(), $1.id) }
             return items.isEmpty ? nil : (control, title, items)
         }
     }
 
     var headline: String {
-        let on = items.count(where: \.isOn)
+        let on = items.count { $0.isOn && !$0.isMissing }
         if items.isEmpty { return hasLoaded ? "Nothing starts on its own" : "Looking for startup items…" }
         return on == 0 ? "Everything here is off" : on == 1 ? "1 program starts on its own" : "\(on) programs start on their own"
     }
 
     #if os(Windows)
     var subheadline: String { "Off means what it means in Task Manager. The program stays installed, and you can turn it on again." }
-    static let systemsOwn = "Windows starts some apps from other places: Store apps, scheduled tasks and services. Task Manager, Task Scheduler and Services show those."
+    static let elsewhere = "For an administrator, in Task Manager"
     #else
     var subheadline: String { "Off stops it now and keeps it from starting again. The app stays installed, and you can turn it on again." }
-    static let systemsOwn = "Apps set to open at login are on macOS's own list, which no other app may read. System Settings shows them, and the ones that need an administrator."
+    static let elsewhere = "Look for these in System Settings"
     #endif
+
+    static let systemsOwn = StartupItem.systemsOwn
 
     /// The program, or what the system calls the item. A name without a folder is found on the system's own path.
     static func program(of item: StartupItem) -> String {

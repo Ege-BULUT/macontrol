@@ -112,6 +112,8 @@ final class TerminalUI {
     private var estimate: (key: CleanModel.EstimateKey, task: Task<Void, Never>)?
     private var copiesEstimate: (key: DuplicatesModel.EstimateKey, task: Task<Void, Never>)?
     private var memoryRead = 0.0
+    /// Where the cursor was in Memory's list, for when its app ends.
+    var memoryPlace = 0
     var planTask: (app: URL?, task: Task<Void, Never>)?
     private let reducesMotion: Bool
 

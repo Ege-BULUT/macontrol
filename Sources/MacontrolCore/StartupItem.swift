@@ -60,3 +60,12 @@ public struct StartupProblem: LocalizedError, Equatable {
     public var errorDescription: String?
     public init(_ words: String) { errorDescription = words }
 }
+
+extension StartupItem {
+    /// What starts on its own and is not in the list.
+    #if os(Windows)
+    public static let systemsOwn = "Windows starts some apps from other places: Store apps, scheduled tasks and services. Task Manager, Task Scheduler and Services show those."
+    #else
+    public static let systemsOwn = "Apps set to open at login are on macOS's own list, which no other app may read. System Settings shows them, under Login Items & Extensions."
+    #endif
+}

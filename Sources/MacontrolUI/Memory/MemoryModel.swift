@@ -142,7 +142,14 @@ extension MemoryModel {
     }
 
     static let footnote = "macontrol asks an app to quit, as its own menu does. An app with unsaved work asks you first."
-    static let noQuit = "Runs in the background, so macontrol can't ask it to quit."
+    #if os(Windows)
+    static let noQuit = "Runs in the background or as an administrator, or holds a terminal, so macontrol does not ask it to quit."
+    #else
+    static let noQuit = "Runs in the background, belongs to macOS, or holds this terminal, so macontrol does not ask it to quit."
+    #endif
+    static let cannotQuit = "macontrol can't quit these"
+    /// At the end of the list.
+    static let aboutTheList = "Only your own programs are listed. A size includes what \(Here.system) compressed or moved out to the disk, so together they can be more than this \(Here.computer) has."
 }
 
 extension MemoryReview {

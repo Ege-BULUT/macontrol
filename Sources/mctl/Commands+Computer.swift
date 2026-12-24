@@ -34,7 +34,7 @@ extension Commands {
     }
 
     private var startup: Command {
-        Command(name: "startup", summary: "What starts on its own on this computer, and whether it is on. Only the user switches it, in macontrol's Startup screen.") { _ in
+        Command(name: "startup", summary: "What starts on its own on this computer, and whether it is on. Only the user switches it, in macontrol's Startup screen. Not listed: " + StartupItem.systemsOwn) { _ in
             let items = await startupItems()
             return Command.Output(
                 json: .array(items.map { item in
@@ -43,15 +43,15 @@ extension Commands {
                         "on": .bool(item.isOn), "programIsMissing": .bool(item.isMissing), "needsAdministrator": .bool(item.control == .administrator),
                     ])
                 }),
-                text: items.isEmpty ? "Nothing starts on its own." : items.map { item in
+                text: (items.isEmpty ? "Nothing here starts on its own." : items.map { item in
                     ("\(item.isOn ? "on " : "off")  \(item.name)  \(item.when)" + (item.program.map { "  \($0)" } ?? "") + (item.isMissing ? "  (its program is gone)" : "")).printable
-                }.joined(separator: "\n")
+                }.joined(separator: "\n")) + "\n\n" + StartupItem.systemsOwn
             )
         }
     }
 
     private var memory: Command {
-        Command(name: "memory", summary: "How the memory is used, and the programs that hold the most. Only the user quits them.", parameters: [
+        Command(name: "memory", summary: "How the memory is used, and the user's own programs that hold the most. A size includes compressed and swapped memory, so together they can be more than the computer has. Only the user quits them.", parameters: [
             Command.Parameter(name: "limit", kind: .int, help: "How many programs to list (default 15)"),
         ]) { arguments in
             guard let reading = MemoryReading.current() else { throw CocoaError(.featureUnsupported) }
