@@ -152,7 +152,7 @@ fun CleanScreen(model: Model, map: MapState, actions: Actions) = Column(Modifier
         item("head") {
             Column(Modifier.padding(horizontal = EDGE).padding(bottom = 14.dp)) {
                 Text(if (total + caches == 0L) "Nothing to clean" else "${sizeText(total + caches)} can be cleaned", color = colors.text, style = Type.heading)
-                Quiet(if (model.junk.isEmpty()) "No thumbnails, installers, logs or leftovers were found." else "Safe items are ticked; the rest wait for you.")
+                Quiet(if (model.junk.isEmpty()) "No thumbnails, installers, logs or leftovers were found." else if (model.junk.none { it.rule.safety == Safety.SAFE }) "None of it is certain to be junk, so nothing is ticked." else "Safe items are ticked; the rest wait for you.")
             }
         }
         item("caches") {
