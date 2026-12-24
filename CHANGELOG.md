@@ -6,6 +6,8 @@ What changed in each release. Releases before 1.0 are previews.
 
 ### New
 
+- Cosmos, a third view on the Disk Map beside Sunburst and Treemap: folders are places, from galaxies, star systems and planets down to cities, buildings, flats and rooms. What you see from outside is what you find inside. A click goes in, and a button on the label adds a thing to the Discard Pile.
+- Opening or leaving a folder on the Disk Map now flies there in every view: what you clicked grows until it fills the map, and going up plays the same way back. With Reduce Motion on, the map just changes.
 - `mctl`, a command line tool inside the app, for coding agents and terminals: find what fills the disk, plan a cleanup with a reason for every item, move Safe items to the Trash, undo. `--json` on every command, and `mctl mcp` for MCP clients. See `docs/AGENT-ACCESS.md`.
 - Agent, a new section (⌘7): plans agents prepared, with why each item was chosen, what changes without it, how to put it back, and the disk before and after. Only you can approve Review items and anything outside the catalog.
 - A rules file for agents, opened from Settings: `never`, `ask` and `allow` lines, and an optional line that lets agents ask you on your phone through OpenCommunicate.

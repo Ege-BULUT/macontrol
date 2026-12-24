@@ -192,12 +192,19 @@ action (topic-size-accounting 6, 25-28). Trashed bytes are "In Trash", not "free
 - **Structure:** `NavigationSplitView` sidebar: **Overview** (volume capacity, purgeable note, largest folders,
   "N GB safe to clean", permission banner) · **Disk Map** · **Clean** · **Uninstall** · **History** (journal,
   Undo per batch). Scan scope (Home, Macintosh HD, a chosen folder) in the toolbar. ⌘1-⌘5 switch sections.
-- **Disk Map:** sunburst and treemap over the same tree, SwiftUI `Canvas` at native scale (F-0043), layout
+- **Disk Map:** sunburst, treemap and Cosmos over the same tree, SwiftUI `Canvas` at native scale (F-0043), layout
   computed off the main actor and cancellable. Area and angle are **proportional to bytes** (F-0020).
   Children too small to draw merge into a labelled "N smaller items" element that opens in the side list;
   nothing is dropped and rows always add up (F-0016, F-0040). Side list + inspector explain every flag
   ("not scanned: needs Full Disk Access", "in iCloud", "linked elsewhere"). Staging tray ("Discard pile")
   → review sheet with the "frees now" figure → Move to Trash → in-place splice.
+- **Cosmos:** the third map style (`DiskMap/Cosmos/`). `CosmosPainter` draws a folder as a picture of a few hundred
+  pixels a side, with one owner per pixel, so selection and hits work as in the other styles. The scale follows the depth:
+  universe, galaxy, star system, planet, continent, country, city, neighbourhood, building, floor, flat, room. Every folder
+  in a picture has a door, where its own picture fits exactly, and `CosmosZoom` moves both as one. The same input always
+  gives the same picture. Names are drawn by the window or the terminal, in its own font.
+- **Moving between folders:** one camera for all styles (`MapMotion.swift`). `MapTrip` is the way through every folder
+  between two, and can turn around halfway; the window and the terminal only draw its frames.
 - **Keyboard first:** arrows move the selection, Return drills in, Esc/⌘↑ goes up, ⌘[ ⌘] back/forward,
   Space Quick Look, ⌘R Reveal in Finder, ⌘⌫ stage, ⌘F search. Everything reachable without a mouse;
   VoiceOver labels on chart elements; Reduce Motion respected.

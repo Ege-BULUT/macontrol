@@ -28,7 +28,20 @@ nonisolated enum MapLayoutBuilder {
         switch key.style {
         case .sunburst: try sunburst(tree, key)
         case .treemap: try treemap(tree, key)
+        case .cosmos: cosmos(tree, key)
         }
+    }
+
+    static func cosmos(_ tree: ScanTree, _ key: LayoutKey) -> MapLayout {
+        guard key.width > 0, key.height > 0 else { return .empty(key) }
+        let picture = CosmosPainter.picture(of: key.focus, in: tree, width: key.width / key.pixel, height: key.height / key.pixel, letter: 8 / key.pixel, line: 16 / key.pixel)
+        let elements = picture.things.enumerated().map { index, thing in
+            MapElement(
+                item: thing.item, parent: key.focus, bytes: thing.bytes, depth: 0,
+                branch: thing.node == nil ? nil : MapPalette.slot(for: index, of: picture.things.count), shape: .place(index)
+            )
+        }
+        return MapLayout(key: key, elements: elements, topLevel: elements.indices, ringCount: 0, picture: picture)
     }
 
     private struct Pending {

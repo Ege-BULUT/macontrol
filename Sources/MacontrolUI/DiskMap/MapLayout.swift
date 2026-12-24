@@ -5,6 +5,10 @@ import MacontrolCore
 nonisolated enum MapStyle: String, CaseIterable, Sendable {
     case sunburst
     case treemap
+    /// Folders as places, from galaxies down to rooms (`Cosmos/`).
+    case cosmos
+
+    var title: String { rawValue.capitalized }
 }
 
 /// What one drawn element stands for.
@@ -19,6 +23,8 @@ nonisolated enum MapShape: Sendable, Equatable {
     case wedge(start: Double, end: Double)
     /// In the layout's own coordinate space (`MapLayout.size`).
     case tile(CGRect)
+    /// Its pixels in the layout's `picture`, where it has this number.
+    case place(Int)
 }
 
 nonisolated struct MapElement: Sendable {
@@ -49,8 +55,17 @@ nonisolated struct LayoutKey: Hashable, Sendable {
     var height: Int
     /// Device pixels per point. Thresholds are in device pixels (F-0043).
     var scale: Double
+    /// Points per pixel of a Cosmos picture, a power of two up to 8. At 8, a pixel is half a character of a terminal.
+    var pixel = 2
 
     var size: CGSize { CGSize(width: width, height: height) }
+
+    /// Only the folder differs, so the camera can fly from one to the other.
+    func isSameView(as other: LayoutKey) -> Bool {
+        var other = other
+        other.focus = focus
+        return self == other
+    }
 }
 
 /// A laid-out map: elements in breadth-first order, each parent's children in one contiguous block.
@@ -64,6 +79,8 @@ nonisolated struct MapLayout: Sendable {
     let topLevel: Range<Int>
     /// Rings drawn, for a sunburst.
     let ringCount: Int
+    /// What the Cosmos view shows.
+    var picture: CosmosPicture?
 
     var size: CGSize { key.size }
 
@@ -80,6 +97,7 @@ nonisolated struct MapLayout: Sendable {
     /// The deepest element under `point` (layout coordinates). Descends the hierarchy, so the cost is
     /// siblings × depth, not the element count.
     func element(at point: CGPoint) -> Int? {
+        if let picture { return picture.thing(x: Int(point.x) / key.pixel, y: Int(point.y) / key.pixel) }
         let polar = polarPosition(of: point)
         var candidates = topLevel
         var found: Int?
@@ -107,6 +125,7 @@ nonisolated struct MapLayout: Sendable {
             rect.contains(point)
         case .wedge(let start, let end):
             polar.angle >= start && polar.angle < end && polar.radius >= ring(element.depth).inner
+        case .place: false
         }
     }
 

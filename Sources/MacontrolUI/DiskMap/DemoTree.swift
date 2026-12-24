@@ -19,7 +19,7 @@ extension DiskMapModel {
     }
 }
 
-extension ScanTree {
+nonisolated extension ScanTree {
     /// About 1,100 nodes shaped like a developer's home folder, sizes fixed by a seeded generator.
     static func demo() -> ScanTree {
         var demo = DemoBuilder(root: URL(fileURLWithPath: "/Users/demo"))
@@ -93,7 +93,7 @@ extension ScanTree {
     }
 }
 
-private struct DemoBuilder {
+private nonisolated struct DemoBuilder {
     var tree: ScanTree
     private var inode: UInt64 = 1
     private var seed: UInt64 = 0x9E37_79B9_7F4A_7C15

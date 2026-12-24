@@ -16,17 +16,21 @@ struct MapChart: View {
         GeometryReader { proxy in
             let key = model.layoutKey(width: proxy.size.width, height: proxy.size.height, scale: displayScale)
             ZStack {
-                if let layout = model.layout {
+                if let flight = model.flight {
+                    MapFlightView(flight: flight, tree: tree)
+                } else if let layout = model.layout, layout.key.style == .cosmos {
+                    CosmosChart(model: model, tree: tree, layout: layout)
+                } else if let layout = model.layout {
                     canvas(layout, size: proxy.size)
                         .id(Self.transitionID(layout))
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                        .transition(.opacity)
                 } else {
                     ProgressView().controlSize(.small)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
-            .animation(reduceMotion ? .easeInOut(duration: 0.15) : .smooth(duration: 0.3), value: model.layout.map(Self.transitionID))
-            .task(id: key) { await model.prepareLayout(key) }
+            .animation(.easeInOut(duration: reduceMotion ? 0.15 : 0.3), value: model.layout.map { reduceMotion ? Self.transitionID($0) : [Self.transitionID($0)[1]] })
+            .task(id: key) { await model.prepareLayout(key, isAnimated: !reduceMotion) }
         }
     }
 
@@ -91,9 +95,10 @@ struct MapChart: View {
         }
     }
 
-    /// A new map identity per folder and style, so drilling and switching animate as a new map.
+    /// A new map identity per folder and style. The flight between two folders is `MapFlightView`'s; another style
+    /// fades in.
     private static func transitionID(_ layout: MapLayout) -> [Int] {
-        [layout.key.focus, layout.key.style == .sunburst ? 0 : 1]
+        [layout.key.focus, MapStyle.allCases.firstIndex(of: layout.key.style) ?? 0]
     }
 
     private func item(at location: CGPoint, _ layout: MapLayout, _ geometry: MapGeometry) -> MapItem? {
@@ -128,7 +133,7 @@ struct MapChart: View {
     }
 }
 
-private struct MapTooltip: View {
+struct MapTooltip: View {
     let element: MapElement
     let tree: ScanTree
     let focusBytes: UInt64

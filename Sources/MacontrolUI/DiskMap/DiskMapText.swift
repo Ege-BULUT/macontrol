@@ -62,15 +62,15 @@ enum DiskMapText {
     static let notFullyScanned = "Not fully scanned: it may hold more than shown"
     static let inCloud = "In iCloud Drive: moving it to the Trash removes it on every device"
 
-    static func itemCount(_ count: Int) -> String {
+    nonisolated static func itemCount(_ count: Int) -> String {
         count == 1 ? "1 item" : "\(count.formatted()) items"
     }
 
-    static func smallerItems(_ count: Int) -> String {
+    nonisolated static func smallerItems(_ count: Int) -> String {
         count == 1 ? "1 smaller item" : "\(count.formatted()) smaller items"
     }
 
-    static func percent(_ part: UInt64, of whole: UInt64) -> String {
+    nonisolated static func percent(_ part: UInt64, of whole: UInt64) -> String {
         guard whole > 0 else { return "0%" }
         return (Double(part) / Double(whole)).formatted(.percent.precision(.fractionLength(0...1)))
     }

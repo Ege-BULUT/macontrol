@@ -32,7 +32,7 @@ Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 
 Most disk tools either show you where the space went or offer to clean it up. macontrol does both in one window, on one scan engine and one safety layer.
 
-- **See it.** A sunburst or a treemap of your home folder, the whole disk or any folder, sized by what each item takes up on disk.
+- **See it.** A sunburst, a treemap or a small universe of your home folder, the whole disk or any folder, sized by what each item takes up on disk.
 - **Free it.** Caches, logs and developer leftovers from a vetted catalog, and apps together with the files they leave behind.
 - **Debloat it.** Remove Apple's optional apps, such as Xcode, GarageBand and the iWork apps, with the content they install. Items owned by the system are removed after you enter your administrator password.
 - **Trust the numbers.** Hard links count once, folders it cannot read say "not scanned" instead of 0 B, and Clean and the Disk Map tell you how much emptying the Trash will actually free before anything moves.
@@ -47,7 +47,7 @@ Most disk tools either show you where the space went or offer to clean it up. ma
   <img src="docs/assets/screenshots/disk-map-treemap-light.png" alt="The Disk Map as a treemap: Library, Pictures, Movies, projects, Downloads and Music as nested rectangles with their sizes">
 </picture>
 
-- **Sunburst or treemap** over the same scan. Scan your home folder, the startup disk, or any folder with ⌘O.
+- **Sunburst, treemap or Cosmos** over the same scan. Cosmos draws folders as places, from galaxies down to rooms, and flies between them. Scan your home folder, the startup disk, or any folder with ⌘O.
 - **Proportional to bytes.** Area and angle follow size on disk. Items too small to draw are grouped into one "N smaller items" entry that lists them, so nothing silently disappears.
 - **Explore.** Drill into folders, go back and forward, follow the breadcrumb up. The inspector shows size on disk, logical size and share of the folder and of the scan, with Reveal in Finder and Quick Look.
 - **Discard Pile.** Stage items (they turn hatched on the map), then review them together before anything moves.
