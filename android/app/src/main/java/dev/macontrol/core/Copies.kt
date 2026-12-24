@@ -11,9 +11,13 @@ import java.security.MessageDigest
 import java.util.concurrent.CancellationException
 
 /** Files that hold the same bytes, by their nodes in the scan. The first is the one macontrol suggests keeping. */
-class CopyGroup(val files: List<Int>, val size: Long)
+class CopyGroup(val files: List<Int>, val size: Long) {
+    /** One file always stays: the last one can't be ticked. */
+    fun canTick(node: Int, ticked: Set<Int>) = node in ticked || files.any { it != node && it !in ticked }
+}
 
-class Copies(val groups: List<CopyGroup>, /** Files of a size that others have too, which could not be read. */ val unread: Int) {
+/** Keeps the tree its numbers are from: in the tree of another scan they are other files. */
+class Copies(val tree: ScanTree, val groups: List<CopyGroup>, /** Files of a size that others have too, which could not be read. */ val unread: Int) {
     /** What the copies hold when one of each stays. */
     val extra get() = groups.sumOf { it.size * (it.files.size - 1) }
 
@@ -26,7 +30,8 @@ class Copies(val groups: List<CopyGroup>, /** Files of a size that others have t
         if (stays == null) emptyList() else group.files.filter { it in ticked }.map { it to stays }
     }
 
-    fun without(isGone: (Int) -> Boolean) = Copies(groups.map { CopyGroup(it.files.filterNot(isGone), it.size) }.filter { it.files.size > 1 }, unread)
+    /** Without what was removed from the tree since. */
+    fun left() = Copies(tree, groups.map { CopyGroup(it.files.filterNot(tree::isRemoved), it.size) }.filter { it.files.size > 1 }, unread)
 }
 
 /**
@@ -59,7 +64,7 @@ class CopyFinder(private val tree: ScanTree, private val isCancelled: () -> Bool
             before += size * nodes.size
             onProgress(before, total)
         }
-        return Copies(groups.sortedByDescending { it.size * (it.files.size - 1) }, unread)
+        return Copies(tree, groups.sortedByDescending { it.size * (it.files.size - 1) }, unread)
     }
 
     /** Not what is hidden, what apps keep for themselves, the parts of a program, or what is in the Trash already. */
@@ -110,7 +115,7 @@ class CopyFinder(private val tree: ScanTree, private val isCancelled: () -> Bool
                 digest.update(end.array(), 0, end.position())
             }
         }
-        digest.digest().joinToString("") { "%02x".format(it) }
+        String(digest.digest(), Charsets.ISO_8859_1)
     }
 
     companion object {

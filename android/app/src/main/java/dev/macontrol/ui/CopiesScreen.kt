@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import dev.macontrol.Model
 import dev.macontrol.core.CopyFinder
 import dev.macontrol.core.CopyGroup
+import dev.macontrol.core.ScanTree
 import dev.macontrol.core.countText
 import dev.macontrol.core.sizeText
 
@@ -27,8 +28,7 @@ private val SCOPE = "Compares every byte of files of ${sizeText(CopyFinder.SMALL
 @Composable
 fun CopiesScreen(model: Model, actions: Actions) = Column(Modifier.fillMaxSize()) {
     Parts(Page.DUPLICATES, actions)
-    val tree = model.tree
-    if (tree == null || model.progress != null) return@Column Scrolling { Waiting(model, "Scan first. Then macontrol can compare your files.") }
+    if (model.tree == null || model.progress != null) return@Column Scrolling { Waiting(model, "Scan first. Then macontrol can compare your files.") }
     val comparing = model.comparing
     if (comparing != null) return@Column Scrolling {
         Column(Modifier.padding(horizontal = 32.dp, vertical = 72.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
@@ -40,6 +40,7 @@ fun CopiesScreen(model: Model, actions: Actions) = Column(Modifier.fillMaxSize()
         }
     }
     val copies = model.copies ?: return@Column Scrolling { Empty(Icons.copies, "Find files you have twice", SCOPE, "Compare Files") { model.findCopies() } }
+    val tree = copies.tree
     val unread = if (copies.unread == 0) "" else " ${countText(copies.unread, "file")} could not be read."
     if (copies.groups.isEmpty()) return@Column Scrolling {
         Empty(if (copies.unread == 0) Icons.check else Icons.copies, if (copies.unread == 0) "Every file is one of a kind" else "No copies found", "$SCOPE$unread", "Compare Again") { model.findCopies() }
@@ -57,7 +58,7 @@ fun CopiesScreen(model: Model, actions: Actions) = Column(Modifier.fillMaxSize()
         }
         for (group in copies.groups) {
             item(group.files.first()) { SectionTitle("${group.files.size} copies", "${sizeText(group.size)} each") }
-            items(group.files, { "file $it" }) { CopyRow(model, group, it, actions) }
+            items(group.files, { "file $it" }) { CopyRow(model, tree, group, it, actions) }
         }
     }
     Line()
@@ -72,10 +73,9 @@ fun CopiesScreen(model: Model, actions: Actions) = Column(Modifier.fillMaxSize()
 }
 
 @Composable
-private fun CopyRow(model: Model, group: CopyGroup, node: Int, actions: Actions) {
-    val tree = model.tree ?: return
+private fun CopyRow(model: Model, tree: ScanTree, group: CopyGroup, node: Int, actions: Actions) {
     val isTicked = node in model.tickedCopies
-    val canTick = model.canTick(node, group)
+    val canTick = group.canTick(node, model.tickedCopies)
     val path = tree.filePath(node)
     Column {
         ItemRow(
@@ -83,8 +83,8 @@ private fun CopyRow(model: Model, group: CopyGroup, node: Int, actions: Actions)
             Modifier.toggleable(isTicked, canTick, Role.Checkbox) { model.tickedCopies = if (it) model.tickedCopies + node else model.tickedCopies - node },
             leading = { CheckMark(isTicked, canTick) },
             notes = { if (!canTick) Note("Stays: it is the last one", Icons.lock, colors.safe) else if (node == group.files.first()) Quiet("Suggested to keep") },
-            // Android lets an app hand over files of the phone's own storage only.
-            trailing = { if (model.volume?.isPrimary == true) ToolButton(Icons.forward, "Open ${tree.name(node)}", colors.quiet) { actions.view(path) } },
+            // Android's installer ends without a word when an app that may not install others hands it one.
+            trailing = { if (!path.endsWith(".apk", ignoreCase = true)) ToolButton(Icons.forward, "Open ${tree.name(node)}", colors.quiet) { actions.view(path) } },
         )
         Line(inset = true)
     }

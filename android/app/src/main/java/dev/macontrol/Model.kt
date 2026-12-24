@@ -25,7 +25,6 @@ import dev.macontrol.clean.Safety
 import dev.macontrol.core.Contents
 import dev.macontrol.core.Copies
 import dev.macontrol.core.CopyFinder
-import dev.macontrol.core.CopyGroup
 import dev.macontrol.core.ScanTree
 import dev.macontrol.core.Scanner
 import dev.macontrol.safety.Entry
@@ -68,6 +67,8 @@ class Removal(val items: List<TrashItem>, val isPermanent: Boolean, /** The plan
     var report by mutableStateOf<Report?>(null)
     /** Space that came back, measured. */
     var freed = 0L
+
+    fun carryOut(trash: Trash, onProgress: (Int) -> Unit) = trash.remove(items, isPermanent, plan?.agent, { isStopped }, onProgress)
 }
 
 /** Everything the screens show. Lives as long as the app, and is changed on the main thread only. */
@@ -256,7 +257,7 @@ class Model(private val app: Application) {
             val search = coroutineContext[Job]!!
             val found = withContext(Dispatchers.IO) { CopyFinder(tree) { !search.isActive }.find { done, of -> scope.launch { if (search.isActive && comparing != null) comparing = done to of } } }
             // Something may have gone to the Trash meanwhile.
-            copies = found.without(tree::isRemoved)
+            copies = found.left()
             comparing = null
         }
     }
@@ -266,12 +267,8 @@ class Model(private val app: Application) {
         comparing = null
     }
 
-    /** One file of a group always stays: the last one can't be ticked. */
-    fun canTick(node: Int, group: CopyGroup) = node in tickedCopies || group.files.any { it != node && it !in tickedCopies }
-
     fun removalOfCopies(): Removal? {
-        val tree = tree ?: return null
-        val items = copies?.toRemove(tree, tickedCopies).orEmpty()
+        val items = copies?.toRemove(tickedCopies).orEmpty()
         return if (items.isEmpty()) null else Removal(items, isHardcore)
     }
 
@@ -324,7 +321,7 @@ class Model(private val app: Application) {
             val before = free
             val report = withContext(Dispatchers.IO) { 
                 var shown = 0L
-                trash.remove(removal.items, removal.isPermanent, removal.plan?.agent, { removal.isStopped }) { done ->
+                removal.carryOut(trash) { done ->
                     val now = System.nanoTime()
                     if (now - shown > 100_000_000) { shown = now; scope.launch { removal.done = done } }
                 }
@@ -332,11 +329,13 @@ class Model(private val app: Application) {
             val known = tree
             known?.let { tree ->
                 val gone = withContext(Dispatchers.Default) { tree.findAll(report.moved.map { it.path.toString() }) }
+                // A scan that ended meanwhile: the lists are of its tree now, and the scan below replaces them again.
+                if (this@Model.tree !== tree) return@let
                 gone.forEach(tree::remove)
                 junk = junk.filter { !tree.isRemoved(it.node) }
                 ticked = ticked.filterTo(HashSet()) { !tree.isRemoved(it) }
                 pile = pile.filter { !tree.isRemoved(it) }
-                copies = copies?.without(tree::isRemoved)
+                copies = copies?.left()
                 // Only what can still go: a group may have lost the file that was to stay.
                 tickedCopies = copies?.chosen(tickedCopies).orEmpty().mapTo(HashSet()) { it.first }
                 revision = tree.version

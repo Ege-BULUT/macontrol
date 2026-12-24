@@ -3,7 +3,6 @@ package dev.macontrol.safety
 import dev.macontrol.core.Contents
 import dev.macontrol.core.Copies
 import dev.macontrol.core.CopyFinder
-import dev.macontrol.core.ScanTree
 import dev.macontrol.core.Stamp
 import org.json.JSONException
 import org.json.JSONObject
@@ -31,7 +30,7 @@ class TrashItem(val path: Path, val stamp: Stamp, val contents: Contents, val re
 }
 
 /** The ticked copies, each with the file of its group that stays. */
-fun Copies.toRemove(tree: ScanTree, ticked: Set<Int>): List<TrashItem> =
+fun Copies.toRemove(ticked: Set<Int>): List<TrashItem> =
     chosen(ticked).map { (node, stays) -> TrashItem(Paths.get(tree.filePath(node)), tree.stamp(node), tree.contents(node), copy = Paths.get(tree.filePath(stays))) }
 
 /** What happened to one item. `message` says why it was not moved. */
@@ -117,6 +116,7 @@ class Trash(val protected: Protected, private val journal: Path, private val now
             if (now().toEpochMilli() - maxOf(contents.newest, there.changed) in 0 until item.idle) return refused("It changed a moment ago and may be in use")
         }
         // A copy in the Trash is no copy: it goes with the next emptying.
+        val stays = item.copy?.let(Stamp::of)
         if (item.copy != null && (protected.refusal(item.copy) != null || !CopyFinder.areCopies(item.path, item.copy, isStopped)))
             return refused(if (isStopped()) STOPPED else "${item.copy.fileName}, which was to stay, is no longer an exact copy of it")
         val volume = protected.volumes.first { item.path.startsWith(it) }
@@ -135,6 +135,17 @@ class Trash(val protected: Protected, private val journal: Path, private val now
             return refused(words(error))
         }
         if (!isPermanent) return Outcome(item.path, item.bytes, Outcome.State.TRASHED)
+        // Any app may have written to it, or taken the copy that was to stay, until the move. From here on none finds it
+        // under its name, so this look is the last one, and nothing is deleted that it did not see.
+        if (Contents.of(target) != item.contents || stays != item.copy?.let(Stamp::of)) {
+            return try {
+                Files.move(target, item.path)
+                note(target, "failed")
+                refused("Something changed at the last moment. Scan again")
+            } catch (_: IOException) {
+                Outcome(item.path, item.bytes, Outcome.State.PARTLY_DELETED, "It changed at the last moment and is in the Trash")
+            }
+        }
         val isGone = delete(target)
         if (isGone) note(target, "deleted")
         return Outcome(item.path, item.bytes, if (isGone) Outcome.State.DELETED else Outcome.State.PARTLY_DELETED, if (isGone) null else "The rest is in the Trash")

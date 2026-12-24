@@ -42,7 +42,7 @@ Some apps look for a file in their own folder: a chat shows a photo from there, 
 Tried on an emulator with Android 16, with two small test apps:
 
 - After **Force stop** on Android's page for the app, it did not start with the phone. That holds until you open the app again.
-- With its **background usage turned off**, it still started. Android only limits what it can do after that. Other versions may hold it back.
+- With its **background usage turned off**, it still started there. Another version of Android, or another phone, may hold it back.
 
 macontrol says which of the two an app is in. Some phone makers hold apps back on their own as well; macontrol can't see that. Messages and reminders from such an app may come late, or only when you open it.
 

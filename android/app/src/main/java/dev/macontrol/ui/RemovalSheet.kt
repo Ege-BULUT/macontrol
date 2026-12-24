@@ -33,9 +33,16 @@ import dev.macontrol.safety.Report
 /** The question before anything is removed, and the answer after it: the same sheet for Disk Map, Clean, Uninstall and Agent. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RemovalSheet(model: Model, removal: Removal) = ModalBottomSheet(
-    { model.show(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !removal.isWorking }), containerColor = colors.window,
-) {
+fun RemovalSheet(model: Model, removal: Removal) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !removal.isWorking })
+    ModalBottomSheet({ model.show(null) }, sheetState = sheet, containerColor = colors.window) {
+        // Not on its way out: the work would go on behind a sheet that nobody sees.
+        SheetBody(model, removal) { if (sheet.targetValue == SheetValue.Expanded) model.confirm(removal) }
+    }
+}
+
+@Composable
+private fun SheetBody(model: Model, removal: Removal, confirm: () -> Unit) {
     val report = removal.report
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
         Row(Modifier.padding(horizontal = EDGE).padding(bottom = 14.dp), Arrangement.spacedBy(14.dp)) {
@@ -81,7 +88,7 @@ fun RemovalSheet(model: Model, removal: Removal) = ModalBottomSheet(
                 return@Row SideButton(if (isStopped) "Stopping…" else "Stop", isEnabled = !isStopped) { isStopped = true; removal.isStopped = true }
             }
             SideButton("Cancel", Modifier.weight(1f)) { model.show(null) }
-            MainButton(if (removal.isPermanent) "Delete Permanently" else "Move to Trash", Modifier.weight(1.4f), isDanger = removal.isPermanent) { model.confirm(removal) }
+            MainButton(if (removal.isPermanent) "Delete Permanently" else "Move to Trash", Modifier.weight(1.4f), isDanger = removal.isPermanent, onClick = confirm)
         }
     }
 }

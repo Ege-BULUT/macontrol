@@ -47,7 +47,7 @@ fun StartupScreen(model: Model, actions: Actions) = Column(Modifier.fillMaxSize(
     LazyColumn(Modifier.weight(1f)) {
         item("head") {
             Column(Modifier.padding(horizontal = EDGE, vertical = 14.dp)) {
-                Text(if (starting.isEmpty()) (if (held.any { it.state == Starter.State.LIMITED }) "Your apps are all held back" else "None of your apps starts with the phone") else "${countText(starting.size, "app")} of yours ${if (starting.size == 1) "starts" else "start"} with the phone", color = colors.text, style = Type.heading)
+                Text(if (starting.isEmpty()) (if (held.any { it.state == Starter.State.LIMITED }) "Your apps are all held back" else "None of your apps asks to start with the phone") else "${countText(starting.size, "app")} of yours ${if (starting.size == 1) "starts" else "start"} with the phone", color = colors.text, style = Type.heading)
                 Quiet("Android lets only you change this. Pick an app to see how. Some phone makers hold apps back on their own, which macontrol can't see.")
             }
         }

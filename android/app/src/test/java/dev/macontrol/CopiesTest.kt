@@ -56,13 +56,18 @@ class CopiesTest {
 
     /** The bug it catches: every file of a group ticked, and all of them go. */
     @Test fun aGroupNeverLosesItsLastFile() {
-        val copies = Copies(listOf(CopyGroup(listOf(1, 2, 3), 10), CopyGroup(listOf(4, 5), 100)), 0)
+        for (index in 1..5) file("$index", 10)
+        val tree = scan()
+        val copies = Copies(tree, listOf(CopyGroup(listOf(1, 2, 3), 10), CopyGroup(listOf(4, 5), 100)), 0)
+        assertEquals(listOf(true, true, false), copies.groups[0].files.map { copies.groups[0].canTick(it, setOf(1, 2)) })
+        assertTrue(copies.groups[1].canTick(5, setOf(1, 2, 3)))
         assertEquals(120L, copies.extra)
         assertEquals(setOf(2, 3, 5), copies.suggested)
         assertEquals(listOf(1 to 2, 3 to 2, 5 to 4), copies.chosen(setOf(1, 3, 5)))
         assertEquals(emptyList<Pair<Int, Int>>(), copies.chosen(setOf(1, 2, 3, 4, 5)))
-        val left = copies.without { it == 1 || it == 4 }
-        assertEquals(listOf(listOf(2, 3)), left.groups.map { it.files })
+        tree.remove(1)
+        tree.remove(4)
+        assertEquals(listOf(listOf(2, 3)), copies.left().groups.map { it.files })
     }
 
     private fun item(path: Path, copy: Path) = TrashItem(path, Stamp.of(path)!!, Contents.of(path), copy = copy)
@@ -101,7 +106,7 @@ class CopiesTest {
         val copies = CopyFinder(tree).find()
         // Also when the one that macontrol would keep goes.
         val ticked = copies.groups.flatMapTo(HashSet()) { group -> group.files.filter { tree.name(it) != "b.jpg" && tree.name(it) != "y.mp4" } }
-        val items = copies.toRemove(tree, ticked)
+        val items = copies.toRemove(ticked)
         assertEquals(mapOf("a.jpg" to "b.jpg", "c.jpg" to "b.jpg", "x.mp4" to "y.mp4"), items.associate { it.path.fileName.toString() to it.copy?.fileName?.toString() })
         assertTrue(items.all { it.path.parent == it.copy?.parent })
         assertEquals(3, trash.remove(items).moved.size)
@@ -118,6 +123,38 @@ class CopiesTest {
         assertEquals(listOf("a.jpg", "b.jpg"), copies.groups.single().files.map(tree::name))
         assertEquals(1, copies.unread)
         assertFalse(CopyFinder.areCopies(files[0], files[2]))
+    }
+
+    /**
+     * Without the look after the move: in the moment between the comparison and the move another app takes the file that was
+     * to stay, or writes a new version of this one, and hardcore mode deletes the only copy. `now` is asked in that moment.
+     */
+    @Test fun nothingIsDeletedThatChangedAtTheLastMoment() {
+        for (which in listOf("stays", "goes")) {
+            val stays = file("DCIM/$which.jpg")
+            val goes = file("Download/$which.jpg")
+            var isLate = false
+            val late = Trash(Protected(listOf(storage)), temporary.root.toPath().resolve("$which.jsonl")) {
+                if (isLate) if (which == "stays") Files.deleteIfExists(stays) else goes.toFile().appendText("new")
+                java.time.Instant.now()
+            }
+            val item = item(goes, stays)
+            isLate = true
+            val outcome = late.remove(listOf(item), isPermanent = true).outcomes.single()
+            assertEquals(which, State.NOT_MOVED, outcome.state)
+            assertTrue(Files.exists(goes))
+            assertEquals(emptyList<Path>(), late.history().map { it.path })
+        }
+        val goes = file("Download/b.jpg")
+        assertEquals(State.DELETED, trash.remove(listOf(item(goes, file("DCIM/b.jpg"))), isPermanent = true).outcomes.single().state)
+        assertFalse(Files.exists(goes))
+    }
+
+    /** Without it the sheet's Stop button does nothing. */
+    @Test fun theStopButtonReachesTheTrash() {
+        val removal = Removal(listOf(item(file("Download/a.jpg"), file("DCIM/a.jpg"))), isPermanent = false)
+        removal.isStopped = true
+        assertEquals("You stopped it", removal.carryOut(trash) {}.outcomes.single().message)
     }
 
     /** Without it: hundreds of large files, and no way to end it. */

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <external-path name="storage" path="." />
+    <!-- Memory cards, which have a folder of their own there. -->
+    <root-path name="cards" path="storage/" />
 </paths>
