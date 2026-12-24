@@ -8,14 +8,13 @@ extension Commands {
     var computer: [Command] { [duplicates, startup, memory] }
 
     private var duplicates: Command {
-        Command(name: "duplicates", summary: "Files that hold exactly the same bytes. Compares contents, so a big folder takes a while. In a plan, leave out the one named in \"keep\" and give it as copyOf for each copy: both are compared again right before a copy moves.", parameters: [
-            Command.Parameter(name: "folder", help: "Where to look (default: your home, without Library, hidden folders and code projects)", isPositional: true),
+        Command(name: "duplicates", summary: "Files that hold exactly the same bytes. Compares contents, so a big folder takes a while. \"extraBytes\" is an upper bound: copies can share their space on the disk. In a plan, leave out the one named in \"keep\" and give it as copyOf for each copy: both are compared again right before a copy moves.", parameters: [
+            Command.Parameter(name: "folder", help: "Where to look (default: your home, without Library, hidden folders and folders with a Git repository)", isPositional: true),
             Command.Parameter(name: "limit", kind: .int, help: "How many groups to list (default 20)"),
         ]) { arguments in
             let found = try await service.engine.duplicates(in: arguments["folder"]?.string.map(expand) ?? FileManager.default.homeDirectoryForCurrentUser)
             let shown = found.groups.prefix(max(1, arguments["limit"]?.int ?? 20))
-            // Clones share their bytes, so removing them may free less.
-            let extra = found.groups.reduce(0) { $0 + $1.size * UInt64($1.files.count - 1) }
+            let extra = found.groups.reduce(0) { $0 + $1.extra }
             return Command.Output(
                 json: .object([
                     "groups": .array(shown.map { group in
@@ -27,7 +26,7 @@ extension Commands {
                     table([(group.size, "keep  \(group.files[0].url.path)")] + group.files.dropFirst().map { (group.size, "copy  \($0.url.path)") })
                 }.joined(separator: "\n\n")
                     + (found.groups.count > shown.count ? "\n\n… and \(found.groups.count - shown.count) more (--limit)" : "")
-                    + "\n\nThe copies hold \(extra.formattedBytes).")
+                    + "\n\nThe copies hold at most \(extra.formattedBytes). Copies that share their space on the disk, as the ones made in Finder do, free less.")
                     + (found.unread > 0 ? " \(found.unread == 1 ? "1 file" : "\(found.unread) files") could not be read." : "")
             )
         }

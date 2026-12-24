@@ -59,6 +59,7 @@ struct CleanScreen: View {
                     systemImage: model.hasScanned ? "checkmark.seal" : "sparkles",
                     description: Text(model.hasScanned ? "No caches, logs or build data were found." : "Scan to see what can be cleaned.")
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         } else if model.groups.isEmpty && model.inTrash.isEmpty {
             ContentUnavailableView.search(text: model.query)

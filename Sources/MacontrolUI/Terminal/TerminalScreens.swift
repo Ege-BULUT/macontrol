@@ -18,7 +18,7 @@ extension TerminalUI {
         case .clean: [space, key("a", "Whole group"), key("/", "Filter"), key("m", "Review and Clean…")]
         case .duplicates where model.duplicates.isScanning: [key("x", "Stop")]
         case .duplicates where model.duplicates.groups.isEmpty: [key("r", "Compare files")]
-        case .duplicates: [space, key("a", model.duplicates.hasAllChosen ? "No copies" : "All copies"), key("m", "Review and Remove…")]
+        case .duplicates: [space, key("a", model.duplicates.hasAllChosen ? "No copies" : "All copies"), key("m", "Remove…")]
         case .startup: [("Space", "On or off", .character(" "))]
         case .memory: [space, key("m", "Quit…")]
         case .uninstall, .debloat: appKeys

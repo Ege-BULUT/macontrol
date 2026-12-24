@@ -88,8 +88,11 @@ struct Command: Sendable {
             case .int: value.int != nil
             case .flag: value.bool != nil
             case .list: value.array?.allSatisfy { $0.string != nil } == true
-            // A "copyOf" of another type must not pass for none: the check it asks for would be skipped.
-            case .items: value.array?.allSatisfy { $0["path"]?.string != nil && ($0["copyOf"] == nil || $0["copyOf"]?.string != nil) } == true
+            // A "copyOf" of another type, or a misspelled one, must not pass for none: the check it asks for would be skipped.
+            case .items: value.array?.allSatisfy { item in
+                guard case .object(let fields) = item else { return false }
+                return fields["path"] != nil && fields.allSatisfy { ["path", "reason", "copyOf"].contains($0.key) && $0.value.string != nil }
+            } == true
             }
             guard fits else { throw AgentError.usage("\(key) has the wrong type.") }
         }
@@ -125,7 +128,7 @@ struct Command: Sendable {
             case .items:
                 schema["type"] = .string("array")
                 schema["items"] = .object([
-                    "type": .string("object"), "required": .array([.string("path"), .string("reason")]),
+                    "type": .string("object"), "additionalProperties": .bool(false), "required": .array([.string("path"), .string("reason")]),
                     "properties": .object([
                         "path": .object(["type": .string("string")]), "reason": .object(["type": .string("string")]),
                         "copyOf": .object(["type": .string("string"), "description": .string("For a duplicate: the file with the same bytes that stays. This one moves only if both are still the same.")]),

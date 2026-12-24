@@ -43,7 +43,7 @@ extension TerminalUI {
             rows: session.chosen.map { Self.row($0.url, $0.bytes) }, confirm: "Move to \(Here.trash)",
             onConfirm: { [weak self] in
                 self?.approving = nil
-                Task { await agent.approve(seen: session.revision) }
+                Task { await agent.approve(seen: session) }
             },
             onClose: { [weak self] in self?.approving = nil }
         )

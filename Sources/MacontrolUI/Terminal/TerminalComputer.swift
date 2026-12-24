@@ -15,7 +15,7 @@ extension TerminalUI {
             return message(model.headline, model.subheadline, buttons: [(model.hasScanned ? "Compare again" : "Compare files in Home", "r")], area, &canvas)
         }
         if let card = sideCard(&area, &canvas) {
-            let chosen = model.chosen.reduce(0) { $0 + $1.allocated }
+            let chosen = model.estimate.bytes ?? model.chosen.reduce(0) { $0 + $1.allocated }
             summary(
                 [("Selected", chosen, Orbit.accent)], rest: model.extraBytes - min(chosen, model.extraBytes), title: chosen.formattedBytes, note: model.chosen.count == 1 ? "1 copy" : "\(model.chosen.count) copies",
                 words: model.footnote, action: ("Review and Remove…", !model.selection.isEmpty, { model.beginReview() }), in: card, &canvas
@@ -43,7 +43,7 @@ extension TerminalUI {
     func pressInDuplicates(_ key: TerminalKey) {
         let model = model.duplicates
         switch key {
-        case .character("h"): model.scan(.home)
+        case .character("h"): if !model.isScanning { model.scan(.home) }
         case .character("x"): model.stop()
         case .character("a"): model.chooseAll(!model.hasAllChosen)
         case .character("m"): model.beginReview()
@@ -54,10 +54,15 @@ extension TerminalUI {
     func dialog(for review: DuplicateReview) -> TerminalDialog {
         let model = model.duplicates, count = review.items.count
         return TerminalDialog(
-            title: review.report == nil ? (count == 1 ? "Move 1 copy to the \(Here.trash)?" : "Move \(count) copies to the \(Here.trash)?") : "Done",
+            title: review.report?.summary(of: count) ?? (count == 1 ? "Move 1 copy to the \(Here.trash)?" : "Move \(count) copies to the \(Here.trash)?"),
             lines: [review.report == nil ? model.estimate.question : "Empty the \(Here.trash) in \(Here.fileManager) to free the space."],
+            warning: review.cloudCount == 0 || review.report != nil ? nil : "\(DiskMapText.itemCount(review.cloudCount)) in \(Here.cloudDrive): they go from every device.",
             rows: Self.rows(review.items.map { TrashSheetRow(url: $0.url, bytes: $0.allocated) }, report: review.report, notMoved: [:]),
-            confirm: review.report == nil ? "Move to \(Here.trash)" : nil, isWorking: review.isWorking,
+            confirm: review.report == nil && review.canConfirm ? "Move to \(Here.trash)" : nil, isWorking: review.isWorking,
+            option: review.cloudCount == 0 || review.report != nil ? nil : TerminalDialog.Option(
+                key: "c", words: "\(review.cloudConfirmed ? "[x]" : "[ ]") Remove from \(Here.cloudDrive) on every device", press: { model.review?.cloudConfirmed.toggle() }
+            ),
+            onStop: model.stopReview,
             onConfirm: { Task { await model.confirmReview() } }, onClose: { model.review = nil }
         )
     }

@@ -8,11 +8,17 @@ Three new sections on every system: Duplicates, Startup and Memory. The Mac and 
 
 ### New
 
-- Duplicates (⌘8): finds files that hold exactly the same bytes, in your home folder or a folder you pick. Nothing starts ticked, and the last copy of a file can't be ticked. Right before a copy moves it is compared, byte for byte, with the one that stays; if that one changed or went away, nothing moves. Apps and their parts, caches, hidden folders, code projects and your Library are left out, because a missing file breaks something there.
+- Duplicates (⌘8): finds files that hold exactly the same bytes, in your home folder or a folder you pick. Nothing starts ticked, and the last copy of a file can't be ticked. Right before a copy moves it is compared, byte for byte, with the one that stays; if that one changed or went away, nothing moves. A file in the Trash never counts as the copy that stays, and two macontrols at the same time can't take one copy each. Stop ends a long comparison, and what has not moved yet stays. Apps and their parts, caches, hidden folders, folders with a Git repository and your Library are left out, because a missing file breaks something there.
 - Startup (⌘9): the programs that start on their own, with a switch. On a Mac the switch is launchd's own, on Windows it is the one Task Manager uses, so nothing is deleted and either system can turn it back on. What needs an administrator is listed and left to System Settings or Task Manager.
 - Memory (⌘0): what holds the memory, and a way to quit the apps you tick. Apps are asked to quit, never forced. There is no "free up memory" button: emptying what the system keeps ready makes a computer slower, not faster.
 - `mctl duplicates`, `mctl startup` and `mctl memory`, also over MCP. They only look: an agent can put a copy in a plan and name the file that stays (`--copy-of`), and the two are compared again right before the copy moves. It can't switch a startup item or quit an app.
 - Android: the same three. Duplicates is in Clean, Startup and Memory are in Apps. Android lets no app switch off the start of another one, so macontrol shows which apps start with the phone and opens the page where you can stop them. It closes none itself. See `docs/ANDROID.md`.
+
+### Fixed
+
+- Undo works on disks with ExFAT or FAT, such as most USB sticks. It used to fail there and leave the files in that disk's Trash.
+- An approval of a plan counts for exactly the items on the screen. A program that changed the plan's file without raising its revision could get another item approved.
+- A plan that takes longer than ten minutes to carry out is no longer taken for an abandoned one, which a second approval could start again.
 
 ### How it was tested
 

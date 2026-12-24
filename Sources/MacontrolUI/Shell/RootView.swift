@@ -30,7 +30,8 @@ public struct RootView: View {
                     if model.hardcore.isOn { HardcoreBanner(hardcore: model.hardcore) }
                 }
                 .toolbar {
-                    ScanToolbar(model: model)
+                    // These have nothing to do with a scan of the disk.
+                    if ![.duplicates, .startup, .memory].contains(model.selection) { ScanToolbar(model: model) }
                     // Last, so it never moves (DESIGN-debloat section 1.2).
                     HardcoreToolbar(hardcore: model.hardcore)
                 }
@@ -42,7 +43,7 @@ public struct RootView: View {
             OnboardingSheet(access: model.access)
         }
         .fileImporter(isPresented: $model.isChoosingFolder, allowedContentTypes: [.folder]) { result in
-            if case .success(let url) = result { model.scan(.folder(url)) }
+            if case .success(let url) = result { model.choose(url) }
         }
         .task { await model.agent.follow() }
         .onOpenURL { model.open($0) }

@@ -11,6 +11,10 @@ struct DuplicateReview: Identifiable, RemovalConfirmation {
     var isWorking = false
     var report: TrashReport?
     var run = RemovalRun()
+    /// How many of them are in the cloud, and whether the user agreed that those go from every device.
+    var cloudCount = 0
+    var cloudConfirmed = false
+    var canConfirm: Bool { cloudCount == 0 || cloudConfirmed }
 }
 
 /// Files that hold the same bytes, and which of them go. One of every group always stays: this model never ticks the last
@@ -37,6 +41,7 @@ public final class DuplicatesModel {
     private let engine: ScanEngine?
     private let trash: TrashService?
     private var scanTask: Task<Void, Never>?
+    private var removal: Task<TrashReport, Never>?
 
     /// No engine and no Trash: sample groups, and nothing real is read or moved.
     public init(engine: ScanEngine?, trash: TrashService?, groups: [DuplicateGroup] = []) {
@@ -113,16 +118,17 @@ public final class DuplicatesModel {
         selection.remove(file.url)
     }
 
-    /// Everything but the suggested file of each group, or nothing.
+    /// Everything but one file of each group, or nothing. The one that stays is the first that the user left unticked, which
+    /// is the suggested one where nothing was ticked yet.
     func chooseAll(_ all: Bool) {
-        selection = []
-        if all { for group in groups { keepOnly(group.files[0], in: group) } }
+        guard all else { return selection = [] }
+        for group in groups { keepOnly(group.files.first { !isChecked($0) } ?? group.files[0], in: group) }
     }
 
     var hasAllChosen: Bool { selection.count == extraCount }
     var extraCount: Int { groups.reduce(0) { $0 + $1.files.count - 1 } }
-    /// What the copies hold when one of each stays. Clones share their bytes, so it is an upper bound.
-    var extraBytes: UInt64 { groups.reduce(0) { $0 + $1.size * UInt64($1.files.count - 1) } }
+    /// An upper bound: see `DuplicateGroup.extra`.
+    var extraBytes: UInt64 { groups.reduce(0) { $0 + $1.extra } }
     var chosen: [DuplicateFile] { groups.flatMap(\.files).filter(isChecked) }
 
     // MARK: What it frees
@@ -162,7 +168,9 @@ public final class DuplicatesModel {
                 group.files.filter(isChecked).map { TrashItem(url: $0.url, expectedIdentity: $0.identity, allocated: $0.allocated, requiresCopy: stays.url) }
             } ?? []
         }
-        review = DuplicateReview(items: items, run: RemovalRun(mode: hardcore.mode, urls: items.map(\.url), support: support))
+        review = DuplicateReview(
+            items: items, run: RemovalRun(mode: hardcore.mode, urls: items.map(\.url), support: support), cloudCount: items.count { support.isInCloud($0.url) }
+        )
     }
 
     /// "Delete Permanently" after the restore point failed: go on without one.
@@ -172,14 +180,21 @@ public final class DuplicatesModel {
         await confirmReview()
     }
 
+    /// Every file is compared once more before it moves, which takes a while for big ones. What has moved stays moved.
+    func stopReview() { removal?.cancel() }
+
     func confirmReview() async {
-        guard let pending = review, pending.report == nil, !pending.isWorking, pending.run.restorePointProblem == nil else { return }
+        guard let pending = review, pending.canConfirm, pending.report == nil, !pending.isWorking, pending.run.restorePointProblem == nil else { return }
         review?.isWorking = true
         defer { review.ifStill(pending.id) { $0.isWorking = false } }
         guard let run = await support.makeRestorePoint(in: self, \.review) else { return }
         let (report, freed) = await support.measuring(run.mode, pending.items.map(\.url)) {
-            await trash?.remove(pending.items, mode: run.mode, restorePoint: run.restorePoint)
-                ?? TrashReport(batch: UUID(), outcomes: pending.items.map { .refused($0.url, .notImplemented) })
+            let work = Task {
+                await trash?.remove(pending.items, mode: run.mode, cloudConfirmed: pending.cloudConfirmed, restorePoint: run.restorePoint)
+                    ?? TrashReport(batch: UUID(), outcomes: pending.items.map { .refused($0.url, .notImplemented) })
+            }
+            removal = work
+            return await work.value
         }
         let gone = Set(report.outcomes.filter(\.leftItsPlace).map(\.url))
         selection.subtract(gone)

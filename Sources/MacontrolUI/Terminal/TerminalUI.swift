@@ -62,6 +62,8 @@ struct TerminalDialog {
     var confirm: String?
     var isWorking = false
     var option: Option?
+    /// For work that can take long.
+    var onStop: (() -> Void)?
     var onConfirm: () -> Void = {}
     var onClose: () -> Void
 }
@@ -143,9 +145,10 @@ final class TerminalUI {
                 estimate?.task.cancel()
                 estimate = (key, Task { await model.clean.refreshEstimate() })
             }
-            if model.selection == .duplicates, let key = model.duplicates.estimateKey, key != copiesEstimate?.key {
+            if model.selection == .duplicates, model.duplicates.estimateKey != copiesEstimate?.key {
                 copiesEstimate?.task.cancel()
-                copiesEstimate = (key, Task { await model.duplicates.refreshEstimate() })
+                // Nil while files are compared: what comes after has the same key, and not the same estimate.
+                copiesEstimate = model.duplicates.estimateKey.map { ($0, Task { await model.duplicates.refreshEstimate() }) }
             }
             if model.selection == .memory, now - memoryRead > 3 {
                 memoryRead = now
@@ -245,6 +248,7 @@ final class TerminalUI {
         case .pageUp: dialogOffset = max(0, dialogOffset - pageSize)
         case .pageDown: dialogOffset += pageSize
         case .character(let character) where character == dialog.option?.key: dialog.option?.press()
+        case .character("x") where dialog.isWorking: dialog.onStop?()
         // Never Return: it is the key people press without reading.
         case .character("y") where dialog.confirm != nil && !dialog.isWorking: dialog.onConfirm()
         case .escape, .character("n"), .character("q"): close(dialog)
@@ -276,7 +280,7 @@ final class TerminalUI {
         switch model.selection {
         case .overview, .diskMap: model.rescan()
         case .clean: Task { await model.clean.scan() }
-        case .duplicates: model.duplicates.scan()
+        case .duplicates: if !model.duplicates.isScanning { model.duplicates.scan() }
         case .startup: Task { await model.startup.reload() }
         case .memory: Task { await model.memory.refresh() }
         case .uninstall, .debloat: Task { await loadApps(again: true) }
@@ -538,7 +542,8 @@ final class TerminalUI {
             let target = row.id != nil ? row : lists[name]?.first { $0.id == row.group } ?? row
             addTarget(line, id, click: { [weak self] mouse in self?.click(target, in: name, isOnMark: mouse.x < markEnd) }, secondClick: { [weak self] _ in
                 self?.setCursor(target.id, in: name)
-                target.space?()
+                // A row with a switch of its own is not ticked, so this must not switch it.
+                if target.button == nil { target.space?() }
             })
             if row.share != nil, hasLine { targets[targets.count - 1].area.height = 2 }
         }
@@ -606,6 +611,7 @@ final class TerminalUI {
         let y = box.bottom - 4
         guard !dialog.isWorking else {
             canvas.put("Working…", x: box.x + 4, y: y + 1, style: .bold)
+            if let stop = dialog.onStop { button("x  Stop", "stop", x: box.x + 15, y: y, width: 13, height: 3, on: &canvas, action: stop) }
             return
         }
         var x = box.x + 3
@@ -627,7 +633,8 @@ final class TerminalUI {
     private var help: TerminalDialog {
         let hasApps = SidebarItem.allCases.contains(.uninstall)
         let keys = [
-            ("1-9 0", "Switch screens"), ("↑ ↓ j k", "Move"), ("Space", "Tick or untick; on the Disk Map, add to the Discard Pile"), ("Return", "Open"),
+            (SidebarItem.allCases.count < 10 ? "1-\(SidebarItem.allCases.count)" : "1-9 0", "Switch screens"), ("↑ ↓ j k", "Move"),
+            ("Space", "Tick or untick; on the Disk Map, add to the Discard Pile; in Startup, on or off"), ("Return", "Open"),
             ("← →", "Out of and into a folder or a list"), ("v", "Disk Map: Sunburst, Treemap or Cosmos"), ("m", "Move \(hasApps ? "to the \(Here.trash) or uninstall what is ticked" : "what is ticked to the \(Here.trash)"); asks first"),
             ("u", "Put a History entry back"), ("d", "Agent: decline the plan. Disk Map: scan the startup disk"), ("h", "Scan your home folder"),
             ("l", "Agent: show the item on the Disk Map"), ("/", hasApps ? "Filter Clean and Uninstall" : "Filter Clean"),

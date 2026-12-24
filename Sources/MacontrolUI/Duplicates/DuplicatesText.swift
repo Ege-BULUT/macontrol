@@ -7,7 +7,7 @@ extension DuplicatesModel {
     var headline: String {
         if isScanning { return "Looking for copies in \(scope.title)…" }
         if groups.isEmpty { return hasScanned ? "No copies in \(scope.title)" : "Find files you have twice" }
-        return "\(extraBytes.formattedBytes) in copies"
+        return "Up to \(extraBytes.formattedBytes) in copies"
     }
 
     var subheadline: String {
@@ -28,7 +28,7 @@ extension DuplicatesModel {
     var unreadNote: String { "\(unread == 1 ? "1 file" : "\(unread.formatted()) files") could not be read." }
 
     static let scopeNote = "Compares every byte of files of \(ScanEngine.smallestDuplicate.formattedBytes) and more. Leaves out apps and their parts, caches, "
-        + "hidden folders, code projects and \(library), where a missing file breaks something."
+        + "hidden folders, folders with a Git repository and \(library), where a missing file breaks something."
 
     #if os(Windows)
     private static let library = "AppData"
@@ -38,13 +38,17 @@ extension DuplicatesModel {
 
     var selectionSummary: String { selection.isEmpty ? "Nothing selected" : "\(selection.count) selected, \(estimate.words(isPermanent: hardcore.isOn))" }
 
-    var footnote: String {
-        if case .freesNow(let estimate) = estimate, estimate.sharedElsewhere > 0, !selection.isEmpty {
-            return "\(estimate.sharedElsewhere.formattedBytes) more is shared with the copy that stays, so it frees nothing."
+    var footnote: String { Self.footnote(estimate, isHardcore: hardcore.isOn, hasSelection: !selection.isEmpty) }
+
+    static func footnote(_ estimate: SpaceEstimate, isHardcore: Bool, hasSelection: Bool) -> String {
+        if case .freesNow(let estimate) = estimate, estimate.sharedElsewhere > 0, hasSelection {
+            return "\(estimate.sharedElsewhere.formattedBytes) more is shared with the copy that stays, so it frees nothing." + (isHardcore ? " " + permanent : "")
         }
-        if hardcore.isOn { return "Hardcore mode is on: files skip the \(Here.trash) and can't be put back." }
+        if isHardcore { return permanent }
         return "Files go to the \(Here.trash). Each is compared with the copy that stays once more before it moves."
     }
+
+    private static let permanent = "Hardcore mode is on: files skip the \(Here.trash) and can't be put back."
 
     static func title(_ group: DuplicateGroup) -> String { "\(group.files.count) copies, \(group.size.formattedBytes) each" }
 }

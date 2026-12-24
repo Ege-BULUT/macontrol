@@ -1,6 +1,6 @@
 ---
 name: macontrol
-description: Find what fills a Mac's, Windows PC's or Android phone's storage and free space safely with macontrol. Use when the user is out of disk space, asks what takes up space or what grew, wants caches, build data, node_modules, old agent versions, worktrees or an app's leftovers cleaned, or when a build, install or download fails with "No space left on device".
+description: Find what fills a Mac's, Windows PC's or Android phone's storage and free space safely with macontrol. Use when the user is out of disk space, asks what takes up space or what grew, wants caches, build data, node_modules, old agent versions, worktrees, duplicate files or an app's leftovers cleaned, asks what uses the memory or what starts with the computer, or when a build, install or download fails with "No space left on device".
 ---
 
 # macontrol

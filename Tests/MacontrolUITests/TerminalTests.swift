@@ -22,6 +22,8 @@ import Testing
     @Test(arguments: SidebarItem.allCases)
     func everyScreenDrawsAtEverySize(item: SidebarItem) async {
         let ui = TerminalUI(model: .demo(selection: item))
+        // Its figures come with the first reading.
+        await ui.model.memory.refresh()
         for (columns, rows) in [(72, 18), (80, 24), (120, 36), (220, 60), (20, 5), (1, 1)] {
             frame(ui, columns, rows)
             await ui.layOutMap()
@@ -85,7 +87,7 @@ import Testing
         frame(ui)
         ui.press(.enter)
         let row = try #require(ui.cursorRow?.id)
-        for _ in 0..<2 { try click(ui, "row-startup-\(row)"); frame(ui) }
+        for action in [TerminalMouse.Action.click, .click, .secondClick] { try click(ui, "row-startup-\(row)", action); frame(ui) }
         try await Task.sleep(for: .milliseconds(50))
         #expect(ui.model.startup.items == before)
         press(ui, " ")

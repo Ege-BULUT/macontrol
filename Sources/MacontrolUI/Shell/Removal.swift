@@ -90,6 +90,8 @@ struct RemovalSupport {
     var startupAvailable: () -> UInt64? = { try? VolumeSummary.of(Here.startupDisk).available }
     /// Why an item goes to the Trash even in permanent mode (D4), or nil: Safety's own rule, the one the delete follows.
     var trashOnlyReason: (URL) -> String? = { ProtectedPaths.trashOnlyReason(for: $0) }
+    /// Whether removing it here removes it on every device.
+    var isInCloud: (URL) -> Bool = { ProtectedPaths.refusal(for: $0) == .needsCloudConfirmation }
 
     /// Fixed numbers for demo data: nothing real is read or made.
     static let demo = RemovalSupport(
@@ -97,7 +99,8 @@ struct RemovalSupport {
         available: { _ in 131_207_000_000 },
         isOnStartupDisk: { _ in true },
         startupAvailable: { 131_207_000_000 },
-        trashOnlyReason: { TrashOnly.reason(for: $0, home: URL(fileURLWithPath: "/Users/demo")) }
+        trashOnlyReason: { TrashOnly.reason(for: $0, home: URL(fileURLWithPath: "/Users/demo")) },
+        isInCloud: { _ in false }
     )
 
     /// `VolumeSummary.available` of each distinct volume the items' folders are on.

@@ -78,6 +78,7 @@ struct DuplicatesScreen: View {
                     Button("Choose Folder…") { isChoosingFolder = true }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             list
         }
@@ -115,7 +116,7 @@ struct DuplicatesScreen: View {
             }
             Spacer()
             Button(model.hasAllChosen ? "Deselect All" : "Select All Copies") { model.chooseAll(!model.hasAllChosen) }
-                .help("Ticks every file but the one macontrol suggests keeping in each group")
+                .help("Ticks every file but one in each group: the one you left unticked, or else the one macontrol suggests")
             Button("Review and Remove…") { model.beginReview() }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
@@ -179,6 +180,7 @@ private struct DuplicatesReviewSheet: View {
             rows: rows, confirmTitle: permanent ? PermanentText.confirm : "Move to Trash", report: current.report, isWorking: current.isWorking, mode: current.run.mode,
             restorePoint: permanent ? Binding { model.review?.run.wantsRestorePoint ?? false } set: { model.review?.run.wantsRestorePoint = $0 } : nil,
             run: current.run, freesUpTo: model.estimate.bytes,
+            cloud: (current.cloudCount, Binding { model.review?.cloudConfirmed ?? false } set: { model.review?.cloudConfirmed = $0 }), onStop: model.stopReview,
             onGoOnWithoutRestorePoint: { Task { await model.confirmWithoutRestorePoint() } },
             onConfirm: { Task { await model.confirmReview() } }, onClose: { model.review = nil }
         )

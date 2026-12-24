@@ -28,6 +28,10 @@ struct TrashSheet: View {
     var run = RemovalRun()
     /// The sheet's "Frees up to X", which the measured result is compared with. Nil: the rows' sizes.
     var freesUpTo: UInt64?
+    /// The box to tick when some items are in the cloud, and how many are.
+    var cloud: (count: Int, isConfirmed: Binding<Bool>)?
+    /// For work that can take long: a Stop button while it runs.
+    var onStop: (() -> Void)?
     /// "Delete Permanently" after the restore point failed.
     var onGoOnWithoutRestorePoint: () -> Void = {}
     let onConfirm: () -> Void
@@ -67,6 +71,15 @@ struct TrashSheet: View {
             .listStyle(.inset)
             if isPermanent, let restorePoint, report == nil {
                 RestorePointBox(isOn: restorePoint, run: run, isWorking: isWorking)
+            }
+            if let cloud, cloud.count > 0, report == nil {
+                Divider()
+                Toggle("Remove \(DiskMapText.itemCount(cloud.count)) from \(Here.cloudDrive) on every device", isOn: cloud.isConfirmed)
+                    .toggleStyle(.checkbox)
+                    .disabled(isWorking)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
             }
             Divider()
             footer.padding(16)
@@ -173,13 +186,17 @@ struct TrashSheet: View {
                         Text(PermanentText.creatingRestorePoint).foregroundStyle(.secondary)
                     }
                     if isWorking { ProgressView().controlSize(.small) }
-                    Button("Cancel", role: .cancel, action: onClose)
-                        .keyboardShortcut(.cancelAction)
-                        .disabled(isWorking)
+                    if isWorking, let onStop {
+                        Button("Stop", action: onStop).keyboardShortcut(.cancelAction)
+                    } else {
+                        Button("Cancel", role: .cancel, action: onClose)
+                            .keyboardShortcut(.cancelAction)
+                            .disabled(isWorking)
+                    }
                     Button(confirmTitle, role: .destructive, action: onConfirm)
                         .buttonStyle(.borderedProminent)
                         .tint(.red)
-                        .disabled(isWorking || rows.isEmpty)
+                        .disabled(isWorking || rows.isEmpty || cloud.map { $0.count > 0 && !$0.isConfirmed.wrappedValue } == true)
                 } else {
                     Button("Done", action: onClose)
                         .keyboardShortcut(.defaultAction)

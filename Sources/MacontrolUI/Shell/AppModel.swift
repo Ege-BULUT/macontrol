@@ -162,8 +162,19 @@ public final class AppModel {
         }
     }
 
+    /// ⌘R: again, what the screen shows.
     public func rescan() {
-        scan(scope ?? .home)
+        switch selection {
+        case .duplicates: if !duplicates.isScanning { duplicates.scan() }
+        case .startup: Task { await startup.reload() }
+        case .memory: Task { await memory.refresh() }
+        default: scan(scope ?? .home)
+        }
+    }
+
+    /// ⌘O.
+    func choose(_ folder: URL) {
+        if selection == .duplicates { duplicates.scan(.folder(folder)) } else { scan(.folder(folder)) }
     }
 
     public func stopScan() {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Scan scope and rescan, shared by every screen.
+/// Scan scope and rescan, for the screens that show a scan of the disk.
 struct ScanToolbar: ToolbarContent {
     let model: AppModel
 

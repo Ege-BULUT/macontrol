@@ -319,9 +319,9 @@ struct Commands: Sendable {
             guard !question.chosen.isEmpty else { throw AgentError.usage("Nothing in this plan can be moved.") }
             switch try await phone.ask(about: question, phone: recipient, timeout: min(max(arguments["timeout"]?.int ?? 900, 10), 86_400)) {
             case .approved:
-                let approved = try service.store.update(session.id, revision: session.revision) { tickAll(&$0) }
-                return output(try await service.apply(session.id, by: .person(revision: approved.revision)))
-            case .declined: return output(try service.decline(session.id, revision: session.revision))
+                let approved = try service.store.update(session.id, seen: session) { tickAll(&$0) }
+                return output(try await service.apply(session.id, by: .person(seen: approved)))
+            case .declined: return output(try service.decline(session.id, seen: session))
             case .none:
                 var result = output(session)
                 result.text = "No answer yet.\n" + result.text
@@ -433,6 +433,7 @@ struct Commands: Sendable {
                 "path": .string(item.path), "bytes": .bytes(item.bytes), "rule": item.rule.map(JSON.string) ?? .null, "safety": .string(item.safety.rawValue),
                 "checked": .bool(item.checked), "status": .string(item.status.rawValue), "hold": item.hold.map(JSON.string) ?? .null,
                 "blocked": .bool(item.isBlocked), "message": item.message.map(JSON.string) ?? .null, "reason": item.card.why.map(JSON.string) ?? .null,
+                "copyOf": item.copyOf.map(JSON.string) ?? .null,
             ])
         }
         var text = "\(session.id)  \(session.state.rawValue)  \(session.title)\n" + table(session.items.map { item in

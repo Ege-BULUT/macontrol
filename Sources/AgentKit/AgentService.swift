@@ -24,8 +24,8 @@ public struct AgentService: Sendable {
 
     public enum Decider: Sendable, Hashable {
         case agent
-        /// A person, on the revision they saw.
-        case person(revision: Int)
+        /// A person, on the plan they saw.
+        case person(seen: AgentSession)
     }
 
     public init(
@@ -43,6 +43,10 @@ public struct AgentService: Sendable {
         self.refusal = refusal
         self.volume = volume
     }
+
+    /// How often a plan that is being carried out says so: comparing big copies can take longer than the ten minutes after
+    /// which it counts as abandoned (`AgentSession.isOpen`).
+    var heartbeat = Duration.seconds(60)
 
     /// Read again for every decision, so an edit counts at once.
     public var rules: AgentRules { AgentRules.load(from: rulesURL, catalog: cleaner.catalog, home: home) }
@@ -93,9 +97,15 @@ public struct AgentService: Sendable {
         var items: [AgentSession.Item] = []
         for proposal in proposals {
             let url = proposal.url
+            let stays = try proposal.copyOf.map { copy in
+                guard copy.path != url.path, FileIdentity(url: copy) != nil else { throw AgentError.usage("\(copy.path.printable) can't be the copy of \(url.path.printable) that stays.") }
+                guard !TrashItem.isInTrash(copy.resolvingSymlinksInPath().path) else { throw AgentError.usage("\(copy.path.printable) is in the \(Here.trash), so it does not stay.") }
+                return "\(copy.path) stays. macontrol compares the two, byte for byte, right before this one moves."
+            }
             if let found = known[url.path] {
                 var item = item(for: found, reason: proposal.reason, rules: rules)
                 item.copyOf = proposal.copyOf?.path
+                item.card.effect = stays ?? item.card.effect
                 items.append(item)
                 continue
             }
@@ -107,8 +117,7 @@ public struct AgentService: Sendable {
                 path: url.path, identity: identity, bytes: bytes, rule: nil, ruleTitle: kind?.title, safety: .review, checked: false,
                 card: AgentSession.ReasonCard(
                     why: proposal.reason,
-                    effect: proposal.copyOf.map { "\($0.path) stays. macontrol compares the two, byte for byte, right before this one moves." }
-                        ?? kind?.effect ?? "macontrol does not know what this is, so it can't say what removing it changes.",
+                    effect: stays ?? kind?.effect ?? "macontrol does not know what this is, so it can't say what removing it changes.",
                     recovery: Self.recovery
                 ), hold: verdict.words, isBlocked: verdict.isNever, copyOf: proposal.copyOf?.path
             ))
@@ -134,8 +143,18 @@ public struct AgentService: Sendable {
     }
 
     private static func unique(_ items: [AgentSession.Item]) -> [AgentSession.Item] {
-        var seen = Set<String>()
-        return items.filter { seen.insert($0.path).inserted }.sorted { $0.bytes > $1.bytes }
+        var result: [AgentSession.Item] = [], places: [String: Int] = [:]
+        for item in items {
+            guard let place = places[item.path] else {
+                places[item.path] = result.count
+                result.append(item)
+                continue
+            }
+            // The file that stays, named later. Dropped, the item would go without the comparison the agent counts on.
+            guard item.copyOf != nil, result[place].status == .pending else { continue }
+            (result[place].copyOf, result[place].card.effect) = (item.copyOf, item.card.effect)
+        }
+        return result.sorted { $0.bytes > $1.bytes }
     }
 
     /// Items to reach `target` bytes of free space, Safe ones first and largest first; then, unchecked, what a person
@@ -166,13 +185,20 @@ public struct AgentService: Sendable {
     public func apply(_ id: String, by decider: Decider) async throws -> AgentSession {
         let rules = rules
         guard rules.problems.isEmpty else { throw AgentError.rules(rules.problems) }
-        var revision: Int?
-        if case .person(let seen) = decider { revision = seen }
+        var seen: AgentSession?
+        if case .person(let plan) = decider { seen = plan }
         // Claims the plan, so two deciders never run it twice.
-        let session = try store.update(id, revision: revision) { session in
+        let session = try store.update(id, seen: seen) { session in
             guard session.isOpen else { throw AgentError.notOpen(session.state) }
             session.state = .applying
         }
+        let beat = Task {
+            while true {
+                try await Task.sleep(for: heartbeat)
+                try store.update(id) { _ in }
+            }
+        }
+        defer { beat.cancel() }
         var report = TrashReport(batch: UUID(), outcomes: [])
         var held: [String: String] = [:]
         do {
@@ -202,8 +228,8 @@ public struct AgentService: Sendable {
         }
     }
 
-    public func decline(_ id: String, revision: Int) throws -> AgentSession {
-        try store.update(id, revision: revision) { session in
+    public func decline(_ id: String, seen: AgentSession) throws -> AgentSession {
+        try store.update(id, seen: seen) { session in
             guard session.isOpen else { throw AgentError.notOpen(session.state) }
             session.state = .declined
         }

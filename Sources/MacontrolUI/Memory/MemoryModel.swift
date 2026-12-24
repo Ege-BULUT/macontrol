@@ -133,8 +133,8 @@ extension MemoryModel {
 
     var parts: [(name: String, bytes: UInt64)] {
         guard let reading else { return [] }
-        // Windows does not say how much it squeezed together.
-        return [("Programs", reading.programs), ("Compressed", reading.compressed), (Here.system, reading.system), ("Available", reading.available)].filter { $0.1 > 0 }
+        // Windows says neither how much it squeezed together nor what it uses itself.
+        return [(reading.system == 0 ? "In use" : "Programs", reading.programs), ("Compressed", reading.compressed), (Here.system, reading.system), ("Available", reading.available)].filter { $0.1 > 0 }
     }
 
     var selectionSummary: String {

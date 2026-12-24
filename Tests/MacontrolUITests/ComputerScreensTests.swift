@@ -30,6 +30,43 @@ import TestSupport
         #expect(model.review == nil)
     }
 
+    /// Without it: "Select All Copies" undoes the choice of which file to keep, and the one the user wants goes.
+    @Test func allCopiesKeepsWhatTheUserChoseToKeep() {
+        let model = DuplicatesModel.demo(), group = model.groups[0]
+        model.keepOnly(group.files[2], in: group)
+        model.chooseAll(true)
+        #expect(model.hasAllChosen && !model.isChecked(group.files[2]) && model.isChecked(group.files[0]))
+        #expect(model.groups.dropFirst().allSatisfy { !model.isChecked($0.files[0]) })
+    }
+
+    /// Without the box: files in the cloud can be ticked, and Safety refuses every one of them.
+    @Test func filesInTheCloudNeedABoxOfTheirOwn() async throws {
+        let model = DuplicatesModel.demo(), cloud = model.groups[0].files[1].url
+        model.support.isInCloud = { $0 == cloud }
+        model.chooseAll(false)
+        model.toggle(cloud)
+        model.beginReview()
+        #expect(model.review?.cloudCount == 1 && model.review?.canConfirm == false)
+        await model.confirmReview()
+        #expect(model.review?.report == nil)
+        model.review?.cloudConfirmed = true
+        await model.confirmReview()
+        #expect(model.review?.report != nil)
+        model.review = nil
+        model.chooseAll(false)
+        model.toggle(model.groups[1].files[1].url)
+        model.beginReview()
+        #expect(model.review?.canConfirm == true)
+    }
+
+    /// Without both sentences: the note on shared space takes the place of the warning that nothing can be put back.
+    @Test func theHardcoreWarningStaysWithSharedSpace() {
+        let shared = ReclaimEstimate(freesNow: 1, sharedElsewhere: 5)
+        #expect(DuplicatesModel.footnote(.freesNow(shared), isHardcore: true, hasSelection: true).contains("can't be put back"))
+        #expect(DuplicatesModel.footnote(.freesNow(shared), isHardcore: true, hasSelection: true).contains("is shared"))
+        #expect(!DuplicatesModel.footnote(.freesNow(shared), isHardcore: false, hasSelection: true).contains("can't be put back"))
+    }
+
     /// Without the order: a set has none, so the space bar on a whole group leaves any of its files.
     @Test func theSpaceBarOnAGroupLeavesTheSuggestedFile() {
         let model = DuplicatesModel.demo(), group = model.groups[0], urls = Set(group.files.map(\.url))
