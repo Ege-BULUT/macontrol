@@ -2,6 +2,19 @@
 
 What changed in each release. Releases before 1.0 are previews.
 
+## Next, unreleased
+
+### New
+
+- `mctl`, a command line tool inside the app, for coding agents and terminals: find what fills the disk, plan a cleanup with a reason for every item, move Safe items to the Trash, undo. `--json` on every command, and `mctl mcp` for MCP clients. See `docs/AGENT-ACCESS.md`.
+- Agent, a new section (⌘7): plans agents prepared, with why each item was chosen, what changes without it, how to put it back, and the disk before and after. Only you can approve Review items and anything outside the catalog.
+- A rules file for agents, opened from Settings: `never`, `ask` and `allow` lines, and an optional line that lets agents ask you on your phone through OpenCommunicate.
+- Spotlight: an agent can point at one folder on the Disk Map, or one app in Uninstall, with a note.
+- `mctl tui`: the app's seven sections in a terminal, with the Disk Map as a treemap. Hardcore mode and administrator removals stay in the app.
+- Clean finds what coding agents leave behind: old Claude Code versions (the two newest stay), Playwright and Puppeteer browsers, uv's cache and Hugging Face downloads. Claude Code and Codex conversations are listed but never cleaned.
+- `mctl projects` finds dependencies, build output and git worktrees in project folders, and `mctl grew` shows which folders grew since the last look.
+- History names the agent and its reason for items an agent proposed.
+
 ## 0.2.0, unreleased, preview
 
 macontrol can now delete permanently, remove what belongs to the system, and take Apple's optional apps off your Mac. Everything still goes to the Trash unless you turn on hardcore mode.

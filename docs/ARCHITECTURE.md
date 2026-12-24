@@ -28,6 +28,8 @@ compiler-checked. `Package.swift` declares every target; only the architect edit
 | `Cleaner` | `CleanupCatalog` (JSON resource), `Cleaner.scan()`, `CleanupItem` | Core, ScanEngine, Safety | T-0045 cleaner-catalog |
 | `Uninstaller` | `Uninstaller.installedApps/plan/uninstall`, `InstalledApp`, `Leftover` | Core, ScanEngine, Safety | T-0046 uninstaller |
 | `MacontrolUI` | SwiftUI: `Shell/ Overview/ Onboarding/ History/ Snapshot/` (app-shell), `DiskMap/` (disk-map), `Clean/ Uninstall/` (clean-uninstall-ui) | all above | T-0047, T-0048, T-0049 |
+| `AgentKit` | `AgentService` (plans, apply), `SessionStore`, `AgentRules`, `ProjectLeftover`, `GrowthStore`, `PhoneQuestion` (`docs/AGENT-ACCESS.md`) | Core, ScanEngine, Safety, Cleaner | agent access |
+| `mctl` | executable: commands, their help and the MCP tools from one table (`Commands.swift`); `mctl tui` runs `MacontrolUI/Terminal` | AgentKit, UI, Uninstaller, Cleaner, Safety | agent access |
 | `Macontrol` | executable: `App`, `--snapshot <dir>` mode; `PrivilegedLauncher.scrubEnvironment()` first | UI, Safety | T-0047 app-shell |
 | `mcscan` | CLI printing the scan total, for `research/bench/run.sh` | ScanEngine | T-0043 |
 | `PrivilegedHelper` | executable `macontrol-priv`: argv parsing and the detach; the logic is in `Safety` (`docs/DESIGN-debloat.md` §3.5) | Core, Safety | M9 privileged-helper |
@@ -105,6 +107,10 @@ action (topic-size-accounting 6, 25-28). Trashed bytes are "In Trash", not "free
 
 ## 5. Deletion model (M7)
 
+- **Agents propose, people approve.** `AgentService.apply(_:by:)` is the only way a plan moves anything. As
+  `.agent` it takes what `AgentRules` and the catalog let an agent move alone; `.person(revision:)` is used only by
+  the app, the terminal UI and the phone answer. The session file is untrusted: rule, safety level and rules file are
+  read again at that moment (`docs/AGENT-ACCESS.md`).
 - **One door.** Only `Sources/Safety` may move or delete. `SafetyTests/SinkAuditTests` holds one forbidden
   list for every file under `Sources/` plus a per-file allowlist (`docs/DESIGN-debloat.md` §3.10): for example
   `unlinkat` only in `Safety/RemovalEngine.swift`, `Process` only at the fixed-path tool launchers, `fork` only

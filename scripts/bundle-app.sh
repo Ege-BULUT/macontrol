@@ -28,6 +28,7 @@ BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 
 swift build -c "$CONFIG" --product Macontrol
 swift build -c "$CONFIG" --product macontrol-priv
+swift build -c "$CONFIG" --product mctl
 BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
 
 APP="build/Macontrol.app"
@@ -36,6 +37,9 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
 cp "$BIN_DIR/Macontrol" "$APP/Contents/MacOS/Macontrol"
 # The administrator helper (docs/DESIGN-debloat.md section 3.2), started as root through the password dialog.
 cp "$BIN_DIR/macontrol-priv" "$APP/Contents/Helpers/macontrol-priv"
+# The command line tool for agents and terminals (docs/AGENT-ACCESS.md), and the skill that explains it to them.
+cp "$BIN_DIR/mctl" "$APP/Contents/Helpers/mctl"
+cp -R skills "$APP/Contents/Resources/skills"
 # SwiftPM resource bundles go in Resources; code looks there first (CleanupCatalog.bundled()).
 for bundle in "$BIN_DIR"/*.bundle; do
     [ -e "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
@@ -61,6 +65,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key><string>${BUNDLE_ID}.session</string>
+            <key>CFBundleURLSchemes</key><array><string>macontrol</string></array>
+        </dict>
+    </array>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSHighResolutionCapable</key><true/>
 </dict>
@@ -69,6 +80,7 @@ PLIST
 
 # Inner code first. Hardened runtime makes dyld ignore DYLD_* for the process that runs as root.
 codesign --force --options runtime --identifier "${BUNDLE_ID}.priv" --sign "$SIGN_IDENTITY" "$APP/Contents/Helpers/macontrol-priv"
+codesign --force --options runtime --identifier "${BUNDLE_ID}.mctl" --sign "$SIGN_IDENTITY" "$APP/Contents/Helpers/mctl"
 codesign --force --options runtime --sign "$SIGN_IDENTITY" "$APP"
 codesign --verify --strict --deep "$APP"
 # DESIGN-debloat 6.3 criterion 6: the helper keeps its own identifier and the hardened runtime, ad hoc or signed.

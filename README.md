@@ -70,7 +70,7 @@ Most disk tools either show you where the space went or offer to clean it up. ma
   <img src="docs/assets/screenshots/clean-light.png" alt="Clean: app caches, logs and developer data grouped by category, each item labelled Safe, Review or Manual with its size">
 </picture>
 
-- **A vetted catalog** of 27 rules, shipped inside the signed app: browser caches (Safari, Chrome, Firefox, Edge, Brave, Arc), Xcode build data, device support files and simulator caches, package manager caches (Homebrew, npm, Yarn, pnpm, pip, Cargo, Go, Gradle, Maven, CocoaPods, Carthage, SwiftPM), app caches and logs.
+- **A vetted catalog** of 34 rules, shipped inside the signed app: browser caches (Safari, Chrome, Firefox, Edge, Brave, Arc), Xcode build data, device support files and simulator caches, package manager caches (Homebrew, npm, Yarn, pnpm, pip, Cargo, Go, Gradle, Maven, CocoaPods, Carthage, SwiftPM, uv), app caches and logs. It also knows what coding agents leave behind: old Claude Code versions, Playwright and Puppeteer browsers, Hugging Face downloads. Agents' conversations are listed as Manual, never cleaned.
 - **Safe, Review, Manual.** Only Safe items are preselected. Review items wait for you. Manual items (iPhone and iPad backups, Xcode archives, macOS installer leftovers) show their size and a Reveal in Finder button, and are never cleaned in bulk.
 - **Hands off live data.** Anything changed in the last 10 minutes, or belonging to an app that is running, is skipped and the reason is shown.
 - **Rules fail closed.** Every rule is checked when the catalog loads. A pattern that reaches outside the folders the catalog is meant for drops the whole rule.
@@ -102,6 +102,19 @@ Most disk tools either show you where the space went or offer to clean it up. ma
 - **One password for the whole run.** Everything owned by the system goes in one request to the administrator helper, so macOS shows one password dialog, however many apps you picked.
 
 Only the Xcode profile has been checked against a real install so far. The others come from Apple's install layout and start with their content unticked until they are checked.
+
+### Agents and the terminal
+
+macontrol comes with a command line tool, `mctl`, so an agent such as Claude Code or Codex can find what fills the disk and prepare a cleanup, and you decide on it.
+
+- **Reasons, not a list.** The Agent screen (⌘7) shows each item with why the agent chose it, what changes without it and how to put it back, and the disk before and after.
+- **Agents move only what rebuilds itself.** `mctl apply` takes Safe items to the Trash. Everything else waits for your tick, and no command accepts an approval.
+- **Your rules file** holds standing answers: `never ~/projects`, `ask user-app-caches`, `allow claude-old-versions`. Open it from Settings.
+- **"Show me."** `mctl show` opens the plan in the app. `mctl spotlight` lights up one folder on the Disk Map with a note.
+- **The same app in a terminal.** `mctl tui` has the same screens, words and number keys, with the Disk Map as a treemap.
+- **MCP.** `mctl mcp` serves the same commands to MCP clients.
+
+Setup and exact limits: [docs/AGENT-ACCESS.md](docs/AGENT-ACCESS.md). For agents: [skills/macontrol/SKILL.md](skills/macontrol/SKILL.md).
 
 ### Hardcore mode
 
