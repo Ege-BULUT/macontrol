@@ -70,7 +70,7 @@ class AgentProvider : ContentProvider() {
     }
 
     private fun answer(page: String, uri: Uri): String {
-        fun number(name: String, otherwise: Int, most: Int) = (uri.getQueryParameter(name)?.toIntOrNull() ?: otherwise).coerceIn(1, most)
+        fun number(name: String, otherwise: Int, most: Int) = (uri.getQueryParameter(name)?.toIntOrNull() ?: otherwise).coerceIn(0, most)
         if (page == "help") return HELP
         if (page == "status") return JSONObject().put("app", "macontrol for Android").put("version", BuildConfig.VERSION_NAME).put("canReadFiles", model.canReadFiles)
             .put("canReadAppSizes", model.canReadUsage).put("totalBytes", model.total).put("freeBytes", model.free).put("trashBytes", model.trashSize).toString(2)

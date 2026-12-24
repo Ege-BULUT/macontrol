@@ -116,7 +116,7 @@ fun AppScreen(model: Model, id: String, actions: Actions) {
     val tree = model.tree
     val known = PreinstalledApps.note(id)
     val left = remember(tree, model.revision, id) { if (tree == null || app.isSystem) emptyList() else leftovers(app, tree) }
-    var chosen by remember(id) { mutableStateOf(emptySet<Int>()) }
+    var chosen by remember(tree, id) { mutableStateOf(emptySet<Int>()) }
     val media = tree?.find("${tree.rootPath}/Android/media/$id")?.let(tree::size) ?: 0
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp), Arrangement.spacedBy(14.dp)) {
         Row(Modifier.padding(horizontal = EDGE), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -161,7 +161,11 @@ private fun Uninstall(model: Model, app: App, media: Long, left: List<Int>, chos
         Modifier.padding(horizontal = EDGE),
     )
     Quiet("Android asks you once more and deletes the app with its data. Uninstalling can't be undone, but you can install the app again.", Modifier.padding(horizontal = EDGE))
-    MainButton("Uninstall…", Modifier.padding(horizontal = EDGE).fillMaxWidth(), isDanger = true) { actions.uninstall(app.id) { model.review(chosen) } }
+    MainButton("Uninstall…", Modifier.padding(horizontal = EDGE).fillMaxWidth(), isDanger = true) {
+        // Made now: a scan that ends while Android asks would number the folders anew.
+        val rest = model.removal(chosen)
+        actions.uninstall(app.id) { model.removal = rest }
+    }
 }
 
 @Composable

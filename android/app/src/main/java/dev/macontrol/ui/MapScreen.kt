@@ -47,7 +47,7 @@ import java.util.Locale
 fun MapScreen(model: Model, map: MapState, actions: Actions, isWide: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val tree = model.tree
     if (tree == null || model.progress != null) return@BoxWithConstraints Waiting(model, "Scan to see what takes up space.")
-    if (map.focus >= tree.count || tree.isRemoved(map.focus)) map.open(0)
+    if (tree.isRemoved(map.focus)) map.open(0)
     BackHandler(map.focus != 0) { map.open(tree.parent(map.focus)) }
 
     // Measured without the Discard Pile's bar: the map must not change its shape under the finger when the bar appears.
@@ -107,7 +107,7 @@ private fun Header(tree: ScanTree, map: MapState) = Column(Modifier.fillMaxWidth
 /** What is picked on the map, and what can be done with it. */
 @Composable
 private fun Picked(model: Model, tree: ScanTree, map: MapState, actions: Actions) {
-    val pick = map.pick?.takeIf { it.parent < tree.count && (it.node < 0 || !tree.isRemoved(it.node)) }
+    val pick = map.pick?.takeIf { it.node < 0 || !tree.isRemoved(it.node) }
     if (pick == null) return Quiet(
         if (map.style == MapStyle.COSMOS) "Tap a place to go in. Hold it to put it in the Discard Pile." else "Tap a piece to see what it is, and again to go in. Hold it to put it in the Discard Pile.",
         Modifier.padding(horizontal = EDGE, vertical = 10.dp),

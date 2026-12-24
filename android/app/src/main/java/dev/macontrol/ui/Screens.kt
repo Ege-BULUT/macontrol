@@ -84,7 +84,7 @@ fun OverviewScreen(model: Model, map: MapState, actions: Actions) = Column(
         ShareBar(if (model.total > 0) used.toDouble() / model.total else 0.0, height = 12)
         Quiet("${sizeText(used)} used", Modifier.padding(top = 9.dp))
         if (model.trashSize > 0) Note("${sizeText(model.trashSize)} of it is in macontrol's Trash and comes back when you empty it.", modifier = Modifier.padding(top = 6.dp))
-        if (model.volumes.size > 1) Choice(model.volumes, model.volume ?: model.volumes.first(), { it.name }, Modifier.padding(top = 14.dp)) { map.open(0); model.choose(it) }
+        if (model.volumes.size > 1) Choice(model.volumes, model.volume ?: model.volumes.first(), { it.name }, Modifier.padding(top = 14.dp)) { model.choose(it) }
     }
     val tree = model.tree
     if (tree == null || model.progress != null) return@Column Card { Waiting(model, "Scan to see what takes up space.") }
@@ -239,7 +239,8 @@ fun dateText(date: Instant): String = dates.format(date)
 fun HistoryScreen(model: Model) {
     var problems by remember { mutableStateOf<List<String>>(emptyList()) }
     var isAsking by remember { mutableStateOf(false) }
-    if (model.history.isEmpty()) return Empty(Icons.history, "Nothing removed yet", "Everything macontrol removes shows up here. Items in the Trash can be put back.")
+    // Installed again, macontrol has no History, but its Trash from before is still there to be emptied.
+    if (model.history.isEmpty() && model.trashSize == 0L) return Empty(Icons.history, "Nothing removed yet", "Everything macontrol removes shows up here. Items in the Trash can be put back.")
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("head") {
             Card {

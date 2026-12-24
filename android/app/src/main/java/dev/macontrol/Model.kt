@@ -40,7 +40,7 @@ class Macontrol : Application() {
 }
 
 /** The phone's storage, or a memory card. */
-class Volume(val name: String, val path: Path, val isPrimary: Boolean)
+data class Volume(val name: String, val path: Path, val isPrimary: Boolean)
 
 class Progress(val files: Int, val bytes: Long)
 
@@ -204,11 +204,14 @@ class Model(private val app: Application) {
         pile = pile.filter { node !in tree.path(it) }.let { rest -> if (tree.path(node).any { it in rest }) rest else rest + node }
     }
 
-    fun review(nodes: Collection<Int>) {
-        val tree = tree ?: return
+    /** Null when there is nothing in it. */
+    fun removal(nodes: Collection<Int>): Removal? {
+        val tree = tree ?: return null
         val outer = nodes.filter { node -> tree.path(node).dropLast(1).none { it in nodes } }.sortedByDescending(tree::size)
-        if (outer.isNotEmpty()) removal = Removal(outer.map { item(it) }, isHardcore)
+        return if (outer.isEmpty()) null else Removal(outer.map { item(it) }, isHardcore)
     }
+
+    fun review(nodes: Collection<Int>) { removal = removal(nodes) }
 
     /** An agent's plan always goes to the Trash, whatever the mode. */
     fun review(plan: Plan) {

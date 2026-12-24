@@ -83,7 +83,7 @@ data class Pick(val node: Int, val parent: Int) {
     constructor(element: MapElement) : this(element.node, element.parent)
 }
 
-/** Which folder the map shows and how. */
+/** Which folder of one scan the map shows, and how. */
 @Stable
 class MapState(style: MapStyle) {
     var style by mutableStateOf(style)
@@ -136,7 +136,7 @@ fun MapView(tree: ScanTree, revision: Int, state: MapState, pile: List<Int>, mod
     LaunchedEffect(tree, key) {
         val now = state.flight?.position ?: state.layout?.let { MapTrip.Position.at(it.key.focus) }
         val before = state.layout
-        if (now == null || before == null || !before.key.isSameView(key) || before.key.focus >= tree.count || isStill || now.inner == key.focus && now.way >= 1) {
+        if (now == null || before == null || !before.key.isSameView(key) || isStill || now.inner == key.focus && now.way >= 1) {
             val layout = withContext(Dispatchers.Default) { MapLayout.build(tree, key) }
             state.flight = null
             val fall = if (isStill || before?.picture == null || before.key.copy(version = revision) != key) null else layout.picture?.let { CosmosFall.between(before.picture, it, tree) }
@@ -165,7 +165,7 @@ fun MapView(tree: ScanTree, revision: Int, state: MapState, pile: List<Int>, mod
         state.flight = null
     }
 
-    val layout = state.layout?.takeIf { it.key.focus < tree.count && it.key.style == state.style }
+    val layout = state.layout?.takeIf { it.key.style == state.style }
     val flight = state.flight
     // The places for names on the map have a fixed height. The list below the map grows with the text size.
     val text = remember(density) { MapText(density.density * density.fontScale.coerceAtMost(1.15f)) }

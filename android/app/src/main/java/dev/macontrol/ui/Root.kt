@@ -75,9 +75,9 @@ fun Root(model: Model, activity: MainActivity) = MacontrolTheme {
     var app by rememberSaveable { mutableStateOf<String?>(null) }
     var isAsking by remember { mutableStateOf(false) }
     val settings = remember { activity.getSharedPreferences("view", 0) }
-    val map = remember { MapState(MapStyle.entries.getOrElse(settings.getInt("map", 0)) { MapStyle.SUNBURST }) }
+    // A new scan numbers its files anew, so nothing the map knew of the last one may stay.
+    val map = remember(model.tree) { MapState(MapStyle.entries.getOrElse(settings.getInt("map", 0)) { MapStyle.SUNBURST }) }
     LaunchedEffect(map.style) { settings.edit().putInt("map", map.style.ordinal).apply() }
-    LaunchedEffect(model.tree) { map.open(0) }
     val actions = remember { Actions(model, activity, { page = it; app = null }, { id -> app = id; if (id != null && page !in Tab.APPS.pages) page = Page.UNINSTALL }) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.window)) {
