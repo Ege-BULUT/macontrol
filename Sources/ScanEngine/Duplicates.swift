@@ -54,8 +54,8 @@ extension ScanEngine {
     /// Small files are many and free little.
     public static let smallestDuplicate: UInt64 = 1_000_000
 
-    /// Leaves out what belongs together: apps and other packages, hidden folders, code projects, and the home folder's
-    /// Library, where a file missing next to its twin breaks something. Also files with several names, because taking one
+    /// Leaves out what belongs together: apps and other packages, libraries that programs load, caches, hidden folders, code
+    /// projects, and the home folder's Library, where a file missing next to its twin breaks something. Also files with several names, because taking one
     /// name away frees nothing, and files that are only in the cloud.
     public func duplicates(
         in folder: URL, minimumSize: UInt64 = ScanEngine.smallestDuplicate,
@@ -118,17 +118,20 @@ extension ScanEngine {
                 let flags = tree.flags(of: child)
                 if flags.contains(.directory) {
                     let name = tree.name(of: child)
-                    guard flags.isDisjoint(with: [.package, .mountPoint, .systemProtected]), !name.hasPrefix("."), name != "node_modules",
+                    guard flags.isDisjoint(with: [.package, .mountPoint, .systemProtected]), !name.hasPrefix("."), !programFolders.contains(name.lowercased()),
                           name != systemFolder || tree.url(of: child).path != library else { continue }
                     folders.append(child)
                 } else if flags.isDisjoint(with: [.symlink, .dataless, .hardLinked, .systemProtected]), tree.logicalSize(of: child) >= minimumSize,
-                          !tree.name(of: child).hasPrefix(".") {
+                          !tree.name(of: child).hasPrefix("."), !programParts.contains((tree.name(of: child) as NSString).pathExtension.lowercased()) {
                     found.append(child)
                 }
             }
         }
         return found
     }
+
+    private static let programFolders: Set = ["node_modules", "cache", "caches"]
+    private static let programParts: Set = ["a", "aar", "dll", "dylib", "jar", "lib", "node", "o", "so"]
 
     #if os(Windows)
     private static let systemFolder = "AppData"

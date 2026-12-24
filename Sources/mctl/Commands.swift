@@ -16,6 +16,7 @@ struct Commands: Sendable {
     #endif
     var growth = GrowthStore()
     var phone = PhoneQuestion()
+    var startupItems: @Sendable () async -> [StartupItem] = Self.startupSwitch.items
     /// Opens a session in the app. Nil when no app that knows sessions is around.
     var openApp: @Sendable (AgentSession, _ inBackground: Bool) async throws -> Void = Self.openInApp
 
@@ -25,7 +26,7 @@ struct Commands: Sendable {
     private static let agentName = Command.Parameter(name: "agent", help: "Your name, shown to the user and in History, such as \"Claude Code\"")
 
     var all: [Command] {
-        [status, scan, clean, projects] + installedApps + [grew, plan, add, freeUp, sessions, session, show, spotlight, wait, apply]
+        [status, scan, clean, projects] + computer + installedApps + [grew, plan, add, freeUp, sessions, session, show, spotlight, wait, apply]
             + (Self.canAskOnPhone ? [ask] : []) + [undo, history, rules]
     }
 

@@ -313,6 +313,29 @@ struct AgentFixture {
         #expect(FileManager.default.fileExists(atPath: cache))
     }
 
+    @Test func duplicatesNameTheOneToKeep() async throws {
+        let fixture = try AgentFixture()
+        try fixture.tmp.file("home/Downloads/talk (1).mov", size: 1_200_000)
+        let kept = try fixture.tmp.file("home/Movies/talk.mov", size: 1_200_000)
+        let output = try await run("duplicates", fixture.home.path, in: commands(fixture))
+        let group = try #require(output.json["groups"]?.array?.first)
+        #expect(group["keep"]?.string?.hasSuffix("/home/Movies/talk.mov") == true && group["copies"]?.array?.count == 1)
+        #expect(output.json["extraBytes"] == .bytes(1_200_000) && output.text.contains("copy"))
+        #expect(FileManager.default.fileExists(atPath: kept.path))
+    }
+
+    @Test func startupAndMemoryOnlyLook() async throws {
+        var commands = Commands(service: try AgentFixture().service)
+        commands.startupItems = {
+            [StartupItem(id: "a", name: "Sync", label: "com.x.sync", program: "/x/sync\u{1B}[2J", when: "At startup, for you", isOn: false, isMissing: true, control: .administrator)]
+        }
+        let item = try await run("startup", in: commands.all)
+        #expect(item.json.array?.first?["on"] == .bool(false) && item.json.array?.first?["needsAdministrator"] == .bool(true))
+        #expect(item.text.contains("its program is gone") && !item.text.contains("\u{1B}"))
+        let memory = try await run("memory", "--limit", "2", in: commands.all)
+        #expect(memory.json["programs"]?.array?.count == 2 && memory.json["pressure"]?.string != nil)
+    }
+
     /// Fails if any command takes an approval: only the app, the terminal UI and the phone answer have one.
     @Test func noCommandTakesAnApproval() throws {
         for command in commands(try AgentFixture()) {
@@ -352,7 +375,7 @@ struct AgentFixture {
 
         #expect(await ask(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#)?["result"]?["protocolVersion"] == .string("2025-03-26"))
         #expect(await ask(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#) == nil)
-        #expect(await ask(#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)?["result"]?["tools"]?.array?.count == 20)
+        #expect(await ask(#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)?["result"]?["tools"]?.array?.count == 23)
         #expect(await ask("nonsense")?["error"]?["code"] == .int(-32700))
         let wrong = await ask(#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"plan","arguments":{"items":"all"}}}"#)
         #expect(wrong?["result"]?["isError"] == .bool(true))

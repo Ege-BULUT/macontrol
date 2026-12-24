@@ -53,6 +53,8 @@ import TestSupport
         try file("project/.git/HEAD", size: 10)
         try file("project/assets/one.dat")
         try file("web/node_modules/lib/one.dat")
+        try file("tools/Caches/one.dat")
+        try file("tools/one.dylib")
         try tmp.symlink("link.dat", to: tmp.url.appendingPathComponent("one.dat").path)
         #expect(try await ScanEngine().duplicates(in: tmp.url, minimumSize: 1000).groups.isEmpty)
     }

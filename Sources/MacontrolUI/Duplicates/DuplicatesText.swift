@@ -24,8 +24,8 @@ extension DuplicatesModel {
         return unread == 0 ? found : "\(found) \(unread == 1 ? "1 file" : "\(unread.formatted()) files") could not be read."
     }
 
-    static let scopeNote = "Compares every byte of files of \(ScanEngine.smallestDuplicate.formattedBytes) and more. Leaves out apps, hidden folders, "
-        + "code projects and \(library), where a missing file breaks something."
+    static let scopeNote = "Compares every byte of files of \(ScanEngine.smallestDuplicate.formattedBytes) and more. Leaves out apps and their parts, caches, "
+        + "hidden folders, code projects and \(library), where a missing file breaks something."
 
     #if os(Windows)
     private static let library = "AppData"

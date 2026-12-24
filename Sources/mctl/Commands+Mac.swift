@@ -7,6 +7,7 @@ import Uninstaller
 /// The commands about installed apps, and opening macontrol's own window.
 extension Commands {
     static let canAskOnPhone = true
+    static var startupSwitch: StartupSwitch { LaunchdStartup().asSwitch }
 
     private typealias Parameter = Command.Parameter
     private typealias Output = Command.Output
