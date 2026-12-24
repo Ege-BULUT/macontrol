@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 import MacontrolCore
 
 /// How close the Cosmos view stands to a folder. Every folder is exactly one step closer than the one around it.

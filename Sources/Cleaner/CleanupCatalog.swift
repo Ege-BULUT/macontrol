@@ -1,6 +1,8 @@
 import Foundation
 import MacontrolCore
+#if canImport(os)
 import os
+#endif
 
 /// How much trust a rule's matches get in the UI (F-0027).
 public enum SafetyLevel: String, Codable, Sendable, CaseIterable {
@@ -68,16 +70,23 @@ public struct CleanupCatalog: Codable, Sendable {
     /// The catalog shipped inside the signed app, with invalid rules dropped and logged (F-0021, F-0032).
     public static func bundled() throws -> CleanupCatalog {
         let (catalog, rejections) = try unvalidatedBundled().validated()
+        #if canImport(os)
         for rejection in rejections {
             Logger(subsystem: "Macontrol", category: "Cleaner")
                 .error("dropped rule \(rejection.ruleID, privacy: .public): \(rejection.pattern, privacy: .public) is \(rejection.reason, privacy: .public)")
         }
+        #endif
         return catalog
     }
 
     static func unvalidatedBundled() throws -> CleanupCatalog {
         let resources = Bundle.inApp("macontrol_Cleaner") ?? Bundle.module
-        guard let url = resources.url(forResource: "catalog", withExtension: "json") else {
+        #if os(Windows)
+        let name = "catalog-windows"
+        #else
+        let name = "catalog"
+        #endif
+        guard let url = resources.url(forResource: name, withExtension: "json") else {
             throw CocoaError(.fileNoSuchFile)
         }
         return try JSONDecoder().decode(CleanupCatalog.self, from: Data(contentsOf: url))

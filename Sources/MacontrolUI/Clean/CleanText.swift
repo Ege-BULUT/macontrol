@@ -32,8 +32,8 @@ extension CleanModel {
         }
         switch estimate {
         case .working: return "\(selected), working out what this frees…"
-        case .freesNow(let estimate): return "\(selected), frees about \(estimate.freesNow.formattedBytes) once you empty the Trash"
-        case .atMost(let bytes): return "\(selected), frees at most \(bytes.formattedBytes) once you empty the Trash"
+        case .freesNow(let estimate): return "\(selected), frees about \(estimate.freesNow.formattedBytes) once you empty the \(Here.trash)"
+        case .atMost(let bytes): return "\(selected), frees at most \(bytes.formattedBytes) once you empty the \(Here.trash)"
         }
     }
 
@@ -42,19 +42,19 @@ extension CleanModel {
             return "\(estimate.sharedElsewhere.formattedBytes) more is shared with other files and stays in use."
         }
         if !inTrash.isEmpty {
-            return "\(inTrashBytes.formattedBytes) is in the Trash and frees when you empty it."
+            return "\(inTrashBytes.formattedBytes) is in the \(Here.trash) and frees when you empty it."
         }
-        if hardcore.isOn { return "Hardcore mode is on: items skip the Trash and can't be put back." }
-        return "Items go to the Trash. Put them back from History until you empty the Trash."
+        if hardcore.isOn { return "Hardcore mode is on: items skip the \(Here.trash) and can't be put back." }
+        return "Items go to the \(Here.trash). Put them back from History until you empty the \(Here.trash)."
     }
 
     var reviewMessage: String {
         let frees: String = switch estimate {
-        case .freesNow(let estimate): "Frees about \(estimate.freesNow.formattedBytes) once you empty the Trash."
-        case .atMost(let bytes): "Frees at most \(bytes.formattedBytes) once you empty the Trash."
-        case .working: "Space is freed once you empty the Trash."
+        case .freesNow(let estimate): "Frees about \(estimate.freesNow.formattedBytes) once you empty the \(Here.trash)."
+        case .atMost(let bytes): "Frees at most \(bytes.formattedBytes) once you empty the \(Here.trash)."
+        case .working: "Space is freed once you empty the \(Here.trash)."
         }
-        return "\(frees) Put them back from History until you empty the Trash."
+        return "\(frees) Put them back from History until you empty the \(Here.trash)."
     }
 }
 

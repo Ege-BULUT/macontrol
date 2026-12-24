@@ -203,6 +203,9 @@ action (topic-size-accounting 6, 25-28). Trashed bytes are "In Trash", not "free
   a frame and keeps its click targets; `TerminalApp` owns the terminal and sends only the cells that changed, 30 times a
   second while something moves and nothing while nothing does. Return never confirms a move: only `y`, or a click on the
   button 0.4 seconds or more after the question opened.
+- **Windows** (`docs/WINDOWS.md`): the same models and terminal drawing, built without the window. `Package.swift` leaves out the
+  macOS-only files there and each module's `Windows` folder on macOS. `Here` holds what the two systems call differently.
+  The one-door rule holds: only `Safety/Windows` renames, into the Recycle Bin, and nothing is ever deleted.
 - **Cosmos:** the third map style (`DiskMap/Cosmos/`). `CosmosPainter` draws a folder as a picture of a few hundred
   pixels a side, with one owner per pixel, so selection and hits work as in the other styles. The scale follows the depth:
   universe, galaxy, star system, planet, continent, country, city, neighbourhood, building, floor, flat, room. Every folder

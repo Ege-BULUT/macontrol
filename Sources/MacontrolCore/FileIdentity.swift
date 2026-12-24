@@ -1,4 +1,6 @@
+#if os(macOS)
 import Darwin
+#endif
 import Foundation
 
 /// The (device, inode) pair that names one file system object.
@@ -17,8 +19,13 @@ public struct FileIdentity: Hashable, Sendable, Codable {
 
     /// Identity of the object at `url` itself; a symlink is not followed.
     public init?(url: URL) {
+        #if os(Windows)
+        guard let file = try? WindowsFile(url.path) else { return nil }
+        self = file.identity
+        #else
         var info = stat()
         guard lstat(url.path, &info) == 0 else { return nil }
         self.init(device: info.st_dev, inode: info.st_ino)
+        #endif
     }
 }

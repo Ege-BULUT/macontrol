@@ -107,3 +107,19 @@ private struct DraggableAppIcon: View {
             .accessibilityHint("Drag into the Full Disk Access list, or use Reveal in Finder")
     }
 }
+
+extension AccessModel {
+    /// Automatic registration in the FDA list is not guaranteed (P8), so the user may need to add the app by hand.
+    func revealApp() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+    }
+
+    func relaunch() {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { app, _ in
+            guard app != nil else { return }
+            Task { @MainActor in NSApp.terminate(nil) }
+        }
+    }
+}

@@ -5,7 +5,9 @@ import MacontrolCore
 import Observation
 import Safety
 import ScanEngine
+#if os(macOS)
 import Uninstaller
+#endif
 
 /// App-wide state: services, navigation and one model per screen.
 @Observable
@@ -22,10 +24,12 @@ public final class AppModel {
     public let access: AccessModel
     public let diskMap: DiskMapModel
     public let clean: CleanModel
-    public let uninstall: UninstallModel
     public let history: HistoryModel
-    public let debloat: DebloatModel
     public let agent: AgentModel
+    #if os(macOS)
+    public let uninstall: UninstallModel
+    public let debloat: DebloatModel
+    #endif
     /// Session-wide hardcore switch, off at every launch.
     public let hardcore: HardcoreMode
     /// Starts the administrator helper; nil without the app bundle. Never handed to Disk Map (DESIGN-debloat D8).
@@ -35,6 +39,7 @@ public final class AppModel {
 
     public var fullDiskAccess: FullDiskAccess { access.status }
 
+    #if os(macOS)
     public init(
         selection: SidebarItem = .overview,
         fullDiskAccess: FullDiskAccess,
@@ -68,6 +73,24 @@ public final class AppModel {
         diskMap.hardcore = hardcore
         agent.onMoved = { [diskMap] in diskMap.takeOff($0) }
     }
+    #else
+    /// `mctl tui`, the only interface on Windows.
+    init(service: AgentService) {
+        selection = .overview
+        access = AccessModel(status: .probe())
+        volume = try? VolumeSummary.of(Here.root)
+        volumeReadAt = Date()
+        diskMap = DiskMapModel(engine: service.engine, trash: service.trash)
+        clean = CleanModel(cleaner: service.cleaner, trash: service.trash)
+        history = HistoryModel(trash: service.trash)
+        hardcore = HardcoreMode()
+        administrator = nil
+        agent = AgentModel(service: service)
+        agent.onMoved = { [diskMap] in diskMap.takeOff($0) }
+    }
+
+    static func terminal(service: AgentService) -> AppModel { AppModel(service: service) }
+    #endif
 
     // MARK: Agents
 
@@ -93,6 +116,7 @@ public final class AppModel {
     /// Puts a spotlight on `url`: an app in Uninstall, anything else on the Disk Map, scanning its folder first if the
     /// map does not hold it.
     func locate(_ url: URL, _ note: String) {
+        #if os(macOS)
         if url.pathExtension == "app" {
             uninstall.query = ""
             uninstall.filter = .all
@@ -101,6 +125,7 @@ public final class AppModel {
             selection = .uninstall
             return
         }
+        #endif
         selection = .diskMap
         if diskMap.putSpotlight(on: url, note: note) { return }
         let home = ScanScope.home.url
@@ -133,11 +158,12 @@ public final class AppModel {
     }
 
     func refreshVolume() {
-        guard let fresh = try? VolumeSummary.of(URL(fileURLWithPath: "/")) else { return }
+        guard let fresh = try? VolumeSummary.of(Here.root) else { return }
         volume = fresh
         volumeReadAt = Date()
     }
 
+    #if os(macOS)
     /// The real app, wired to the real services.
     public static func live() -> AppModel {
         let engine = ScanEngine()
@@ -152,7 +178,7 @@ public final class AppModel {
         access.isOnboardingPresented = access.isLimited
         return AppModel(
             fullDiskAccess: access.status,
-            volume: try? VolumeSummary.of(URL(fileURLWithPath: "/")),
+            volume: try? VolumeSummary.of(Here.root),
             // No launcher for Disk Map: root-owned items there stay "Needs admin" (DESIGN-debloat D8, r2: sec 3a).
             diskMap: DiskMapModel(engine: engine, trash: trash),
             clean: CleanModel(cleaner: Cleaner(catalog: catalog, engine: engine), trash: trash, administrator: administrator),
@@ -172,7 +198,7 @@ public final class AppModel {
         let uninstaller = Uninstaller(engine: service.engine, trash: service.trash)
         let hardcore = HardcoreMode()
         return AppModel(
-            fullDiskAccess: .probe(), volume: try? VolumeSummary.of(URL(fileURLWithPath: "/")),
+            fullDiskAccess: .probe(), volume: try? VolumeSummary.of(Here.root),
             diskMap: DiskMapModel(engine: service.engine, trash: service.trash), clean: CleanModel(cleaner: service.cleaner, trash: service.trash),
             uninstall: UninstallModel(uninstaller: uninstaller), history: HistoryModel(trash: service.trash), hardcore: hardcore,
             debloat: DebloatModel(uninstaller: uninstaller, hardcore: hardcore), agent: AgentModel(service: service)
@@ -200,4 +226,5 @@ public final class AppModel {
         model.scope = .home
         return model
     }
+    #endif
 }

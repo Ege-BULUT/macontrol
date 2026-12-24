@@ -3,7 +3,6 @@ import Cleaner
 import Foundation
 import MacontrolCore
 import Safety
-import Uninstaller
 
 /// What each screen says. The words come from the same places as the window's. The Disk Map is in `TerminalMap`.
 extension TerminalUI {
@@ -15,12 +14,11 @@ extension TerminalUI {
         case .overview: [open, key("h", "Scan Home"), key("d", "Scan startup disk")]
         case .diskMap where model.diskMap.tree == nil || model.diskMap.isScanning: []
         case .diskMap: (model.diskMap.spotlight == nil ? [] : [("Esc", "Close the note", .escape)])
-            + [open, ("←", "Up", .left), key("v", "View"), ("Space", "Discard Pile", .character(" ")), key("m", "Move to Trash…")]
+            + [open, ("←", "Up", .left), key("v", "View"), ("Space", "Discard Pile", .character(" ")), key("m", "Move to \(Here.trash)…")]
         case .clean: [space, key("a", "Whole group"), key("/", "Filter"), key("m", "Review and Clean…")]
-        case .uninstall: isInDetail ? [space, ("←", "Apps", .left), key("m", "Uninstall…")] : [("→", "Leftovers", .right), key("/", "Filter"), key("f", "Show"), key("s", "Sort"), key("m", "Uninstall…")]
-        case .debloat: [space, ("Return", "Expand", .enter), key("m", "Remove…")]
+        case .uninstall, .debloat: appKeys
         case .history: [key("u", "Undo")]
-        case .agent: model.agent.current == nil ? [open] : [space, key("l", "Show on Disk Map"), key("d", "Decline"), key("m", "Move to Trash…"), ("←", "All plans", .left)]
+        case .agent: model.agent.current == nil ? [open] : [space, key("l", "Show on Disk Map"), key("d", "Decline"), key("m", "Move to \(Here.trash)…"), ("←", "All plans", .left)]
         }
     }
 
@@ -29,8 +27,7 @@ extension TerminalUI {
         case .overview: overview(area, &canvas)
         case .diskMap: diskMap(area, &canvas)
         case .clean: clean(area, &canvas)
-        case .uninstall: uninstall(area, &canvas)
-        case .debloat: debloat(area, &canvas)
+        case .uninstall, .debloat: drawApps(area, &canvas)
         case .history: history(area, &canvas)
         case .agent: agent(area, &canvas)
         }
@@ -39,7 +36,7 @@ extension TerminalUI {
     // MARK: Parts
 
     /// The title and what is under it, then a blank line.
-    private func head(_ title: String, _ lines: [String], _ area: inout Area, _ canvas: inout TerminalCanvas) {
+    func head(_ title: String, _ lines: [String], _ area: inout Area, _ canvas: inout TerminalCanvas) {
         _ = area.cut(area.height >= 24 ? 1 : 0)
         let top = area.cut(1)
         canvas.put(title, x: top.x + 2, y: top.y, width: top.width - 3, style: .bold)
@@ -51,7 +48,7 @@ extension TerminalUI {
     }
 
     /// One or two lines at the bottom, where there is no room for a card.
-    private func foot(_ title: String, _ note: String?, _ area: inout Area, _ canvas: inout TerminalCanvas) {
+    func foot(_ title: String, _ note: String?, _ area: inout Area, _ canvas: inout TerminalCanvas) {
         guard area.height > 5 else { return }
         let box = area.cutBottom(note == nil ? 2 : 3)
         canvas.put(title, x: box.x + 2, y: box.y + 1, width: box.width - 3, style: .bold)
@@ -75,7 +72,7 @@ extension TerminalUI {
     }
 
     /// A card on the right, when the window is wide enough for one.
-    private func sideCard(_ area: inout Area, _ canvas: inout TerminalCanvas) -> Area? {
+    func sideCard(_ area: inout Area, _ canvas: inout TerminalCanvas) -> Area? {
         guard area.width >= 84, area.height >= 22 else { return nil }
         let width = min(max(area.width * 30 / 100, 32), 44), card = Area(x: area.right - width, y: area.y, width: width, height: area.height)
         area.width -= width + 1
@@ -84,7 +81,7 @@ extension TerminalUI {
     }
 
     /// A ring of what is chosen, its parts by name, a note, and the button that asks.
-    private func summary(_ parts: [(name: String, bytes: UInt64, color: UInt32)], rest: UInt64, title: String, note: String, words: String, action: (label: String, isEnabled: Bool, press: () -> Void), in card: Area, _ canvas: inout TerminalCanvas) {
+    func summary(_ parts: [(name: String, bytes: UInt64, color: UInt32)], rest: UInt64, title: String, note: String, words: String, action: (label: String, isEnabled: Bool, press: () -> Void), in card: Area, _ canvas: inout TerminalCanvas) {
         let inner = card.inset(3, 2), shown = parts.filter { $0.bytes > 0 }
         let slices = shown.map { ($0.bytes, $0.color) } + [(shown.isEmpty ? max(rest, 1) : rest, Orbit.line)]
         let ring = canvas.donut(slices, in: Area(x: inner.x, y: inner.y, width: inner.width, height: min(13, inner.height - 9)), ground: Orbit.card)
@@ -102,7 +99,7 @@ extension TerminalUI {
         self.button(action.label, "act", x: button.x, y: button.y, width: button.width, height: 3, isMain: true, isEnabled: action.isEnabled, on: &canvas, action: action.press)
     }
 
-    private func filterLine(_ query: String) -> [String] { isFiltering || !query.isEmpty ? ["Filter: \(query)\(isFiltering ? "▏" : "")"] : [] }
+    func filterLine(_ query: String) -> [String] { isFiltering || !query.isEmpty ? ["Filter: \(query)\(isFiltering ? "▏" : "")"] : [] }
 
     // MARK: Overview
 
@@ -165,7 +162,7 @@ extension TerminalUI {
         if let capacity = summary.capacity {
             // What the scan found by folder, everything else in use, and what is available.
             let found = summary.largest.enumerated().map { (bytes: $1.bytes, color: color($0)) }, rest = capacity.used - min(found.reduce(0) { $0 + $1.bytes }, capacity.used)
-            let note = capacity.purgeable == 0 ? [] : TerminalCanvas.wrap("macOS can free about \(capacity.purgeable.formattedBytes) more when it needs room. Not counted as available.", to: area.width - 4)
+            let note = capacity.purgeable == 0 ? [] : TerminalCanvas.wrap("\(Here.system) can free about \(capacity.purgeable.formattedBytes) more when it needs room. Not counted as available.", to: area.width - 4)
             let ring = canvas.donut(found + [(rest, 0x525863), (capacity.available, 0x26292f)], in: Area(x: area.x, y: area.y, width: area.width, height: area.height - note.count - 2), ground: Orbit.background, thickness: 0.3)
             for (index, line) in note.enumerated() { canvas.put(line, x: area.x + 2, y: ring.end + 1 + index, style: .dim) }
             let parts = capacity.available.formattedBytes.split(whereSeparator: \.isWhitespace)
@@ -219,7 +216,7 @@ extension TerminalUI {
         head(clean.headline, [clean.subheadline] + filterLine(clean.query), &area, &canvas)
         var rows: [TerminalRow] = []
         if !clean.inTrash.isEmpty {
-            rows.append(.header("In Trash", trailing: clean.inTrashBytes.formattedBytes))
+            rows.append(.header("In \(Here.trash)", trailing: clean.inTrashBytes.formattedBytes))
             rows += clean.inTrash.map { TerminalRow(mark: .trash, text: $0.name, style: .dim, trailing: $0.measurement.allocated.formattedBytes) }
             rows.append(.blank)
         }
@@ -243,146 +240,9 @@ extension TerminalUI {
         if rows.isEmpty {
             clean.isScanning ? message("Looking through caches, logs and build data…", "", area, &canvas)
                 : !clean.query.isEmpty ? message("No results for “\(clean.query)”", "", area, &canvas)
-                : message(clean.hasScanned ? "Your Mac is tidy" : "Nothing scanned yet", clean.hasScanned ? "No caches, logs or build data were found." : "Scan to see what can be cleaned.", buttons: [("Scan", "r")], area, &canvas)
+                : message(clean.hasScanned ? "Your \(Here.computer) is tidy" : "Nothing scanned yet", clean.hasScanned ? "No caches, logs or build data were found." : "Scan to see what can be cleaned.", buttons: [("Scan", "r")], area, &canvas)
         }
         draw(rows, pane: SidebarItem.clean.rawValue, in: area, on: &canvas)
-    }
-
-    // MARK: Uninstall
-
-    private func uninstall(_ given: Area, _ canvas: inout TerminalCanvas) {
-        var area = given
-        let model = model.uninstall
-        let width = min(max(area.width * 42 / 100, 26), 60), card = Area(x: area.x + width + 1, y: area.y, width: area.width - width - 1, height: area.height)
-        area.width = width
-        head("Uninstall", ["Show: \(model.filter.title) \(model.count(model.filter)) · Sort: \(model.sort.title)"] + filterLine(model.query), &area, &canvas)
-        var apps: [TerminalRow] = []
-        for section in model.sections {
-            if !apps.isEmpty { apps.append(.blank) }
-            apps.append(.header(section.kind.sectionTitle, trailing: "\(section.apps.count)"))
-            for app in section.apps {
-                let trailing = model.sort.usesDate ? app.dateAdded?.formatted(date: .abbreviated, time: .omitted) : model.sizes[app.url]?.formattedBytes
-                apps.append(TerminalRow(id: app.url.path, text: app.name, detail: app.version.map { "Version \($0)" } ?? "", trailing: trailing ?? "–", trailingStyle: .dim, url: app.url,
-                                        enter: { [weak self] in model.selectedApp = app.url; self?.isInDetail = true }))
-            }
-        }
-        // The selection can also come from a spotlight or the search.
-        if let selected = model.selectedApp { cursors[SidebarItem.uninstall.rawValue] = selected.path }
-        if apps.isEmpty { message(model.hasLoadedApps ? (model.appsError == nil ? model.filter.emptyTitle : "Couldn't list your apps") : "Finding apps…", model.appsError ?? "", area, &canvas) }
-        draw(apps, pane: SidebarItem.uninstall.rawValue, in: area, on: &canvas)
-
-        canvas.card(card, Orbit.card)
-        var detail = card.inset(2, 1)
-        guard let app = model.selected else { return message("Select an app", "See its size and everything it left behind before you remove it.", detail, &canvas) }
-        let plan = model.plan?.app.id == app.id ? model.plan : nil
-        var notes: [String] = []
-        if let note = model.agentNote, note.app == app.url { notes.append(note.text) }
-        if let blocker = plan?.blocker { notes.append(blocker) }
-        notes += plan?.notes ?? []
-        let title = detail.cut(1), chosen = model.chosenLeftovers, total = (plan?.appMeasurement.allocated ?? 0) + chosen.reduce(0) { $0 + $1.measurement.allocated }
-        let taken = canvas.put(app.name, x: title.x + 1, y: title.y, width: title.width - 2, style: .bold)
-        canvas.put(app.version ?? "", x: title.x + 2 + taken, y: title.y, width: title.width - taken - 3, style: .dim)
-        if app.kind == .builtIn { return message("Nothing to remove", "macOS keeps its own apps on a protected volume. You can hide \(app.name) from the Dock instead.", detail, &canvas) }
-        guard let plan else {
-            return message(model.planError == nil ? "Looking for what \(app.name) left behind…" : "Couldn't look for leftovers", model.planError ?? "", detail, &canvas)
-        }
-        let words = chosen.isEmpty ? "only the app" : "with \(chosen.count == 1 ? "1 item" : "\(chosen.count) items") it left behind"
-        if detail.height >= 24 {
-            _ = detail.cut(1)
-            canvas.size(total.formattedBytes, words, x: detail.x + 1, y: detail.y, width: detail.width - 2)
-            _ = detail.cut(4)
-        } else {
-            let line = detail.cut(2)
-            canvas.put("\(total.formattedBytes), \(words)", x: line.x + 1, y: line.y, width: line.width - 2, style: .dim)
-        }
-        for line in notes.flatMap({ TerminalCanvas.wrap($0, to: detail.width - 2) }).prefix(detail.height / 3) {
-            let next = detail.cut(1)
-            canvas.put(line, x: next.x + 1, y: next.y, style: .caution)
-        }
-        if !notes.isEmpty { _ = detail.cut(1) }
-        if model.canUninstall {
-            let isTall = detail.height >= 16, foot = detail.cutBottom(isTall ? 4 : 2)
-            button("Uninstall…", "act", x: foot.x + 1, y: foot.y + 1, width: isTall ? 20 : nil, height: isTall ? 3 : 1, isMain: true, on: &canvas) { model.beginUninstall() }
-        }
-        var rows: [TerminalRow] = plan.leftovers.isEmpty ? [TerminalRow(text: "No leftovers found. Only the app itself will move.", style: .dim)] : []
-        for evidence in LeftoverEvidence.sections(of: plan.leftovers) {
-            rows.append(.header(evidence.title))
-            rows += TerminalRow.note(evidence.explanation, indent: 0, width: detail.width - 5)
-            for leftover in plan.leftovers where leftover.evidence == evidence {
-                rows.append(TerminalRow(
-                    id: leftover.url.path, mark: !model.canUninstall || !model.canChoose(leftover) ? .unavailable : model.isChosen(leftover) ? .on : .off,
-                    text: leftover.url.lastPathComponent, detail: leftover.url.deletingLastPathComponent().displayPath, trailing: leftover.measurement.allocated.formattedBytes,
-                    url: leftover.url, space: { model.toggle([leftover.url]) }, enter: { model.toggle([leftover.url]) }
-                ))
-                let note = [leftover.needsAdministrator ? "Owned by the system: remove it in the app" : nil, model.note(for: leftover)].compactMap { $0 }.joined(separator: ". ")
-                if !note.isEmpty { rows += TerminalRow.note(note, indent: 3, style: .caution, width: detail.width - 5) }
-            }
-            rows.append(.blank)
-        }
-        draw(rows, pane: "uninstall-detail", in: detail, ground: Orbit.card, on: &canvas)
-    }
-
-    // MARK: Debloat
-
-    private func debloat(_ given: Area, _ canvas: inout TerminalCanvas) {
-        var area = given
-        let model = model.debloat
-        if !model.hasLoadedApps { return message("Finding Apple's apps…", "", area, &canvas) }
-        if let error = model.loadError { return message("Couldn't list your apps", error, area, &canvas) }
-        if let card = sideCard(&area, &canvas) {
-            let ticked = model.tickedRows, bytes = ticked.reduce(0) { $0 + model.selectedBytes($1) }, all = (model.apps + model.installers).reduce(0) { $0 + $1.total }
-            summary(
-                ticked.enumerated().map { ($1.app.name, model.selectedBytes($1), Orbit.branch($0)) }, rest: all - min(bytes, all), title: bytes.formattedBytes, note: ticked.count == 1 ? "1 app" : "\(ticked.count) apps",
-                words: model.footerText, action: ("Remove…", !ticked.isEmpty, { model.beginRemove() }), in: card, &canvas
-            )
-        } else {
-            foot(model.footerText, nil, &area, &canvas)
-        }
-        head("Debloat", ["Removes Apple's App Store apps and what they install. macOS's built-in apps are locked by macOS.", model.headline], &area, &canvas)
-        var rows: [TerminalRow] = []
-        for (title, apps) in [("Apple apps you can remove", model.apps), ("Installers", model.installers)] where !apps.isEmpty {
-            rows.append(.header(title))
-            for row in apps { rows += block(row, model, width: area.width - 5) }
-            rows.append(.blank)
-        }
-        if !model.locked.isEmpty {
-            rows.append(.header("Part of macOS (locked)", trailing: model.locked.reduce(0) { $0 + (model.lockedSizes[$1.url] ?? 0) }.formattedBytes))
-            rows += model.locked.map { TerminalRow(id: $0.url.path, mark: .unavailable, text: $0.name, style: .dim, detail: "Locked by macOS", trailing: model.lockedSizes[$0.url]?.formattedBytes ?? "–", trailingStyle: .dim, url: $0.url) }
-        }
-        draw(rows, pane: SidebarItem.debloat.rawValue, in: area, on: &canvas)
-    }
-
-    private func block(_ row: DebloatApp, _ model: DebloatModel, width: Int) -> [TerminalRow] {
-        let isTicked = model.isTicked(row), isOpen = model.expanded.contains(row.id)
-        let size = row.plan == nil ? (row.failure == nil ? "Measuring…" : "–")
-            : isTicked ? "\(model.selectedBytes(row).formattedBytes) selected of \(row.total.formattedBytes)" : "\(row.total.formattedBytes) on disk"
-        var rows = [TerminalRow(
-            id: row.id.path, mark: !model.canTick(row) ? .unavailable : isTicked ? .on : .off, text: "\(isOpen ? "▾" : "▸") \(row.app.name)", trailing: size, trailingStyle: isTicked ? .plain : .dim, url: row.app.url,
-            space: { model.setTicked(!isTicked, row) }, enter: { if isOpen { model.expanded.remove(row.id) } else { model.expanded.insert(row.id) } }
-        )]
-        if let reason = row.failure ?? row.plan?.blocker { rows += TerminalRow.note(reason, indent: 5, width: width) }
-        guard isOpen, let plan = row.plan else { return rows }
-        for leftover in plan.leftovers {
-            let isChosen = isTicked && model.isChosen(leftover, of: row)
-            rows.append(TerminalRow(
-                id: row.id.path + "\n" + leftover.url.path, mark: !isTicked || !model.canChoose(leftover) ? .unavailable : isChosen ? .on : .off,
-                text: leftover.url.lastPathComponent, detail: leftover.url.deletingLastPathComponent().displayPath, trailing: leftover.measurement.allocated.formattedBytes, trailingStyle: isChosen ? .plain : .dim, indent: 5,
-                url: leftover.url, space: { if isTicked { model.setChosen(!isChosen, leftover, of: row) } }
-            ))
-            let note = [leftover.needsAdministrator ? "Owned by the system: remove it in the app" : nil, model.note(for: leftover, of: row)].compactMap { $0 }.joined(separator: ". ")
-            if !note.isEmpty { rows += TerminalRow.note(note, indent: 8, style: .caution, width: width) }
-        }
-        if !row.runtimes.isEmpty {
-            let isChosen = isTicked && model.runtimesChosen(row)
-            rows.append(TerminalRow(
-                id: row.id.path + "\nruntimes", mark: !isTicked ? .unavailable : isChosen ? .on : .off, text: "Simulator runtimes (\(row.runtimes.map(\.name).joined(separator: ", ")))",
-                trailing: row.runtimeBytes.formattedBytes, trailingStyle: isChosen ? .plain : .dim, indent: 5, space: { if isTicked { model.setRuntimesChosen(!isChosen, row) } }
-            ))
-            let note = ["Deleted by Xcode's tool, not moved to the Trash.", DebloatModel.runtimeNote, model.runtimeNote(row).map { $0 + "." }].compactMap { $0 }.joined(separator: " ")
-            rows += TerminalRow.note(note, indent: 8, style: .caution, width: width)
-        }
-        for note in plan.notes { rows += TerminalRow.note(note, indent: 5, width: width) }
-        return rows
     }
 
     // MARK: History
@@ -391,23 +251,23 @@ extension TerminalUI {
         var area = given
         let history = model.history
         guard !history.entries.isEmpty else {
-            return message("Nothing removed yet", "Everything macontrol removes shows up here. Items moved to the Trash can be put back.", area, &canvas)
+            return message("Nothing removed yet", "Everything macontrol removes shows up here. Items moved to the \(Here.trash) can be put back.", area, &canvas)
         }
         if let card = sideCard(&area, &canvas) {
             func bytes(_ isCounted: (JournalEntry) -> Bool) -> UInt64 { history.entries.filter(isCounted).reduce(0) { $0 + $1.allocated } }
             let inner = card.inset(3, 2), parts = [
-                ("In the Trash", history.inTrashBytes, Orbit.accent), ("Deleted permanently", bytes(\.isPermanent), Orbit.danger), ("Put back", bytes(\.restored), 0x6b727f),
+                ("In the \(Here.trash)", history.inTrashBytes, Orbit.accent), ("Deleted permanently", bytes(\.isPermanent), Orbit.danger), ("Put back", bytes(\.restored), 0x6b727f),
             ]
             let ring = canvas.donut(parts.map { ($0.1, $0.2) }, in: Area(x: inner.x, y: inner.y, width: inner.width, height: min(13, inner.height - 5)), ground: Orbit.card)
             canvas.put(history.inTrashBytes.formattedBytes, centeredIn: inner, y: ring.middle, style: .bold)
-            canvas.put("in the Trash", centeredIn: inner, y: ring.middle + 1, style: .dim)
+            canvas.put("in the \(Here.trash)", centeredIn: inner, y: ring.middle + 1, style: .dim)
             for (index, part) in parts.enumerated() {
                 canvas.put("●", x: inner.x, y: ring.end + 1 + index, style: TerminalStyle(foreground: part.2))
                 canvas.put(part.0, x: inner.x + 2, y: ring.end + 1 + index, width: inner.width - 12)
                 canvas.put(part.1.formattedBytes, endingAt: inner.right, y: ring.end + 1 + index, style: .dim)
             }
         }
-        head("\(history.inTrashBytes.formattedBytes) in the Trash from Macontrol", ["Space comes back when you empty the Trash in Finder."], &area, &canvas)
+        head("\(history.inTrashBytes.formattedBytes) in the \(Here.trash) from Macontrol", ["Space comes back when you empty the \(Here.trash) in \(Here.fileManager)."], &area, &canvas)
         var rows: [TerminalRow] = []
         let name = SidebarItem.history.rawValue, open = cursors[name] ?? history.batches.first?.id.uuidString
         for batch in history.batches {
@@ -465,7 +325,7 @@ extension TerminalUI {
                 canvas.put(forecast.freeAfter.formattedBytes, centeredIn: inner, y: ring.middle, style: .bold)
                 canvas.put("free after", centeredIn: inner, y: ring.middle + 1, style: .dim)
                 y = ring.end + 1
-                for (title, words, color) in [("Now", "\(forecast.freeBefore.formattedBytes) free", nil), (forecast.isDone ? "In the Trash" : "This plan", forecast.planned.formattedBytes, Orbit.accent), ("After", "\(forecast.freeAfter.formattedBytes) at most", nil)] as [(String, String, UInt32?)] {
+                for (title, words, color) in [("Now", "\(forecast.freeBefore.formattedBytes) free", nil), (forecast.isDone ? "In the \(Here.trash)" : "This plan", forecast.planned.formattedBytes, Orbit.accent), ("After", "\(forecast.freeAfter.formattedBytes) at most", nil)] as [(String, String, UInt32?)] {
                     if let color { canvas.put("●", x: inner.x, y: y, style: TerminalStyle(foreground: color)) }
                     canvas.put(title, x: inner.x + 2, y: y, style: .dim)
                     canvas.put(words, endingAt: inner.right, y: y)
@@ -481,7 +341,7 @@ extension TerminalUI {
             }
             if agent.canDecide {
                 let width = inner.width - 12
-                button(width >= 17 ? "Move to Trash…" : "Move…", "act", x: inner.x, y: inner.bottom - 3, width: width, height: 3, isMain: true, isEnabled: !session.chosen.isEmpty, on: &canvas) { [weak self] in self?.approving = session }
+                button(width >= 17 ? "Move to \(Here.trash)…" : "Move…", "act", x: inner.x, y: inner.bottom - 3, width: width, height: 3, isMain: true, isEnabled: !session.chosen.isEmpty, on: &canvas) { [weak self] in self?.approving = session }
                 button("Decline", "decline", x: inner.right - 11, y: inner.bottom - 3, width: 11, height: 3, on: &canvas) { agent.decline() }
             }
         } else {

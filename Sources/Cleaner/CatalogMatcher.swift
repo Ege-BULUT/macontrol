@@ -1,5 +1,8 @@
+#if os(macOS)
 import Darwin
+#endif
 import Foundation
+import MacontrolCore
 
 struct CatalogMatch: Sendable, Hashable {
     var rule: CleanupRule
@@ -52,12 +55,34 @@ struct CatalogMatcher: Sendable {
         guard let real = Self.realPath(parent), real.compare(parent, options: .caseInsensitive) == .orderedSame else { return [] }
         let names = (try? FileManager.default.contentsOfDirectory(atPath: real)) ?? []
         let leaf = url.lastPathComponent
-        return names.sorted().filter { fnmatch(leaf, $0, FNM_CASEFOLD) == 0 }.map { URL(fileURLWithPath: real).appendingPathComponent($0) }
+        return names.sorted().filter { Self.matches(leaf, $0) }.map { URL(fileURLWithPath: real).appendingPathComponent($0) }
+    }
+
+    static func matches(_ pattern: String, _ name: String) -> Bool {
+        #if os(Windows)
+        // `*` alone: the catalog uses nothing else, and Windows has no fnmatch.
+        let parts = pattern.lowercased().split(separator: "*", omittingEmptySubsequences: false)
+        var rest = name.lowercased()[...]
+        guard parts.count > 1 else { return rest == parts[0] }
+        guard rest.hasPrefix(parts[0]) else { return false }
+        rest = rest.dropFirst(parts[0].count)
+        for part in parts.dropFirst().dropLast() where !part.isEmpty {
+            guard let found = rest.range(of: part) else { return false }
+            rest = rest[found.upperBound...]
+        }
+        return rest.hasSuffix(parts[parts.count - 1])
+        #else
+        return fnmatch(pattern, name, FNM_CASEFOLD) == 0
+        #endif
     }
 
     static func realPath(_ path: String) -> String? {
+        #if os(Windows)
+        return try? WindowsFile(path, followingLinks: true).path()
+        #else
         guard let resolved = realpath(path, nil) else { return nil }
         defer { free(resolved) }
         return String(cString: resolved)
+        #endif
     }
 }

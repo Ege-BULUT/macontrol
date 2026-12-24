@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
     case overview
@@ -35,8 +35,8 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// ⌘1-⌘7, in sidebar order.
-    var shortcut: KeyEquivalent {
-        KeyEquivalent(Character(String(Self.allCases.firstIndex(of: self)! + 1)))
-    }
+    #if os(Windows)
+    /// Uninstall and Debloat work from macOS app bundles.
+    public static let allCases: [SidebarItem] = [.overview, .diskMap, .clean, .history, .agent]
+    #endif
 }

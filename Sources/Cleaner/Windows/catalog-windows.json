@@ -1,0 +1,371 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "chrome-cache",
+      "title": "Chrome cache",
+      "category": "browsers",
+      "safety": "safe",
+      "paths": [
+        "~/AppData/Local/Google/Chrome/User Data/Default/Cache",
+        "~/AppData/Local/Google/Chrome/User Data/Default/Code Cache",
+        "~/AppData/Local/Google/Chrome/User Data/Default/GPUCache",
+        "~/AppData/Local/Google/Chrome/User Data/Profile 1/Cache",
+        "~/AppData/Local/Google/Chrome/User Data/Profile 1/Code Cache",
+        "~/AppData/Local/Google/Chrome/User Data/Profile 1/GPUCache",
+        "~/AppData/Local/Google/Chrome/User Data/Profile 2/Cache",
+        "~/AppData/Local/Google/Chrome/User Data/Profile 2/Code Cache",
+        "~/AppData/Local/Google/Chrome/User Data/Profile 2/GPUCache",
+        "~/AppData/Local/Google/Chrome/User Data/Profile 3/Cache",
+        "~/AppData/Local/Google/Chrome/User Data/Profile 3/Code Cache",
+        "~/AppData/Local/Google/Chrome/User Data/Profile 3/GPUCache"
+      ],
+      "owners": [
+        "chrome"
+      ],
+      "note": "Downloaded page resources and compiled scripts of the first four profiles. History, passwords and open tabs are beside them and are not touched. Skipped while Chrome is running."
+    },
+    {
+      "id": "edge-cache",
+      "title": "Edge cache",
+      "category": "browsers",
+      "safety": "safe",
+      "paths": [
+        "~/AppData/Local/Microsoft/Edge/User Data/Default/Cache",
+        "~/AppData/Local/Microsoft/Edge/User Data/Default/Code Cache",
+        "~/AppData/Local/Microsoft/Edge/User Data/Default/GPUCache",
+        "~/AppData/Local/Microsoft/Edge/User Data/Profile 1/Cache",
+        "~/AppData/Local/Microsoft/Edge/User Data/Profile 1/Code Cache",
+        "~/AppData/Local/Microsoft/Edge/User Data/Profile 1/GPUCache",
+        "~/AppData/Local/Microsoft/Edge/User Data/Profile 2/Cache",
+        "~/AppData/Local/Microsoft/Edge/User Data/Profile 2/Code Cache",
+        "~/AppData/Local/Microsoft/Edge/User Data/Profile 2/GPUCache",
+        "~/AppData/Local/Microsoft/Edge/User Data/Profile 3/Cache",
+        "~/AppData/Local/Microsoft/Edge/User Data/Profile 3/Code Cache",
+        "~/AppData/Local/Microsoft/Edge/User Data/Profile 3/GPUCache"
+      ],
+      "owners": [
+        "msedge"
+      ],
+      "note": "Downloaded page resources and compiled scripts of the first four profiles. History, passwords and open tabs are beside them and are not touched. Skipped while Edge is running, which it can do in the background."
+    },
+    {
+      "id": "brave-cache",
+      "title": "Brave cache",
+      "category": "browsers",
+      "safety": "safe",
+      "paths": [
+        "~/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Cache",
+        "~/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Code Cache",
+        "~/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/GPUCache",
+        "~/AppData/Local/BraveSoftware/Brave-Browser/User Data/Profile 1/Cache",
+        "~/AppData/Local/BraveSoftware/Brave-Browser/User Data/Profile 1/Code Cache",
+        "~/AppData/Local/BraveSoftware/Brave-Browser/User Data/Profile 1/GPUCache",
+        "~/AppData/Local/BraveSoftware/Brave-Browser/User Data/Profile 2/Cache",
+        "~/AppData/Local/BraveSoftware/Brave-Browser/User Data/Profile 2/Code Cache",
+        "~/AppData/Local/BraveSoftware/Brave-Browser/User Data/Profile 2/GPUCache",
+        "~/AppData/Local/BraveSoftware/Brave-Browser/User Data/Profile 3/Cache",
+        "~/AppData/Local/BraveSoftware/Brave-Browser/User Data/Profile 3/Code Cache",
+        "~/AppData/Local/BraveSoftware/Brave-Browser/User Data/Profile 3/GPUCache"
+      ],
+      "owners": [
+        "brave"
+      ],
+      "note": "Downloaded page resources and compiled scripts of the first four profiles. History, passwords and open tabs are beside them and are not touched. Skipped while Brave is running."
+    },
+    {
+      "id": "firefox-cache",
+      "title": "Firefox cache",
+      "category": "browsers",
+      "safety": "safe",
+      "paths": [
+        "~/AppData/Local/Mozilla/Firefox/Profiles/*"
+      ],
+      "owners": [
+        "firefox"
+      ],
+      "note": "The per-profile cache Firefox keeps under Local. The profiles themselves are under Roaming and are not touched."
+    },
+    {
+      "id": "npm-cache",
+      "title": "npm cache",
+      "category": "developer",
+      "safety": "safe",
+      "paths": [
+        "~/AppData/Local/npm-cache/_cacache/*"
+      ],
+      "owners": [
+        "npm"
+      ],
+      "note": "npm's content-addressed download cache. npm verifies and refills it on the next install."
+    },
+    {
+      "id": "yarn-cache",
+      "title": "Yarn cache",
+      "category": "developer",
+      "safety": "safe",
+      "paths": [
+        "~/AppData/Local/Yarn/Cache"
+      ],
+      "owners": [
+        "yarn"
+      ],
+      "note": "Yarn's global package cache. Projects using Plug'n'Play zero-installs keep their own copy."
+    },
+    {
+      "id": "pip-cache",
+      "title": "pip cache",
+      "category": "developer",
+      "safety": "safe",
+      "paths": [
+        "~/AppData/Local/pip/cache"
+      ],
+      "owners": [
+        "pip",
+        "pip3"
+      ],
+      "note": "Downloaded and built Python wheels. pip downloads them again when needed."
+    },
+    {
+      "id": "go-build-cache",
+      "title": "Go build cache",
+      "category": "developer",
+      "safety": "safe",
+      "paths": [
+        "~/AppData/Local/go-build"
+      ],
+      "owners": [
+        "go"
+      ],
+      "note": "Compiled Go packages. go build fills it again; the module cache in go is not touched."
+    },
+    {
+      "id": "nuget-http-cache",
+      "title": "NuGet download cache",
+      "category": "developer",
+      "safety": "safe",
+      "paths": [
+        "~/AppData/Local/NuGet/v3-cache"
+      ],
+      "owners": [
+        "nuget",
+        "dotnet",
+        "devenv"
+      ],
+      "note": "Lists and packages NuGet fetched from its servers. It fetches them again on the next restore."
+    },
+    {
+      "id": "nuget-packages",
+      "title": "NuGet packages",
+      "category": "developer",
+      "safety": "review",
+      "paths": [
+        "~/.nuget/packages/*"
+      ],
+      "owners": [
+        "nuget",
+        "dotnet",
+        "devenv",
+        "msbuild"
+      ],
+      "note": "Every package .NET projects restored. The next restore downloads them again, so builds need the network until then."
+    },
+    {
+      "id": "pnpm-store",
+      "title": "pnpm store",
+      "category": "developer",
+      "safety": "review",
+      "paths": [
+        "~/AppData/Local/pnpm/store/*"
+      ],
+      "owners": [
+        "pnpm"
+      ],
+      "note": "Every project installed with pnpm hard-links its packages from here, so little space may come back until those projects are gone. Global installs are not touched."
+    },
+    {
+      "id": "uv-cache",
+      "title": "uv cache",
+      "category": "developer",
+      "safety": "review",
+      "paths": [
+        "~/AppData/Local/uv/cache"
+      ],
+      "owners": [
+        "uv",
+        "uvx"
+      ],
+      "note": "Downloaded and built Python packages. uv downloads them again; environments linked to it keep their files, so less space may come back than shown."
+    },
+    {
+      "id": "gradle-caches",
+      "title": "Gradle caches",
+      "category": "developer",
+      "safety": "review",
+      "paths": [
+        "~/.gradle/caches/*"
+      ],
+      "owners": [
+        "gradle",
+        "java"
+      ],
+      "note": "Downloaded dependencies and build caches. The next build downloads everything again, which is slow offline."
+    },
+    {
+      "id": "maven-repository",
+      "title": "Maven repository",
+      "category": "developer",
+      "safety": "review",
+      "paths": [
+        "~/.m2/repository/*"
+      ],
+      "owners": [
+        "mvn",
+        "java"
+      ],
+      "note": "Downloaded artifacts. Artifacts you installed locally with mvn install exist only here."
+    },
+    {
+      "id": "cargo-registry",
+      "title": "Cargo registry",
+      "category": "developer",
+      "safety": "review",
+      "paths": [
+        "~/.cargo/registry/*"
+      ],
+      "owners": [
+        "cargo"
+      ],
+      "note": "Downloaded crate sources and the registry index. Cargo fetches them again; builds need the network until it has."
+    },
+    {
+      "id": "claude-old-versions",
+      "title": "Old Claude Code versions",
+      "category": "developer",
+      "safety": "review",
+      "paths": [
+        "~/.local/share/claude/versions/*"
+      ],
+      "owners": [],
+      "keepNewest": 2,
+      "note": "Claude Code keeps earlier versions of itself after an update. The two newest stay. If you pinned an older version, keep it."
+    },
+    {
+      "id": "claude-conversations",
+      "title": "Claude Code conversations",
+      "category": "developer",
+      "safety": "manual",
+      "paths": [
+        "~/.claude/projects/*"
+      ],
+      "owners": [
+        "claude"
+      ],
+      "note": "Session transcripts and memory, one folder per project. Not part of a clean: without them those sessions can't be resumed."
+    },
+    {
+      "id": "codex-conversations",
+      "title": "Codex conversations",
+      "category": "developer",
+      "safety": "manual",
+      "paths": [
+        "~/.codex/sessions/*"
+      ],
+      "owners": [
+        "codex"
+      ],
+      "note": "Session transcripts, one folder per year. Not part of a clean: without them those sessions can't be resumed."
+    },
+    {
+      "id": "playwright-browsers",
+      "title": "Playwright browsers",
+      "category": "developer",
+      "safety": "review",
+      "paths": [
+        "~/AppData/Local/ms-playwright/*"
+      ],
+      "owners": [
+        "playwright"
+      ],
+      "note": "Browsers Playwright downloaded for tests and agents. Tests fail until npx playwright install downloads them again."
+    },
+    {
+      "id": "puppeteer-browsers",
+      "title": "Puppeteer browsers",
+      "category": "developer",
+      "safety": "review",
+      "paths": [
+        "~/.cache/puppeteer/*"
+      ],
+      "owners": [
+        "puppeteer"
+      ],
+      "note": "Browsers Puppeteer downloaded. Scripts fail until npx puppeteer browsers install downloads them again."
+    },
+    {
+      "id": "huggingface-models",
+      "title": "Hugging Face downloads",
+      "category": "developer",
+      "safety": "review",
+      "paths": [
+        "~/.cache/huggingface/hub/*"
+      ],
+      "owners": [],
+      "note": "Models and datasets fetched from the Hub. They download again when used, which can take hours; private or deleted ones may not be there any more."
+    },
+    {
+      "id": "vscode-caches",
+      "title": "Visual Studio Code caches",
+      "category": "developer",
+      "safety": "review",
+      "paths": [
+        "~/AppData/Roaming/Code/Cache",
+        "~/AppData/Roaming/Code/CachedData",
+        "~/AppData/Roaming/Code/Code Cache",
+        "~/AppData/Roaming/Code/CachedExtensionVSIXs"
+      ],
+      "owners": [
+        "Code"
+      ],
+      "note": "Compiled scripts, page resources and downloaded extension packages. Settings, extensions and unsaved files are beside them and are not touched. Skipped while Code is running."
+    },
+    {
+      "id": "temporary-files",
+      "title": "Temporary files",
+      "category": "system",
+      "safety": "review",
+      "paths": [
+        "~/AppData/Local/Temp/*"
+      ],
+      "owners": [],
+      "minimumAgeDays": 7,
+      "note": "Left in your Temp folder and not changed for a week. Programs should not need them, but an installer waiting for a restart might."
+    },
+    {
+      "id": "crash-dumps",
+      "title": "Crash dumps",
+      "category": "logs",
+      "safety": "safe",
+      "paths": [
+        "~/AppData/Local/CrashDumps/*"
+      ],
+      "owners": [],
+      "minimumAgeDays": 7,
+      "note": "Memory of programs that crashed, saved for their developers. Not written to for a week."
+    },
+    {
+      "id": "shader-caches",
+      "title": "Graphics shader caches",
+      "category": "system",
+      "safety": "review",
+      "paths": [
+        "~/AppData/Local/D3DSCache/*",
+        "~/AppData/Local/NVIDIA/DXCache/*",
+        "~/AppData/Local/NVIDIA/GLCache/*",
+        "~/AppData/Local/AMD/DxCache/*"
+      ],
+      "owners": [],
+      "note": "Shaders your graphics driver compiled for games and apps. They are compiled again when needed, so the first start of a game can stutter."
+    }
+  ]
+}

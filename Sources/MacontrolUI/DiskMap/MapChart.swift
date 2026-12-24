@@ -81,7 +81,7 @@ struct MapChart: View {
         .accessibilityChildren {
             ForEach(Array(layout.topLevel), id: \.self) { index in
                 let element = layout.elements[index]
-                let label = MapGeometry.label(for: element, in: tree)
+                let label = DiskMapText.label(for: element, in: tree)
                 Rectangle()
                     .accessibilityLabel("\(label.name), \(label.size)")
                     .accessibilityAddTraits(.isButton)
@@ -139,7 +139,7 @@ struct MapTooltip: View {
     let focusBytes: UInt64
 
     var body: some View {
-        let label = MapGeometry.label(for: element, in: tree)
+        let label = DiskMapText.label(for: element, in: tree)
         VStack(alignment: .leading, spacing: 3) {
             Text(label.name).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
             Text("\(label.size) · \(DiskMapText.percent(element.bytes, of: focusBytes)) of this folder")

@@ -1,5 +1,8 @@
+#if os(macOS)
 import Darwin
+#endif
 import Foundation
+import MacontrolCore
 
 /// Sessions as files, `<id>.json` in a 0700 folder. Every change is read, changed and written under one lock, so a
 /// checkbox in the app and an agent adding an item never undo each other.
@@ -13,7 +16,7 @@ public struct SessionStore: Sendable {
     }
 
     public static var defaultFolder: URL {
-        URL.applicationSupportDirectory.appendingPathComponent("Macontrol/sessions")
+        Here.folder.appendingPathComponent("sessions")
     }
 
     public func save(_ session: AgentSession) throws {
@@ -21,7 +24,7 @@ public struct SessionStore: Sendable {
     }
 
     public func load(_ id: String) throws -> AgentSession {
-        guard AgentSession.isValid(id: id), let data = try? Data(contentsOf: url(id)),
+        guard AgentSession.isValid(id: id), let data = try? retryingWhileInUse({ try Data(contentsOf: url(id)) }),
               let session = try? Self.decoder.decode(AgentSession.self, from: data), session.id == id
         else { throw AgentError.noSuchSession(id) }
         return session
@@ -53,16 +56,21 @@ public struct SessionStore: Sendable {
 
     private func write(_ session: AgentSession) throws {
         guard AgentSession.isValid(id: session.id) else { throw AgentError.noSuchSession(session.id) }
-        try Self.encoder.encode(session).write(to: url(session.id), options: .atomic)
+        let data = try Self.encoder.encode(session)
+        try retryingWhileInUse { try data.write(to: url(session.id), options: .atomic) }
     }
 
     private func locked<T>(_ work: () throws -> T) throws -> T {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        #if os(Windows)
+        return try withFileLock(folder.appendingPathComponent(".lock"), work)
+        #else
         let fd = open(folder.appendingPathComponent(".lock").path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         defer { close(fd) }
         guard flock(fd, LOCK_EX) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         return try work()
+        #endif
     }
 
     static let encoder: JSONEncoder = {

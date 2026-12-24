@@ -1,4 +1,5 @@
 import AppKit
+import Cleaner
 import SwiftUI
 
 /// Shared look for every screen. Standard controls get Liquid Glass from the macOS 26 SDK on their
@@ -55,5 +56,51 @@ extension View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.background.secondary, in: .rect(cornerRadius: Theme.cornerRadius))
             .overlay(RoundedRectangle(cornerRadius: Theme.cornerRadius).strokeBorder(.separator.opacity(0.5)))
+    }
+}
+
+extension CleanupCategory {
+    var tint: Color {
+        switch self {
+        case .appCaches: .blue
+        case .logs: .teal
+        case .developer: .indigo
+        case .browsers: .orange
+        case .system: .pink
+        }
+    }
+}
+
+extension SafetyLevel {
+    var tint: Color {
+        switch self {
+        case .safe: .green
+        case .review: .orange
+        case .manual: .secondary
+        }
+    }
+
+    /// The badge's text; `tint` stays for its fill.
+    var textTint: Color {
+        switch self {
+        case .safe: Theme.successText
+        case .review: Theme.cautionText
+        case .manual: .secondary
+        }
+    }
+}
+
+/// A small coloured square with a symbol, like the category tiles in the sidebar of PureMac-style apps.
+struct IconTile: View {
+    let systemImage: String
+    let tint: Color
+    var size: CGFloat = 26
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: size * 0.5, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(tint.gradient, in: .rect(cornerRadius: size * 0.28))
     }
 }

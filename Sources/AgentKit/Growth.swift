@@ -1,4 +1,6 @@
+#if canImport(CryptoKit)
 import CryptoKit
+#endif
 import Foundation
 import MacontrolCore
 
@@ -31,7 +33,7 @@ public struct GrowthStore: Sendable {
     static let kept = 12
     let folder: URL
 
-    public init(folder: URL = URL.applicationSupportDirectory.appendingPathComponent("Macontrol/growth")) {
+    public init(folder: URL = Here.folder.appendingPathComponent("growth")) {
         self.folder = folder
     }
 
@@ -47,7 +49,7 @@ public struct GrowthStore: Sendable {
 
     /// Oldest first.
     public func history(of root: URL) -> [Snapshot] {
-        guard let data = try? Data(contentsOf: file(root)) else { return [] }
+        guard let data = try? retryingWhileInUse({ try Data(contentsOf: file(root)) }) else { return [] }
         return (try? SessionStore.decoder.decode([Snapshot].self, from: data)) ?? []
     }
 
@@ -58,7 +60,8 @@ public struct GrowthStore: Sendable {
         if let last = all.last, snapshot.date.timeIntervalSince(last.date) < 3600 { return }
         all.append(snapshot)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try SessionStore.encoder.encode(Array(all.suffix(Self.kept))).write(to: file(root), options: .atomic)
+        let data = try SessionStore.encoder.encode(Array(all.suffix(Self.kept)))
+        try retryingWhileInUse { try data.write(to: file(root), options: .atomic) }
     }
 
     /// Changes of at least `minimum` bytes, biggest first. A folder whose change is mostly one subfolder's is left out:
@@ -69,7 +72,7 @@ public struct GrowthStore: Sendable {
         }.filter { abs($0.delta) >= minimum }
         var explained = Set<String>()
         for change in all {
-            let parent = (change.path as NSString).deletingLastPathComponent
+            let parent = change.path.parentPath
             if let above = all.first(where: { $0.path == parent }), change.delta.signum() == above.delta.signum(),
                Double(abs(change.delta)) >= 0.8 * Double(abs(above.delta)) { explained.insert(parent) }
         }
@@ -77,7 +80,13 @@ public struct GrowthStore: Sendable {
     }
 
     private func file(_ root: URL) -> URL {
-        let name = SHA256.hash(data: Data(root.standardizedFileURL.path.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+        let path = Array(root.standardizedFileURL.path.utf8)
+        #if canImport(CryptoKit)
+        let name = SHA256.hash(data: path).prefix(8).map { String(format: "%02x", $0) }.joined()
+        #else
+        // FNV-1a. The name only has to tell the user's own folders apart.
+        let name = String(path.reduce(UInt64(0xcbf2_9ce4_8422_2325)) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }, radix: 16)
+        #endif
         return folder.appendingPathComponent(name + ".json")
     }
 }

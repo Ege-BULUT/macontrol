@@ -1,6 +1,5 @@
 import AgentKit
 import Cleaner
-import Darwin
 import Foundation
 import MacontrolCore
 import MacontrolUI
@@ -9,7 +8,11 @@ import ScanEngine
 
 // mctl: macontrol for agents and terminals. What it may do, and what only a person can: docs/AGENT-ACCESS.md.
 let shell = ProcessInfo.processInfo.environment
+#if os(Windows)
+prepareConsole()
+#else
 PrivilegedLauncher.scrubEnvironment()
+#endif
 
 let version = Bundle.enclosingApp.flatMap(Bundle.init(url:))?.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
 var words = Array(CommandLine.arguments.dropFirst())
@@ -41,7 +44,7 @@ case "help", "--help", "-h":
     } else {
         let width = commands.map(\.name.count).max()! + 2
         let list = commands.map { "  \($0.name.padding(toLength: width, withPad: " ", startingAt: 0))\($0.summary.prefix { $0 != "." })" }
-        print((["macontrol for agents and terminals. Everything goes to the Trash; nothing is deleted.", ""] + list + [
+        print((["macontrol for agents and terminals. Everything goes to the \(Here.trash); nothing is deleted.", ""] + list + [
             "  " + "tui".padding(toLength: width, withPad: " ", startingAt: 0) + "The app in your terminal; mctl tui <session> opens a plan",
             "  " + "mcp".padding(toLength: width, withPad: " ", startingAt: 0) + "Serve these commands to an MCP client over stdio", "",
             "Add --json for machine-readable output. mctl help <command> explains one.",
@@ -52,8 +55,11 @@ case "version", "--version":
 case "mcp":
     try await MCPServer(commands: commands, version: version).run()
 case "tui":
-    guard isatty(STDIN_FILENO) == 1, isatty(STDOUT_FILENO) == 1 else { fail("tui needs a terminal window of its own.", code: 64) }
+    #if os(Windows)
+    let trueColor = true
+    #else
     let trueColor = ["truecolor", "24bit"].contains(shell["COLORTERM"] ?? "")
+    #endif
     if let problem = await TerminalApp.run(session: words.first, service: service, trueColor: trueColor) { fail(problem, code: 1) }
 default:
     guard let command = commands.first(where: { $0.name == name }) else { fail("There is no command \"\(name)\". See mctl help.", code: 64) }

@@ -61,7 +61,7 @@ public final class HistoryModel {
         ) -> JournalEntry {
             JournalEntry(
                 batch: batch, date: Date(timeIntervalSince1970: 1_790_000_000 - minutesAgo * 60),
-                originalPath: path, trashedPath: permanent ? nil : "/Users/demo/.Trash/\((path as NSString).lastPathComponent)",
+                originalPath: path, trashedPath: permanent ? nil : "/Users/demo/.Trash/\(path.lastPathPart)",
                 identity: FileIdentity(device: 1, inode: UInt64(gigabytes * 1000)),
                 allocated: UInt64(gigabytes * 1_000_000_000), restored: restored, restorePoint: restorePoint,
                 asAdministrator: asAdministrator, agent: agent, reason: reason
@@ -107,7 +107,7 @@ struct HistoryBatch: Identifiable {
     var agent: String? { entries.lazy.compactMap(\.agent).first }
 
     var title: String {
-        let names = entries.map { ($0.originalPath as NSString).lastPathComponent }
+        let names = entries.map { $0.originalPath.lastPathPart }
         guard let first = names.first else { return "" }
         return names.count == 1 ? first : "\(first) and \(names.count - 1) more"
     }
@@ -122,12 +122,12 @@ struct HistoryBatch: Identifiable {
             parts.append("Deleted permanently · \(deleted.reduce(0) { $0 + $1.allocated }.formattedBytes) · can't be undone")
         }
         for entry in partlyDeleted {
-            parts.append(PermanentText.partlyDeleted(((entry.leftInTrash ?? "") as NSString).lastPathComponent).trimmingCharacters(in: ["."]))
+            parts.append(PermanentText.partlyDeleted((entry.leftInTrash ?? "").lastPathPart).trimmingCharacters(in: ["."]))
         }
         if !inTrash.isEmpty {
             let bytes = inTrash.reduce(0) { $0 + $1.allocated }.formattedBytes
             let partly = entries.contains(where: \.restored) ? "Partly put back. " : ""
-            parts.append("\(partly)In Trash, frees \(bytes) when emptied")
+            parts.append("\(partly)In \(Here.trash), frees \(bytes) when emptied")
         }
         return parts.isEmpty ? "Put back" : parts.joined(separator: ". ")
     }
@@ -135,8 +135,8 @@ struct HistoryBatch: Identifiable {
     /// "A restore point was made before this: …", with what rolling back costs (DESIGN-debloat section 1.5, r2: ux 6).
     var restorePointNote: String? {
         restorePoint.map {
-            "A restore point was made before this: \($0). Rolling back returns every file on this Mac to that moment; "
-                + "anything newer is lost. macOS may have removed it since. To roll back: macOS Recovery > Restore from Time Machine."
+            "A restore point was made before this: \($0). Rolling back returns every file on this \(Here.computer) to that moment; "
+                + "anything newer is lost. \(Here.system) may have removed it since. To roll back: macOS Recovery > Restore from Time Machine."
         }
     }
 
@@ -145,6 +145,6 @@ struct HistoryBatch: Identifiable {
         let count = ownedBySystem.count
         guard count > 0 else { return nil }
         return "\(count == 1 ? "1 item belongs" : "\(count) items belong") to the system, so History can't put \(count == 1 ? "it" : "them") back. "
-            + "\(count == 1 ? "It's" : "They're") in the Trash: drag \(count == 1 ? "it" : "them") back in Finder, which may ask for your administrator password."
+            + "\(count == 1 ? "It's" : "They're") in the \(Here.trash): drag \(count == 1 ? "it" : "them") back in \(Here.fileManager), which may ask for your administrator password."
     }
 }

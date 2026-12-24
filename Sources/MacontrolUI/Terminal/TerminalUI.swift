@@ -76,7 +76,7 @@ struct TerminalTarget {
     var wheel: ((TerminalMouse, Int) -> Void)?
 }
 
-/// The app's seven screens as text: same models, same order, same words. Draws into a canvas and answers to keys and
+/// The app's screens as text: same models, same order, same words. Draws into a canvas and answers to keys and
 /// the pointer.
 final class TerminalUI {
     typealias Area = TerminalArea
@@ -110,7 +110,7 @@ final class TerminalUI {
     private var lastTick = 0.0
     private var visited: SidebarItem?
     private var estimate: (key: CleanModel.EstimateKey, task: Task<Void, Never>)?
-    private var planTask: (app: URL?, task: Task<Void, Never>)?
+    var planTask: (app: URL?, task: Task<Void, Never>)?
     private let reducesMotion: Bool
 
     init(model: AppModel, reducesMotion: Bool = true) {
@@ -139,10 +139,7 @@ final class TerminalUI {
                 estimate?.task.cancel()
                 estimate = (key, Task { await model.clean.refreshEstimate() })
             }
-            if model.selection == .uninstall, planTask?.app != model.uninstall.selectedApp {
-                planTask?.task.cancel()
-                planTask = (model.uninstall.selectedApp, Task { await model.uninstall.loadPlan() })
-            }
+            if model.selection == .uninstall { loadPlanIfNeeded() }
         }
     }
 
@@ -165,12 +162,7 @@ final class TerminalUI {
         case .overview: model.refreshVolume()
         case .diskMap, .agent: break
         case .clean: Task { await model.clean.scanIfNeeded() }
-        case .uninstall:
-            Task {
-                await model.uninstall.loadApps()
-                await model.uninstall.measureAll()
-            }
-        case .debloat: Task { await model.debloat.load() }
+        case .uninstall, .debloat: Task { await loadApps(again: false) }
         case .history: Task { await model.history.reload() }
         }
     }
@@ -186,7 +178,8 @@ final class TerminalUI {
         switch key {
         case .character("q"): isDone = true
         case .character("?"): showsHelp = true
-        case .character(let digit) where "1"..."7" ~= digit: show(SidebarItem.allCases[digit.wholeNumberValue! - 1])
+        case .character(let digit) where "1"..."9" ~= digit:
+            if let screen = SidebarItem.allCases.dropFirst(digit.wholeNumberValue! - 1).first { show(screen) }
         case .up, .character("k"): move(-1)
         case .down, .character("j"): move(1)
         case .pageUp: move(-pageSize)
@@ -254,7 +247,7 @@ final class TerminalUI {
 
     private func type(_ key: TerminalKey) {
         func edit(_ change: (inout String) -> Void) {
-            if model.selection == .clean { change(&model.clean.query) } else { change(&model.uninstall.query) }
+            if model.selection == .clean { change(&model.clean.query) } else { editAppFilter(change) }
         }
         switch key {
         case .character(let character): edit { $0.append(character) }
@@ -269,8 +262,7 @@ final class TerminalUI {
         switch model.selection {
         case .overview, .diskMap: model.rescan()
         case .clean: Task { await model.clean.scan() }
-        case .uninstall: Task { await model.uninstall.rescan() }
-        case .debloat: Task { await model.debloat.rescan() }
+        case .uninstall, .debloat: Task { await loadApps(again: true) }
         case .history: Task { await model.history.reload() }
         case .agent: model.agent.reload()
         }
@@ -286,19 +278,13 @@ final class TerminalUI {
         case (.diskMap, .left), (.diskMap, .backspace): model.diskMap.goUp()
         case (.diskMap, .escape): model.diskMap.spotlight = nil
         case (.diskMap, .character("m")): model.diskMap.beginReview()
-        case (.clean, .character("/")), (.uninstall, .character("/")): isFiltering = true
+        case (.clean, .character("/")): isFiltering = true
         case (.clean, .character("a")):
             // The whole group the cursor is in.
             if let group = model.clean.groups.first(where: { $0.items.contains { $0.url == cursorRow?.url } }) {
                 model.clean.setAll(!group.cleanable.allSatisfy(model.clean.isChecked), in: group)
             }
         case (.clean, .character("m")): model.clean.beginReview()
-        case (.uninstall, .right), (.uninstall, .tab): isInDetail = model.uninstall.selected != nil
-        case (.uninstall, .left), (.uninstall, .backTab), (.uninstall, .escape): isInDetail = false
-        case (.uninstall, .character("f")): model.uninstall.filter = next(model.uninstall.filter)
-        case (.uninstall, .character("s")): model.uninstall.sort = next(model.uninstall.sort)
-        case (.uninstall, .character("m")): model.uninstall.beginUninstall()
-        case (.debloat, .character("m")): model.debloat.beginRemove()
         case (.history, .character("u")):
             if let id = cursorRow?.id.flatMap(UUID.init(uuidString:)), model.history.batches.first(where: { $0.id == id })?.canUndo == true {
                 Task { await model.history.undo(id) }
@@ -308,6 +294,7 @@ final class TerminalUI {
         case (.agent, .character("l")):
             if let item = model.agent.current?.items.first(where: { $0.path == cursorRow?.id }) { model.locate(item.url, item.card.why ?? item.card.effect) }
         case (.agent, .left), (.agent, .escape), (.agent, .backspace): model.agent.close()
+        case (.uninstall, _), (.debloat, _): pressInApps(key)
         default: break
         }
     }
@@ -334,7 +321,7 @@ final class TerminalUI {
 
     func setCursor(_ id: String?, in name: String) {
         cursors[name] = id
-        if name == SidebarItem.uninstall.rawValue { model.uninstall.selectedApp = lists[name]?.first { $0.id == id }?.url }
+        if name == SidebarItem.uninstall.rawValue { selectApp(lists[name]?.first { $0.id == id }?.url) }
         if name == SidebarItem.diskMap.rawValue { selectOnMap(id) }
     }
 
@@ -619,14 +606,15 @@ final class TerminalUI {
     }
 
     private var help: TerminalDialog {
+        let hasApps = SidebarItem.allCases.contains(.uninstall)
         let keys = [
-            ("1-7", "Switch screens"), ("↑ ↓ j k", "Move"), ("Space", "Tick or untick; on the Disk Map, add to the Discard Pile"), ("Return", "Open"),
-            ("← →", "Out of and into a folder or a list"), ("v", "Disk Map: Sunburst, Treemap or Cosmos"), ("m", "Move to the Trash or uninstall what is ticked; asks first"),
+            ("1-\(SidebarItem.allCases.count)", "Switch screens"), ("↑ ↓ j k", "Move"), ("Space", "Tick or untick; on the Disk Map, add to the Discard Pile"), ("Return", "Open"),
+            ("← →", "Out of and into a folder or a list"), ("v", "Disk Map: Sunburst, Treemap or Cosmos"), ("m", "Move \(hasApps ? "to the \(Here.trash) or uninstall what is ticked" : "what is ticked to the \(Here.trash)"); asks first"),
             ("u", "Put a History entry back"), ("d", "Agent: decline the plan. Disk Map: scan the startup disk"), ("h", "Scan your home folder"),
-            ("l", "Agent: show the item on the Disk Map"), ("/", "Filter Clean and Uninstall"), ("f s", "Uninstall: which apps, and their order"),
-            ("o", "Reveal in Finder"), ("r", "Scan again"), ("q", "Quit"),
+            ("l", "Agent: show the item on the Disk Map"), ("/", hasApps ? "Filter Clean and Uninstall" : "Filter Clean"),
+            ("o", "Reveal in \(Here.fileManager)"), ("r", "Scan again"), ("q", "Quit"),
             ("Mouse", "Click to choose and open, right click to tick, wheel to scroll or fly"),
-        ]
+        ] + (hasApps ? [("f s", "Uninstall: which apps, and their order")] : [])
         return TerminalDialog(
             title: "Keys", rows: keys.map { TerminalRow(text: $0.0.padding(toLength: 9, withPad: " ", startingAt: 0) + $0.1) }, onClose: { [weak self] in self?.showsHelp = false }
         )

@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import MacontrolCore
 
@@ -30,7 +29,7 @@ extension TerminalUI {
             canvas.put(words, x: area.x + 1, y: area.bottom - 1, width: area.width - 2, style: .caution)
             _ = area.cutBottom(1)
         } else if !map.trashed.isEmpty, area.height > 14 {
-            canvas.put("In Trash: \(DiskMapText.itemCount(map.trashed.count)), \(map.inTrashBytes.formattedBytes). Space returns when the Trash is emptied.", x: area.x + 1, y: area.bottom - 1, width: area.width - 2, style: .dim)
+            canvas.put("In \(Here.trash): \(DiskMapText.itemCount(map.trashed.count)), \(map.inTrashBytes.formattedBytes). Space returns when the \(Here.trash) is emptied.", x: area.x + 1, y: area.bottom - 1, width: area.width - 2, style: .dim)
             _ = area.cutBottom(1)
         }
 
@@ -133,7 +132,7 @@ extension TerminalUI {
             case .more(let count):
                 return TerminalRow(id: String(row.id), text: "\(count.formatted()) more", style: .dim, trailing: size, share: share, opensOnClick: true, enter: { map.showMoreRows() })
             case .folderEntries: return TerminalRow(text: "Folder entries", style: .dim, trailing: size, indent: 1)
-            case .inTrash(let item): return TerminalRow(mark: .trash, text: item.name, style: .dim, detail: "In Trash", trailing: size)
+            case .inTrash(let item): return TerminalRow(mark: .trash, text: item.name, style: .dim, detail: "In \(Here.trash)", trailing: size)
             }
         }
     }
@@ -172,7 +171,7 @@ extension TerminalUI {
             if let node {
                 let isStaged = map.pile.contains(node)
                 let width = button(isStaged ? "Take off pile" : "Discard Pile", "stage", x: buttons.x + 1, y: buttons.y, isMain: true, on: &canvas) { isStaged ? map.unstage(node) : map.stage(node) }
-                button("Finder", "finder", x: buttons.x + 2 + width, y: buttons.y, on: &canvas) { tree.url(of: node).revealInFinder() }
+                button("\(Here.fileManager)", "finder", x: buttons.x + 2 + width, y: buttons.y, on: &canvas) { tree.url(of: node).revealInFinder() }
             }
             for x in inner.x + 2..<inner.right - 2 { canvas.edge(x, buttons.y + 1, "─", Orbit.line) }
         }
@@ -354,7 +353,7 @@ extension TerminalUI {
             let (left, top, right, bottom) = edges(tile, nil), width = right - left - 3, lines = (bottom - top) / 2, isFolder = !element.children.isEmpty
             guard width >= 3, lines >= 1 else { continue }
             let style = TerminalStyle(foreground: Orbit.text(on: colors[index]), isBold: isFolder || index == chosen), x = area.x + left + 1, y = area.y + top / 2
-            let label = MapGeometry.label(for: element, in: tree), isStaged = element.node.map(model.diskMap.pile.contains) ?? false
+            let label = DiskMapText.label(for: element, in: tree), isStaged = element.node.map(model.diskMap.pile.contains) ?? false
             let quiet = TerminalStyle(foreground: Pixel.mix(style.foreground, colors[index], 0.25))
             let hasSize = isFolder && width > label.size.count + 6
             // A few letters and dots say nothing.

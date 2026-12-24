@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import MacontrolCore
 
@@ -197,5 +196,18 @@ extension ScanTree {
             node = parent(of: current)
         }
         return result.reversed()
+    }
+}
+
+nonisolated extension MapElement {
+    /// `node` is drawn as part of this "smaller items" element.
+    func holds(_ node: Int) -> Bool {
+        if case .smallerItems(_, let members) = item { members.contains(node) } else { false }
+    }
+}
+
+extension MapItem {
+    var isSmallerItems: Bool {
+        if case .smallerItems = self { true } else { false }
     }
 }

@@ -50,6 +50,8 @@ The guard is against mistakes: a confused agent, a wrong path, a stale plan. It 
 
 ## Setting it up
 
+On Windows the command is `mctl.exe` from the Windows zip, and the rules file is `%LOCALAPPDATA%\Macontrol\rules.txt`; the differences are in [WINDOWS.md](WINDOWS.md). On a Mac:
+
 ```sh
 ln -s /Applications/Macontrol.app/Contents/Helpers/mctl ~/.local/bin/mctl
 ```

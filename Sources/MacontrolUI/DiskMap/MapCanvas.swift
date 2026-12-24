@@ -42,7 +42,7 @@ struct MapFillLayer: View, Equatable {
             guard rect.width >= 40, rect.height >= (isContainer ? MapLayoutBuilder.headerHeight : 22) else { continue }
             let fill = MapPalette.rgb(branch: element.branch, depth: element.depth, dark: dark)
             let ink: Color = element.item.isSmallerItems ? .primary : (fill.prefersDarkText ? .black.opacity(0.82) : .white)
-            let label = MapGeometry.label(for: element, in: tree)
+            let label = DiskMapText.label(for: element, in: tree)
             let origin = CGPoint(x: rect.minX + 5, y: rect.minY + (isContainer ? 1.5 : 4))
             let width = rect.width - 10
             guard let name = fitted(label.name, font: isContainer ? headerFont : nameFont, color: ink, width: width, in: context) else { continue }
@@ -174,24 +174,8 @@ struct MapGeometry {
             return Path()
         }
     }
-
-    static func label(for element: MapElement, in tree: ScanTree) -> (name: String, size: String) {
-        switch element.item {
-        case .node(let node): (tree.name(of: node), element.bytes.formattedBytes)
-        case .smallerItems(_, let members): (DiskMapText.smallerItems(members.count), element.bytes.formattedBytes)
-        }
-    }
 }
 
-nonisolated extension MapElement {
-    /// `node` is drawn as part of this "smaller items" element.
-    func holds(_ node: Int) -> Bool {
-        if case .smallerItems(_, let members) = item { members.contains(node) } else { false }
-    }
-}
-
-extension MapItem {
-    var isSmallerItems: Bool {
-        if case .smallerItems = self { true } else { false }
-    }
+extension MapPalette.RGB {
+    var color: Color { Color(.sRGB, red: red / 255, green: green / 255, blue: blue / 255) }
 }

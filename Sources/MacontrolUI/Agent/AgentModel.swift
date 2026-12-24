@@ -158,7 +158,7 @@ extension AgentModel {
             AgentSession.Item(
                 path: "/Users/demo/" + path, identity: nil, bytes: UInt64(gigabytes * 1_000_000_000), rule: rule?.id, ruleTitle: rule?.title,
                 safety: safety, checked: checked,
-                card: AgentSession.ReasonCard(why: why, effect: effect, recovery: "Put it back from History until the Trash is emptied."),
+                card: AgentSession.ReasonCard(why: why, effect: effect, recovery: "Put it back from History until the \(Here.trash) is emptied."),
                 hold: hold, isBlocked: isBlocked
             )
         }

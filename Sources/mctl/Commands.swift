@@ -1,16 +1,19 @@
 import AgentKit
-import AppKit
 import Cleaner
 import Foundation
 import MacontrolCore
 import Safety
 import ScanEngine
+#if os(macOS)
 import Uninstaller
+#endif
 
 /// Every command. `service` is the real one in `main.swift`; tests hand in one that lives in a temporary folder.
 struct Commands: Sendable {
     let service: AgentService
+    #if os(macOS)
     var uninstaller: @Sendable () -> Uninstaller = { Uninstaller(engine: ScanEngine(), trash: TrashService()) }
+    #endif
     var growth = GrowthStore()
     var phone = PhoneQuestion()
     /// Opens a session in the app. Nil when no app that knows sessions is around.
@@ -22,18 +25,19 @@ struct Commands: Sendable {
     private static let agentName = Command.Parameter(name: "agent", help: "Your name, shown to the user and in History, such as \"Claude Code\"")
 
     var all: [Command] {
-        [status, scan, clean, projects, apps, leftovers, grew, plan, add, freeUp, sessions, session, show, spotlight, wait, apply, ask, undo, history, rules]
+        [status, scan, clean, projects] + installedApps + [grew, plan, add, freeUp, sessions, session, show, spotlight, wait, apply]
+            + (Self.canAskOnPhone ? [ask] : []) + [undo, history, rules]
     }
 
     // MARK: Looking
 
     private var status: Command {
         Command(name: "status", summary: "Free space, and whether macontrol can read everything. Start here.") { _ in
-            let volume = try VolumeSummary.of(URL(fileURLWithPath: "/System/Volumes/Data"))
+            let volume = try VolumeSummary.of(Here.startupDisk)
             let access = FullDiskAccess.probe()
             let isLimited = access != .granted
             var text = "\(volume.available.formattedBytes) free of \(volume.capacity.formattedBytes)"
-            if volume.purgeable > 0 { text += "; macOS can free about \(volume.purgeable.formattedBytes) more by itself" }
+            if volume.purgeable > 0 { text += "; \(Here.system) can free about \(volume.purgeable.formattedBytes) more by itself" }
             if isLimited { text += "\nFull Disk Access is off for this terminal, so some folders can't be read and sizes are lower bounds." }
             return Output(json: .object([
                 "available": .bytes(volume.available), "capacity": .bytes(volume.capacity), "purgeable": .bytes(volume.purgeable),
@@ -61,7 +65,7 @@ struct Commands: Sendable {
                     let flags = tree.flags(of: node)
                     var notes: [String] = []
                     if !flags.isDisjoint(with: [.unreadable, .incomplete]) { notes.append("not fully scanned") }
-                    if flags.contains(.systemProtected) { notes.append("protected by macOS") }
+                    if flags.contains(.systemProtected) { notes.append("protected by \(Here.system)") }
                     if flags.contains(.mountPoint) { notes.append("another volume, not counted") }
                     return (tree.url(of: node).path, tree.allocatedSize(of: node), flags.contains(.directory), notes)
                 }
@@ -78,7 +82,7 @@ struct Commands: Sendable {
     }
 
     private var clean: Command {
-        Command(name: "clean", summary: "What macontrol's catalog can clean: caches, logs, build data, old agent versions. Safe items may go to the Trash without asking; Review and Manual are for the user.", parameters: [
+        Command(name: "clean", summary: "What macontrol's catalog can clean: caches, logs, build data, old agent versions. Safe items may go to the \(Here.trash) without asking; Review and Manual are for the user.", parameters: [
             Parameter(name: "safety", help: "Only safe, review or manual"),
             Parameter(name: "limit", kind: .int, help: "How many to list (default 40)"),
         ]) { arguments in
@@ -119,41 +123,6 @@ struct Commands: Sendable {
         }
     }
 
-    private var apps: Command {
-        Command(name: "apps", summary: "Installed apps. To remove one, spotlight it: the user uninstalls it in the app.") { _ in
-            let apps = try await uninstaller().installedApps().sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            return Output(json: .array(apps.map {
-                .object(["name": .string($0.name), "path": .string($0.url.path), "id": $0.bundleIdentifier.map(JSON.string) ?? .null,
-                         "version": $0.version.map(JSON.string) ?? .null, "kind": .string($0.kind.rawValue)])
-            }), text: apps.map { "\($0.name)  \($0.version ?? "")  \($0.url.path)" }.joined(separator: "\n"))
-        }
-    }
-
-    private var leftovers: Command {
-        Command(name: "leftovers", summary: "What an app would leave behind, with the evidence for each item.", parameters: [
-            Parameter(name: "app", help: "Its name, bundle id or path", isPositional: true, isRequired: true),
-        ]) { arguments in
-            let wanted = arguments["app"]?.string ?? ""
-            let uninstaller = uninstaller()
-            let matches = try await uninstaller.installedApps().filter {
-                $0.name.caseInsensitiveCompare(wanted) == .orderedSame || $0.bundleIdentifier == wanted || $0.url.path == expand(wanted).path
-            }
-            guard let app = matches.first else { throw AgentError.usage("No installed app is called \"\(wanted)\". See mctl apps.") }
-            let plan = try await uninstaller.plan(for: app)
-            return Output(
-                json: .object([
-                    "app": .string(app.url.path), "bytes": .bytes(plan.appMeasurement.allocated), "blocker": plan.blocker.map(JSON.string) ?? .null,
-                    "leftovers": .array(plan.leftovers.map {
-                        .object(["path": .string($0.url.path), "bytes": .bytes($0.measurement.allocated), "evidence": .string($0.evidence.rawValue),
-                                 "note": $0.note.map(JSON.string) ?? .null, "needsAdministrator": .bool($0.needsAdministrator)])
-                    }),
-                ]),
-                text: table([(plan.appMeasurement.allocated, app.url.path)] + plan.leftovers.map { ($0.measurement.allocated, "\($0.url.path)  (\($0.evidence.rawValue)\($0.note.map { "; \($0)" } ?? ""))") })
-                    + (plan.blocker.map { "\n\($0)" } ?? "")
-            )
-        }
-    }
-
     private var grew: Command {
         Command(name: "grew", summary: "Folders that grew or shrank since an earlier look. The first run only takes the starting point.", parameters: [
             Parameter(name: "folder", help: "Folder to compare (default: your home)", isPositional: true),
@@ -183,7 +152,7 @@ struct Commands: Sendable {
     // MARK: Planning
 
     private var plan: Command {
-        Command(name: "plan", summary: "Make a plan: a list of items to move to the Trash, each with a reason. Nothing moves until apply, or until the user approves it on screen.", parameters: [
+        Command(name: "plan", summary: "Make a plan: a list of items to move to the \(Here.trash), each with a reason. Nothing moves until apply, or until the user approves it on screen.", parameters: [
             Parameter(name: "items", kind: .items, help: "Paths, each with your reason for the user"),
             Parameter(name: "rules", kind: .list, help: "Catalog rules to include whole, as named by clean"),
             Parameter(name: "safe", kind: .flag, help: "Include everything that may go without asking"),
@@ -316,7 +285,7 @@ struct Commands: Sendable {
     }
 
     private var apply: Command {
-        Command(name: "apply", summary: "Move what you may move alone to the Trash: checked Safe items, and what the user's rules allow. The rest stays in the plan for the user: show it. Can be undone.", parameters: [
+        Command(name: "apply", summary: "Move what you may move alone to the \(Here.trash): checked Safe items, and what the user's rules allow. The rest stays in the plan for the user: show it. Can be undone.", parameters: [
             Parameter(name: "session", help: "The plan's id", isPositional: true, isRequired: true),
         ], isReadOnly: false) { arguments in
             let session = try await service.apply(id(arguments), by: .agent)
@@ -362,7 +331,7 @@ struct Commands: Sendable {
     }
 
     private var undo: Command {
-        Command(name: "undo", summary: "Put back what a plan moved to the Trash.", parameters: [
+        Command(name: "undo", summary: "Put back what a plan moved to the \(Here.trash).", parameters: [
             Parameter(name: "session", help: "The plan's id", isPositional: true, isRequired: true),
         ], isReadOnly: false) { arguments in
             let session = try service.store.load(id(arguments))
@@ -392,7 +361,7 @@ struct Commands: Sendable {
         ]) { arguments in
             let entries = await service.trash.history().prefix(max(1, arguments["limit"]?.int ?? 30))
             return Output(json: .array(try entries.map { try JSON(encoding: $0) }), text: entries.isEmpty ? "Nothing removed yet." : table(entries.map {
-                ($0.allocated, "\($0.restored ? "put back" : $0.isPermanent ? "deleted" : "in Trash")  \($0.originalPath)\($0.agent.map { "  (\($0))" } ?? "")\($0.reason.map { ": \($0)" } ?? "")")
+                ($0.allocated, "\($0.restored ? "put back" : $0.isPermanent ? "deleted" : "in \(Here.trash)")  \($0.originalPath)\($0.agent.map { "  (\($0))" } ?? "")\($0.reason.map { ": \($0)" } ?? "")")
             }))
         }
     }
@@ -407,7 +376,7 @@ struct Commands: Sendable {
                 ]),
                 text: ([service.rulesURL.path] + rules.problems.map { "Problem: \($0)" } + rules.never.map { "never \($0)" } + rules.ask.map { "ask \($0)" }
                     + rules.allow.map { "allow \($0)" } + (rules.phone == nil ? [] : ["phone questions are on"])
-                    + (rules.never.isEmpty && rules.ask.isEmpty && rules.allow.isEmpty ? ["No rules: Safe items may go to the Trash without asking, the rest needs the user."] : [])).joined(separator: "\n")
+                    + (rules.never.isEmpty && rules.ask.isEmpty && rules.allow.isEmpty ? ["No rules: Safe items may go to the \(Here.trash) without asking, the rest needs the user."] : [])).joined(separator: "\n")
             )
         }
     }
@@ -432,7 +401,14 @@ struct Commands: Sendable {
     }
 
     /// `standardized`, not `standardizedFileURL`: that one drops /private, and the catalog's own paths keep it.
-    private func expand(_ path: String) -> URL { URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardized }
+    func expand(_ path: String) -> URL {
+        #if os(Windows)
+        let isInHome = path == "~" || path.hasPrefix("~/") || path.hasPrefix("~\\")
+        return URL(fileURLWithPath: isInHome ? FileManager.default.homeDirectoryForCurrentUser.path + path.dropFirst() : path).standardized
+        #else
+        return URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardized
+        #endif
+    }
 
     private func tree(_ folder: String?) async throws -> ScanTree {
         let root = folder.map(expand) ?? FileManager.default.homeDirectoryForCurrentUser
@@ -460,14 +436,14 @@ struct Commands: Sendable {
         }
         var text = "\(session.id)  \(session.state.rawValue)  \(session.title)\n" + table(session.items.map { item in
             let mark = switch item.status {
-            case .inTrash: "in Trash "
+            case .inTrash: "in \(Here.trash) "
             case .notMoved: "not moved"
             case .pending: item.checked ? "[x]      " : "[ ]      "
             }
             return (item.bytes, "\(mark) \(item.path)\((item.message ?? item.hold).map { "  (\($0))" } ?? "")")
         })
         if session.chosenBytes > 0 { text += "\nChecked: \(session.chosenBytes.formattedBytes)" }
-        if session.inTrashBytes > 0 { text += "\n\(session.inTrashBytes.formattedBytes) in the Trash. It comes back when the user empties the Trash; mctl undo \(session.id) puts it back." }
+        if session.inTrashBytes > 0 { text += "\n\(session.inTrashBytes.formattedBytes) in the \(Here.trash). It comes back when the user empties the \(Here.trash); mctl undo \(session.id) puts it back." }
         return Command.Output(
             json: .object([
                 "session": .string(session.id), "state": .string(session.state.rawValue), "title": .string(session.title), "items": .array(items),
@@ -476,7 +452,7 @@ struct Commands: Sendable {
         )
     }
 
-    private func table(_ rows: [(bytes: UInt64, text: String)]) -> String {
+    func table(_ rows: [(bytes: UInt64, text: String)]) -> String {
         rows.map { row in
             let size = row.bytes.formattedBytes
             return String(repeating: " ", count: max(0, 10 - size.count)) + size + "  " + row.text.printable
@@ -491,16 +467,5 @@ struct Commands: Sendable {
             throw AgentError.usage("\"\(text.printable)\" is not a size. Write it like 20GB.")
         }
         return UInt64(number * (match.2 == "MB" ? 1e6 : match.2 == "GB" ? 1e9 : 1e12))
-    }
-
-    /// The app this tool came with, else the installed one, if it knows `macontrol://` links.
-    static func openInApp(_ session: AgentSession, inBackground: Bool) async throws {
-        guard let app = Bundle.enclosingApp ?? NSWorkspace.shared.urlForApplication(toOpen: session.link) else {
-            throw AgentError.usage("The macontrol app is not installed, or is too old to show plans. The user can run: mctl tui \(session.id)")
-        }
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = !inBackground
-        configuration.addsToRecentItems = false
-        _ = try await NSWorkspace.shared.open([session.link], withApplicationAt: app, configuration: configuration)
     }
 }

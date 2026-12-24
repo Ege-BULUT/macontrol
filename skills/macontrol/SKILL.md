@@ -1,13 +1,13 @@
 ---
 name: macontrol
-description: Find what fills a Mac's disk and free space safely with macontrol's mctl command. Use when the user is out of disk space, asks what takes up space or what grew, wants caches, build data, node_modules, old agent versions, worktrees or an app's leftovers cleaned, or when a build, install or download fails with "No space left on device".
+description: Find what fills a Mac's or Windows PC's disk and free space safely with macontrol's mctl command. Use when the user is out of disk space, asks what takes up space or what grew, wants caches, build data, node_modules, old agent versions, worktrees or an app's leftovers cleaned, or when a build, install or download fails with "No space left on device".
 ---
 
 # macontrol
 
-`mctl` finds what can go and moves it to the Trash. It never deletes. Use it instead of `rm -rf`, `du` sweeps and cache-cleaning one-liners: it knows which caches are safe, which are in use, and it can put everything back.
+`mctl` finds what can go and moves it to the Trash (the Recycle Bin on Windows). It never deletes. Use it instead of `rm -rf`, `du` sweeps and cache-cleaning one-liners: it knows which caches are safe, which are in use, and it can put everything back.
 
-If `mctl` is not found, try `/Applications/Macontrol.app/Contents/Helpers/mctl`.
+If `mctl` is not found, try `/Applications/Macontrol.app/Contents/Helpers/mctl`. On Windows it is `mctl.exe`, wherever the user unpacked it.
 
 ## Rules
 

@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 
 /// Building, floor, flat and room: a doll's house cut open, where every box holds the boxes inside it.

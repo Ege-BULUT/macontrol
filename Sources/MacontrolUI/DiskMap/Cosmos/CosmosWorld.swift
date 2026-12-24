@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 
 /// One planet as a flat map: which piece of land belongs to which folder, down to the countries. The globe, the

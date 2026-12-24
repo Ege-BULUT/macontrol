@@ -29,3 +29,10 @@ public struct AppCommands: Commands {
         }
     }
 }
+
+extension SidebarItem {
+    /// ⌘1-⌘7, in sidebar order.
+    var shortcut: KeyEquivalent {
+        KeyEquivalent(Character(String(Self.allCases.firstIndex(of: self)! + 1)))
+    }
+}

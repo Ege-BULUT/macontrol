@@ -1,4 +1,6 @@
+#if os(macOS)
 import Darwin
+#endif
 import Foundation
 import MacontrolCore
 
@@ -74,6 +76,19 @@ struct TrashJournal {
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
         )
+        #if os(Windows)
+        // The folder is in the user's own AppData, which Windows keeps from other accounts.
+        if !FileManager.default.fileExists(atPath: url.path) { try Data().write(to: url, options: .withoutOverwriting) }
+        let handle = try retryingWhileInUse { try FileHandle(forUpdating: url) }
+        let size = try handle.seekToEnd()
+        if size > 0 {
+            try handle.seek(toOffset: size - 1)
+            let isTorn = try handle.read(upToCount: 1) != Data([0x0A])
+            try handle.seekToEnd()
+            if isTorn { try handle.write(contentsOf: Data([0x0A])) }
+        }
+        return handle
+        #else
         let fd = open(url.path, O_RDWR | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
@@ -84,6 +99,7 @@ struct TrashJournal {
             try handle.write(contentsOf: Data([0x0A]))
         }
         return handle
+        #endif
     }
 
     static func append(_ entry: JournalEntry, to handle: FileHandle) throws {
@@ -96,7 +112,7 @@ struct TrashJournal {
     /// Trash entries newest first, each marked restored when a later restore line names it.
     /// A line that does not decode (the torn tail of a crash) is skipped.
     func entries() -> [JournalEntry] {
-        guard let data = try? Data(contentsOf: url) else { return [] }
+        guard let data = try? retryingWhileInUse({ try Data(contentsOf: url) }) else { return [] }
         var entries: [JournalEntry] = []
         var indexByMove: [String: Int] = [:]
         for line in data.split(separator: 0x0A) {

@@ -1,4 +1,5 @@
 import Foundation
+import MacontrolCore
 import Safety
 import ScanEngine
 
@@ -86,7 +87,7 @@ struct RemovalSupport {
     /// Whether a restore point covers the item: it is on the startup disk.
     var isOnStartupDisk: (URL) -> Bool = { RemovalSupport.isOnStartupDisk($0) }
     /// Available bytes on the startup disk, where `tmutil` makes the restore point; nil when unreadable.
-    var startupAvailable: () -> UInt64? = { try? VolumeSummary.of(URL(fileURLWithPath: "/System/Volumes/Data")).available }
+    var startupAvailable: () -> UInt64? = { try? VolumeSummary.of(Here.startupDisk).available }
     /// Why an item goes to the Trash even in permanent mode (D4), or nil: Safety's own rule, the one the delete follows.
     var trashOnlyReason: (URL) -> String? = { ProtectedPaths.trashOnlyReason(for: $0) }
 
@@ -101,7 +102,11 @@ struct RemovalSupport {
 
     /// `VolumeSummary.available` of each distinct volume the items' folders are on.
     nonisolated static func availableSpace(holding urls: [URL]) -> UInt64? {
+        #if os(Windows)
+        let volumes = Set(urls.map { URL(fileURLWithPath: $0.path.prefix(2) + "/") })
+        #else
         let volumes = Set(urls.compactMap { try? $0.deletingLastPathComponent().resourceValues(forKeys: [.volumeURLKey]).volume })
+        #endif
         let readings = volumes.compactMap { try? VolumeSummary.of($0).available }
         return readings.isEmpty ? nil : readings.reduce(0, +)
     }
@@ -109,7 +114,11 @@ struct RemovalSupport {
     /// The item's folder is on the startup disk. Firmlinked paths (/Users, /Applications, /Library) are, and an
     /// external or disk-image volume is not. Unreadable counts as not: the box then stays off.
     nonisolated static func isOnStartupDisk(_ url: URL) -> Bool {
+        #if os(Windows)
+        url.path.prefix(2) == Here.root.path.prefix(2)
+        #else
         (try? url.deletingLastPathComponent().resourceValues(forKeys: [.volumeIsRootFileSystemKey]))?.volumeIsRootFileSystem == true
+        #endif
     }
 
     /// Makes the restore point the confirmation at `path` asks for, showing progress there, and returns that

@@ -32,7 +32,7 @@ public struct AgentService: Sendable {
         store: SessionStore = SessionStore(), cleaner: Cleaner, engine: ScanEngine = ScanEngine(), trash: TrashService = TrashService(),
         rulesURL: URL = AgentRules.defaultURL, home: URL = FileManager.default.homeDirectoryForCurrentUser,
         refusal: @escaping @Sendable (URL) -> RefusalReason? = { ProtectedPaths.refusal(for: $0) },
-        volume: @escaping @Sendable () -> VolumeSummary? = { try? VolumeSummary.of(URL(fileURLWithPath: "/System/Volumes/Data")) }
+        volume: @escaping @Sendable () -> VolumeSummary? = { try? VolumeSummary.of(Here.startupDisk) }
     ) {
         self.store = store
         self.cleaner = cleaner
@@ -79,7 +79,7 @@ public struct AgentService: Sendable {
         )
     }
 
-    static let recovery = "Put it back from History until the Trash is emptied."
+    static let recovery = "Put it back from History until the \(Here.trash) is emptied."
 
     /// Plan items for paths an agent names. The catalog's rule wins where one matches; any other path needs a person.
     public func items(for proposals: [Proposal]) async throws -> [AgentSession.Item] {
@@ -242,12 +242,12 @@ public struct AgentService: Sendable {
     static func words(_ reason: RefusalReason) -> String {
         switch reason {
         case .protectedLocation(let place): "macontrol never removes \(place)"
-        case .systemProtected: "Protected by macOS"
-        case .locked: "Locked in Finder"
-        case .holdsLocked(let item): "Holds \(item), which is locked in Finder"
+        case .systemProtected: "Protected by \(Here.system)"
+        case .locked: "Locked in \(Here.fileManager)"
+        case .holdsLocked(let item): "Holds \(item), which is locked in \(Here.fileManager)"
         case .identityChanged: "It changed since the plan was made"
         case .missing: "Already gone"
-        case .needsCloudConfirmation: "In iCloud: remove it in Finder, since it goes from every device"
+        case .needsCloudConfirmation: "In \(Here.cloud): remove it in \(Here.fileManager), since it goes from every device"
         case .needsAdministrator: "Needs an administrator: remove it in the app"
         case .notImplemented: "Not available here"
         }

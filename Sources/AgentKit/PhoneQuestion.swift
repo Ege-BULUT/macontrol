@@ -1,6 +1,5 @@
 import Foundation
 import MacontrolCore
-import os
 
 /// Asks the user on their phone through OpenCommunicate, only when their rules file names a recipient.
 ///
@@ -9,7 +8,7 @@ import os
 public struct PhoneQuestion: Sendable {
     public enum Answer: Sendable, Hashable { case approved, declined, none }
 
-    static let approve = "Move to Trash"
+    static let approve = "Move to \(Here.trash)"
     static let decline = "Don't"
     /// `(phone, message, timeout)` to the JSON opencom prints, nil when nobody answered.
     var send: @Sendable (AgentRules.Phone, String, Int) async throws -> Data?
@@ -32,10 +31,10 @@ public struct PhoneQuestion: Sendable {
 
     static func message(for session: AgentSession) -> String {
         let items = session.chosen
-        var lines = ["\(session.agent) wants to move \(items.count) item\(items.count == 1 ? "" : "s") (\(session.chosenBytes.formattedBytes)) to the Trash on your Mac:"]
+        var lines = ["\(session.agent) wants to move \(items.count) item\(items.count == 1 ? "" : "s") (\(session.chosenBytes.formattedBytes)) to the \(Here.trash) on your \(Here.computer):"]
         lines += items.prefix(12).map { "- \($0.name) (\($0.ruleTitle ?? "not in the catalog"), \($0.bytes.formattedBytes))" }
         if items.count > 12 { lines.append("- and \(items.count - 12) more") }
-        lines.append("You can put them back from History until the Trash is emptied.")
+        lines.append("You can put them back from History until the \(Here.trash) is emptied.")
         return lines.map(\.printable).joined(separator: "\n")
     }
 
@@ -45,6 +44,10 @@ public struct PhoneQuestion: Sendable {
 
     /// The one tool AgentKit starts: the path from the user's rules file, an argument array, no shell.
     static func run(_ phone: AgentRules.Phone, message: String, timeout: Int, path: String) async throws -> Data? {
+        #if os(Windows)
+        // There opencom is a .cmd file, and cmd.exe would read file names in the message as commands.
+        throw AgentError.usage("Asking on a phone does not work on Windows yet. The user can decide in mctl tui.")
+        #else
         let process = Process()
         process.executableURL = phone.executable
         process.arguments = arguments(phone, message: message, timeout: timeout)
@@ -69,5 +72,6 @@ public struct PhoneQuestion: Sendable {
                 continuation.resume(throwing: error)
             }
         }
+        #endif
     }
 }

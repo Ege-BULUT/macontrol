@@ -1,4 +1,7 @@
+#if os(macOS)
 import AppKit
+#endif
+import Foundation
 import MacontrolCore
 import Observation
 
@@ -18,7 +21,7 @@ public final class AccessModel {
     public init(
         status: FullDiskAccess,
         probe: @escaping () -> FullDiskAccess = { FullDiskAccess.probe() },
-        openURL: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }
+        openURL: @escaping (URL) -> Bool = AccessModel.open
     ) {
         self.status = status
         self.probe = probe
@@ -29,7 +32,7 @@ public final class AccessModel {
     public var isLimited: Bool { status != .granted }
 
     public var skippedFolders: String {
-        ListFormatter.localizedString(byJoining: FullDiskAccess.foldersSkippedWithout)
+        FullDiskAccess.foldersSkippedWithout.formatted()
     }
 
     func refresh() {
@@ -68,17 +71,11 @@ public final class AccessModel {
         isOnboardingPresented = true
     }
 
-    /// Automatic registration in the FDA list is not guaranteed (P8), so the user may need to add the app by hand.
-    func revealApp() {
-        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-    }
-
-    func relaunch() {
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { app, _ in
-            guard app != nil else { return }
-            Task { @MainActor in NSApp.terminate(nil) }
-        }
+    public nonisolated static func open(_ url: URL) -> Bool {
+        #if os(macOS)
+        NSWorkspace.shared.open(url)
+        #else
+        false
+        #endif
     }
 }

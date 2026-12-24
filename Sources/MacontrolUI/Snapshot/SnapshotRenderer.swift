@@ -20,8 +20,9 @@ public enum SnapshotRenderer {
         var isReady: () -> Bool = { true }
     }
 
-    static func screen(_ item: SidebarItem, suffix: String = "", size: CGSize) -> Shot {
+    static func screen(_ item: SidebarItem, map: MapStyle = .sunburst, suffix: String = "", size: CGSize) -> Shot {
         let model = AppModel.demo(selection: item)
+        model.diskMap.style = map
         return Shot(name: item.rawValue + suffix, view: AnyView(RootView(model: model)), size: size,
                     isReady: { item != .diskMap || model.diskMap.layout != nil })
     }
@@ -40,6 +41,8 @@ public enum SnapshotRenderer {
         + SidebarItem.allCases.map { screen($0, suffix: "-small", size: RootView.minimumSize) }
         + [
             Shot(name: "overview-limited", view: AnyView(RootView(model: .demo(fullDiskAccess: .denied))), size: windowSize),
+            screen(.diskMap, map: .treemap, suffix: "-treemap", size: windowSize),
+            screen(.diskMap, map: .cosmos, suffix: "-cosmos", size: windowSize),
             spotlight,
             Shot(name: "onboarding", view: AnyView(OnboardingSheet(access: .demo())), size: nil),
             Shot(name: "onboarding-relaunch", view: AnyView(OnboardingSheet(access: .demo(returnedFromSettings: true))), size: nil),

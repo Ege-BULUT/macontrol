@@ -34,6 +34,7 @@ swift test --skip-build --filter '^SafetyTests\.'      # one target; run several
 | `Uninstaller` | Apps, leftovers, Apple's optional apps |
 | `AgentKit` | Plans, the user's rules, what grew |
 | `mctl` | Commands and MCP server, from one table in `Commands.swift` |
+| `*/Windows` | The Windows half of a module, left out on macOS ([docs/WINDOWS.md](docs/WINDOWS.md)) |
 | `MacontrolUI` | The app's screens and models; `Terminal/` draws the same models as text |
 
 ## Changes

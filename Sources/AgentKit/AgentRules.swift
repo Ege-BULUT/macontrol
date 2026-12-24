@@ -1,5 +1,6 @@
 import Cleaner
 import Foundation
+import MacontrolCore
 
 /// The user's standing answers for agents: a text file, one rule per line.
 ///
@@ -34,13 +35,13 @@ public struct AgentRules: Sendable, Hashable {
     private let home: URL
 
     public static var defaultURL: URL {
-        URL.applicationSupportDirectory.appendingPathComponent("Macontrol/rules.txt")
+        Here.folder.appendingPathComponent("rules.txt")
     }
 
     /// What a new rules file starts with: only comments, so it changes nothing.
     public static let template = """
-    # What agents may do on this Mac through macontrol. One rule per line; # starts a comment.
-    # Without rules: agents move Safe items to the Trash by themselves and ask you about the rest.
+    # What agents may do on this \(Here.computer) through macontrol. One rule per line; # starts a comment.
+    # Without rules: agents move Safe items to the \(Here.trash) by themselves and ask you about the rest.
     #
     # never ~/projects            nothing in this folder, even if you approve it by mistake
     # ask user-app-caches         always ask me about this catalog rule
@@ -56,7 +57,7 @@ public struct AgentRules: Sendable, Hashable {
         from url: URL = AgentRules.defaultURL, catalog: CleanupCatalog, home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> AgentRules {
         do {
-            return AgentRules(text: try String(contentsOf: url, encoding: .utf8), catalog: catalog, home: home)
+            return AgentRules(text: try retryingWhileInUse { try String(contentsOf: url, encoding: .utf8) }, catalog: catalog, home: home)
         } catch CocoaError.fileReadNoSuchFile {
             return AgentRules(text: "", catalog: catalog, home: home)
         } catch {
@@ -70,14 +71,17 @@ public struct AgentRules: Sendable, Hashable {
     public init(text: String, catalog: CleanupCatalog, home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         self.home = home
         let safety = Dictionary(catalog.rules.map { ($0.id, $0.safety) }, uniquingKeysWith: { first, _ in first })
-        for (index, raw) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+        for (index, raw) in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).enumerated() {
             // A comment starts a line or follows a space: "#" also appears in names (ege#7779).
             let line = raw.replacing(/(^|\s)#.*/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
             if line.isEmpty { continue }
             let words = line.split(maxSplits: 1, whereSeparator: \.isWhitespace).map(String.init)
-            let subject = words.count == 2 ? words[1].trimmingCharacters(in: .whitespaces) : ""
+            var subject = words.count == 2 ? words[1].trimmingCharacters(in: .whitespaces) : ""
+            #if os(Windows)
+            subject = subject.replacingOccurrences(of: "\\", with: "/")
+            #endif
             func problem(_ text: String) { problems.append("line \(index + 1): \(text)") }
-            let isPath = subject.hasPrefix("/") || subject.hasPrefix("~/") || subject == "~"
+            let isPath = Here.isAbsolute(subject) || subject.hasPrefix("~/") || subject == "~"
             switch words[0] {
             case "never", "ask":
                 guard isPath || safety[subject] != nil else { problem("\"\(subject)\" is not a folder or a rule name"); continue }
@@ -104,7 +108,7 @@ public struct AgentRules: Sendable, Hashable {
         if let hit = never.first(where: { $0 == rule || Self.contains($0, target) || Self.contains(target, $0) }) {
             return .never("Your rules say never: \(hit)")
         }
-        if safety == .manual { return .never("Manual: remove it yourself in Finder") }
+        if safety == .manual { return .never("Manual: remove it yourself in \(Here.fileManager)") }
         if let hit = ask.first(where: { $0 == rule || Self.contains($0, target) || Self.contains(target, $0) }) {
             return .person("Your rules say ask: \(hit)")
         }
@@ -129,25 +133,28 @@ public struct AgentRules: Sendable, Hashable {
     }
 
     private static func contains(_ folder: String, _ path: String) -> Bool {
-        guard folder.hasPrefix("/") else { return false }
-        return path == folder || path.hasPrefix(folder == "/" ? "/" : folder + "/")
+        guard Here.isAbsolute(folder) else { return false }
+        return path == folder || path.hasPrefix(folder.hasSuffix("/") ? folder : folder + "/")
     }
 
     /// One spelling per place: links resolved as far as the path exists, the Data volume's own prefix dropped, case
     /// ignored as the disk does.
     static func canonical(_ url: URL) -> String {
-        var existing = url.standardizedFileURL
+        var path = url.standardizedFileURL.path
         var rest: [String] = []
-        while existing.path != "/", !FileManager.default.fileExists(atPath: existing.path) {
-            rest.insert(existing.lastPathComponent, at: 0)
-            existing.deleteLastPathComponent()
+        while path != "/", !path.parentPath.isEmpty, !FileManager.default.fileExists(atPath: path) {
+            rest.insert(path.lastPathPart, at: 0)
+            path = path.parentPath
         }
-        var path = existing.path
+        #if os(Windows)
+        path = (try? WindowsFile(path, followingLinks: true).path()) ?? path
+        #else
         if let real = realpath(path, nil) {
             path = String(cString: real)
             free(real)
         }
-        for name in rest { path += (path == "/" ? "" : "/") + name }
+        #endif
+        for name in rest { path += (path.hasSuffix("/") ? "" : "/") + name }
         let data = "/System/Volumes/Data/"
         if path.hasPrefix(data) { path = "/" + path.dropFirst(data.count) }
         return path.precomposedStringWithCanonicalMapping.lowercased()
