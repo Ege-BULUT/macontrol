@@ -4,6 +4,10 @@ The Android app has the Mac app's sections, made for a phone: Overview, Disk Map
 
 It needs Android 11 or later.
 
+## Install
+
+Download `macontrol-android-<version>.apk` from the [releases](https://github.com/Ege-BULUT/macontrol/releases) and open it on the phone. Android can lock "Usage access" for apps that come from outside a store: the switch is then grey and says "Controlled by Restricted Setting". Tap macontrol's name above it, then ⋮, then "Allow restricted settings".
+
 ## What works
 
 | | macOS | Android |

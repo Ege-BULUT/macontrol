@@ -138,7 +138,9 @@ Setup and exact limits: [docs/AGENT-ACCESS.md](docs/AGENT-ACCESS.md). For agents
 
 The same sections, made for a phone: the three Disk Map views with their flights, Clean, Uninstall with leftovers, Debloat, History with undo, and plans from an agent on your computer. It asks for no internet permission.
 
-Android sets some limits: no app may look inside another app's private storage or remove what came with the phone. What works instead is in [docs/ANDROID.md](docs/ANDROID.md). There is no download yet; build it from [`android/`](android).
+Android sets some limits: no app may look inside another app's private storage or remove what came with the phone. What works instead is in [docs/ANDROID.md](docs/ANDROID.md).
+
+**[Download for Android](https://github.com/Ege-BULUT/macontrol/releases/download/android-v0.3.0/macontrol-android-0.3.0.apk)** (0.3.0 preview, Android 11 or later) · [How to install it](https://macontrol.vercel.app/docs/android.html)
 
 ### Hardcore mode
 
@@ -301,7 +303,7 @@ How the pieces fit together, and why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 - [x] Admin removals through a privileged helper (0.2.0; the real root run is still to be verified)
 - [x] Removing Apple's optional apps and their content libraries (0.2.0)
 - [x] A stable signature, so Full Disk Access survives updates (0.2.0)
-- [ ] 0.3.0: macontrol on Android; it runs on an emulator, a real phone comes next
+- [x] macontrol on Android (Android 0.3.0; tried on an emulator so far, real phones come next)
 - [ ] 0.3.0: a live map that fills in while the scan runs
 - [ ] Removing macOS's own apps from inside macontrol, once the expert guide's steps and their undo have been tested on macOS 14, 15 and 26
 - [ ] Intel and universal builds
