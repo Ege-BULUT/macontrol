@@ -44,6 +44,8 @@ public final class FileBytes {
         #endif
     }
 
+    // ponytail: FAT notes changes in steps of two seconds, so a write right after another one goes unseen on a USB stick.
+    // Refusing files that changed in the last three seconds would close it.
     /// Whether this very file is still at `url`, and nothing was written to it since it was opened. An open file can be
     /// read to its end after someone deleted it.
     public func isStill(at url: URL) -> Bool {
@@ -57,10 +59,20 @@ public final class FileBytes {
         #endif
     }
 
-    /// More bytes than `read` gives: a resource fork.
+    /// More bytes than `read` gives: a resource fork, or on Windows any stream beside the first but the mark on downloads.
     var hasSecondPart: Bool {
         #if os(Windows)
-        false
+        guard let path = try? file.path() else { return true }
+        var stream = WIN32_FIND_STREAM_DATA()
+        let search = path.windowsPath.withCString(encodedAs: UTF16.self) { FindFirstStreamW($0, FindStreamInfoStandard, &stream, 0) }
+        // Disks without streams say so with an error.
+        guard let search, search != INVALID_HANDLE_VALUE else { return false }
+        defer { FindClose(search) }
+        repeat {
+            let name = withUnsafeBytes(of: stream.cStreamName) { String(decoding: $0.bindMemory(to: UInt16.self).prefix { $0 != 0 }, as: UTF16.self) }
+            if !["::$data", ":zone.identifier:$data"].contains(name.lowercased()) { return true }
+        } while FindNextStreamW(search, &stream)
+        return false
         #else
         fgetxattr(descriptor, XATTR_RESOURCEFORK_NAME, nil, 0, 0, 0) > 0
         #endif

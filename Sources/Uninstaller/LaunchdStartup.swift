@@ -58,14 +58,22 @@ public struct LaunchdStartup: Sendable {
         let sessions = plist["LimitLoadToSessionType"].map { $0 as? [String] ?? [$0 as? String ?? ""] } ?? ["Aqua"]
         // An app is named by the program that starts, or by what `open` is told to open. Other arguments are only words.
         var program = job.paths.first
-        // "zsh" says nothing; the script does.
-        if let shell = program, Self.interpreters.contains((shell as NSString).lastPathComponent), let script = job.paths.dropFirst().first(where: { $0.hasPrefix("/") && $0 != shell }) { program = script }
+        // "zsh" says nothing; the script does, or the command after "-c". A command is no path, so nothing can be missing.
+        var isCommand = false
+        if let shell = program, Self.interpreters.contains((shell as NSString).lastPathComponent) {
+            let words = job.paths.dropFirst()
+            if let flag = words.firstIndex(where: { $0.wholeMatch(of: /-[A-Za-z]*[ce]/) != nil }), flag + 1 < words.endIndex {
+                (program, isCommand) = (String(words[flag + 1].prefix { !$0.isNewline }), true)
+            } else if let script = words.first(where: { $0.hasPrefix("/") && $0 != shell }) {
+                program = script
+            }
+        }
         let app = (program == "/usr/bin/open" ? job.paths : [program].compactMap { $0 }).lazy.compactMap(Self.app).first
         return StartupItem(
             id: file.path, name: app.map { $0.deletingPathExtension().lastPathComponent } ?? job.label, label: job.label, program: program,
             when: "\(Self.when(plist)), \(who)", isOn: overrides[job.label] ?? !(plist["Disabled"] as? Bool ?? false),
             // Only a full path says where the program should be.
-            isMissing: program.map { $0.hasPrefix("/") && Self.isGone($0) } ?? false,
+            isMissing: !isCommand && program.map { $0.hasPrefix("/") && Self.isGone($0) } == true,
             control: sessions.contains("Aqua") ? control : .administrator, file: file
         )
     }

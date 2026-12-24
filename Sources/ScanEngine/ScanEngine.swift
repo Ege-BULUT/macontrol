@@ -142,6 +142,14 @@ public final class ScanEngine: Sendable {
 #if os(macOS)
 func prepareThread() { stopDatalessMaterialization() }
 
+/// The same for a thread of a shared pool. The rest of the app may open such a file on purpose on it later, so call what
+/// this returns at the end.
+func prepareSharedThread() -> () -> Void {
+    let before = getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
+    prepareThread()
+    return { setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, before) }
+}
+
 extension ScanEngine {
     private static func measure(_ url: URL, options: ScanOptions, cancellation: Cancellation) throws -> ItemMeasurement {
         var info = stat()
@@ -205,6 +213,7 @@ extension ScanEngine {
 #else
 /// Files kept online only are opened without fetching them, one by one (`WindowsFile`).
 func prepareThread() {}
+func prepareSharedThread() -> () -> Void { {} }
 #endif
 
 /// Carries a consumer's cancellation to a walk that may not exist yet.

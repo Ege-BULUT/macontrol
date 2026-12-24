@@ -94,12 +94,14 @@ public struct AgentService: Sendable {
         let known = Dictionary(
             try await cleaner.items(at: proposals.map(\.url)).map { ($0.key.path, $0.value) }, uniquingKeysWith: { first, _ in first }
         )
+        let loose = await loose(proposals.compactMap(\.copyOf), rules: rules)
         var items: [AgentSession.Item] = []
         for proposal in proposals {
             let url = proposal.url
             let stays = try proposal.copyOf.map { copy in
                 guard copy.path != url.path, FileIdentity(url: copy) != nil else { throw AgentError.usage("\(copy.path.printable) can't be the copy of \(url.path.printable) that stays.") }
                 guard !TrashItem.isInTrash(copy.resolvingSymlinksInPath().path) else { throw AgentError.usage("\(copy.path.printable) is in the \(Here.trash), so it does not stay.") }
+                guard !loose.contains(copy.path) else { throw AgentError.usage("\(copy.path.printable) lies where a cleanup can take it without asking, so it does not stay. Name another copy.") }
                 return "\(copy.path) stays. macontrol compares the two, byte for byte, right before this one moves."
             }
             if let found = known[url.path] {
@@ -123,6 +125,17 @@ public struct AgentService: Sendable {
             ))
         }
         return items
+    }
+
+    /// Those of `copies` that an agent could take next, without asking anyone: in a cache, for example. None of them can be
+    /// the file that stays.
+    private func loose(_ copies: [URL], rules: AgentRules) async -> Set<String> {
+        guard !copies.isEmpty else { return [] }
+        let places = await cleaner.places { rules.verdict(path: $0.path, rule: $1.id, safety: $1.safety) == .agent }
+        return Set(copies.filter { copy in
+            sequence(first: copy.resolvingSymlinksInPath()) { $0.pathComponents.count > 1 ? $0.deletingLastPathComponent() : nil }
+                .contains { FileIdentity(url: $0).map(places.contains) == true }
+        }.map(\.path))
     }
 
     public func create(title: String, agent: String, items: [AgentSession.Item], spotlight: AgentSession.Spotlight? = nil) throws -> AgentSession {
@@ -199,12 +212,18 @@ public struct AgentService: Sendable {
                 _ = try? store.update(id) { _ in }
             }
         }
-        defer { beat.cancel() }
+        // Waits for it: one that lands after the end makes the next approval look at a plan that changed.
+        func endBeat() async {
+            beat.cancel()
+            _ = await beat.result
+        }
         var report = TrashReport(batch: UUID(), outcomes: [])
         var held: [String: String] = [:]
         do {
             (report, held) = try await move(session, by: decider, rules: rules)
+            await endBeat()
         } catch {
+            await endBeat()
             _ = try? store.update(id) { $0.state = .waiting }
             throw error
         }
@@ -243,11 +262,13 @@ public struct AgentService: Sendable {
         )
         var held: [String: String] = [:]
         var batch: [TrashItem] = []
+        let loose = await loose(chosen.compactMap { $0.copyOf.map(URL.init(fileURLWithPath:)) }, rules: rules)
         for item in chosen {
             let found = known[item.path]
             // An item without an identity could be anything by now.
             guard let identity = item.identity else { held[item.path] = "It was never checked"; continue }
             if let reason = found?.skipReason { held[item.path] = reason; continue }
+            if let copy = item.copyOf, loose.contains(copy) { held[item.path] = "\(copy), which was to stay, lies where a cleanup can take it"; continue }
             let verdict = rules.verdict(path: item.path, rule: found?.rule.id, safety: found?.rule.safety ?? .review, caution: found?.caution)
             switch verdict {
             case .never(let reason): held[item.path] = reason

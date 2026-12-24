@@ -85,8 +85,9 @@ extension ScanEngine {
         DispatchQueue.concurrentPerform(iterations: sizes.count) { index in
             let (size, nodes) = sizes[index]
             guard !cancellation.isCancelled else { return }
-            // This thread is not the one that `onOwnThread` prepared.
-            prepareThread()
+            // This thread is not the one that `onOwnThread` prepared, and others use it after this.
+            let restore = prepareSharedThread()
+            defer { restore() }
             let files = nodes.map { (url: tree.url(of: $0), node: $0) }
             var unread = 0
             func sorted(_ files: [(url: URL, node: Int)], by hash: (URL) -> Int?) -> [[(url: URL, node: Int)]] {
@@ -162,7 +163,7 @@ extension ScanEngine {
 
     #if os(Windows)
     private static let systemFolder = "AppData"
-    private static let sharedFolders = ["ProgramFiles", "ProgramFiles(x86)", "ProgramData", "SystemRoot"].compactMap { ProcessInfo.processInfo.environment[$0] }.map(URL.init(fileURLWithPath:))
+    private static let sharedFolders = ["ProgramFiles", "ProgramFiles(x86)", "ProgramData", "SystemRoot"].compactMap { Here.environment($0) }.map(URL.init(fileURLWithPath:))
     #else
     private static let systemFolder = "Library"
     private static let sharedFolders = ["/Applications", "/Library", "/System", "/opt", "/private", "/usr"].map(URL.init(fileURLWithPath:))

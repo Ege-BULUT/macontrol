@@ -179,4 +179,20 @@ import TestSupport
         let other = try files()
         #expect(!FileBytes.areCopies(other[0], other[1], identity: nil) { try? Data(contentsOf: other[which]).write(to: other[which], options: .atomic) })
     }
+
+    /// Without it: Stop waits until two huge files are compared, and then the copy goes after all.
+    @Test func aStoppedComparisonProvesNothing() async throws {
+        let one = try file("one.dat"), two = try file("two.dat")
+        let answer = await Task { FileBytes.areCopies(one, two, identity: nil) { withUnsafeCurrentTask { $0?.cancel() } } }.value
+        #expect(!answer)
+    }
+
+    /// Without giving it back: a thread that the scan borrowed never opens a file from iCloud again, whatever it does next.
+    @Test func aBorrowedThreadMayFetchFromTheCloudAgain() {
+        func policy() -> Int32 { getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD) }
+        let before = policy(), restore = prepareSharedThread()
+        #expect(policy() == IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
+        restore()
+        #expect(policy() == before)
+    }
 }

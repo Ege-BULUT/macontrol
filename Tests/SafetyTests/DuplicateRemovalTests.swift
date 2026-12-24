@@ -123,6 +123,22 @@ import TestSupport
         #expect(FileManager.default.fileExists(atPath: extra.path))
     }
 
+    /// Without it: Stop, History and Undo wait for as long as another macontrol compares, which may be for ever on a disk
+    /// that does not answer.
+    @Test func stopsWaitingForAnotherMacontrol() async throws {
+        let kept = try file("a.pdf"), extra = try file("a copy.pdf"), service = fixture.service(), items = [item(extra, copyOf: kept)]
+        try FileManager.default.createDirectory(at: fixture.journal.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let other = open(fixture.journal.path, O_RDWR | O_CREAT, 0o600)
+        defer { close(other) }
+        #expect(flock(other, LOCK_EX) == 0)
+        let task = Task { await service.moveToTrash(items) }
+        try await Task.sleep(for: .milliseconds(200))
+        let start = ContinuousClock.now
+        task.cancel()
+        #expect(await task.value.outcomes == [.stopped(items[0])])
+        #expect(ContinuousClock.now - start < .seconds(5) && FileManager.default.fileExists(atPath: extra.path))
+    }
+
     /// Without the check: Stop does nothing until every file has gone.
     @Test func nothingMovesAfterStop() async throws {
         let kept = try file("a.pdf"), extra = try file("a copy.pdf"), service = fixture.service(), items = [item(extra, copyOf: kept)]

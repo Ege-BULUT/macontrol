@@ -371,6 +371,33 @@ struct AgentFixture {
         }
     }
 
+    /// Without it: a person approves "the one in the cache stays", then the agent cleans the cache alone, and both are gone.
+    @Test func theFileThatStaysIsNotWhereAnAgentCleansAlone() async throws {
+        let fixture = try AgentFixture(), copy = try fixture.tmp.file("home/Movies/b.mov", size: 3000), inCache = fixture.home.appendingPathComponent("Library/Caches/com.example.A/deep/b.mov")
+        try fixture.tmp.directory("home/Library/Caches/com.example.A/deep")
+        try FileManager.default.copyItem(at: copy, to: inCache)
+        await #expect(throws: AgentError.self) { try await fixture.service.items(for: [.init(url: copy, reason: nil, copyOf: inCache)]) }
+        // The rules can change after the plan was made, and anyone can write its file.
+        var item = try await fixture.service.items(for: [.init(url: copy, reason: nil)])[0]
+        (item.copyOf, item.checked) = (inCache.path, true)
+        let plan = try fixture.service.create(title: "T", agent: "A", items: [item]), done = try await fixture.service.apply(plan.id, by: .person(seen: plan))
+        #expect(done.items[0].status == .notMoved && done.items[0].message?.contains("which was to stay") == true && fixture.exists("Movies/b.mov"))
+        // One that waits for a person before it is cleaned may stay.
+        let waits = fixture.home.appendingPathComponent(".cache/uv/wheels/b.mov")
+        try FileManager.default.copyItem(at: copy, to: waits)
+        #expect(try await fixture.service.items(for: [.init(url: copy, reason: nil, copyOf: waits)])[0].copyOf == waits.path)
+    }
+
+    /// Without it: a copy that the catalog knows goes with no comparison, though its card promises one.
+    @Test func aCopyTheCatalogKnowsIsComparedToo() async throws {
+        let fixture = try AgentFixture(), kept = try fixture.tmp.file("home/Movies/a.mov", size: 3000), copy = try fixture.tmp.file("home/Library/Caches/com.example.B", size: 3000)
+        let items = try await fixture.service.items(for: [.init(url: copy, reason: nil, copyOf: kept)])
+        #expect(items[0].rule == "cache" && items[0].copyOf == kept.path)
+        try Data(repeating: 9, count: 3000).write(to: kept)
+        let done = try await fixture.service.apply(try fixture.service.create(title: "T", agent: "A", items: items).id, by: .agent)
+        #expect(done.items[0].status == .notMoved && fixture.exists("Library/Caches/com.example.B"), "\(done.items)")
+    }
+
     /// Without comparing the items: a program changes the file and leaves the revision, and the approval counts for a plan
     /// that nobody saw.
     @Test func anApprovalDoesNotCountForAPlanEditedOnDisk() async throws {
@@ -386,12 +413,15 @@ struct AgentFixture {
     }
 
     /// Without the heartbeat: comparing big files takes longer than ten minutes, the plan counts as abandoned, and a second
-    /// decider runs it again.
+    /// decider runs it again. The same when it ends at the first write that fails, as on a full disk.
     @Test func aPlanThatIsBeingCarriedOutSaysSo() async throws {
         let fixture = try AgentFixture(), store = fixture.service.store
-        let id = OSAllocatedUnfairLock(initialState: "")
+        let id = OSAllocatedUnfairLock(initialState: ""), folder = fixture.tmp.url.appendingPathComponent("sessions").path
         let slow = TrashService(journalURL: fixture.tmp.url.appendingPathComponent("Application Support/Macontrol/journal.jsonl"), backend: TrashBackend { _ in
+            chmod(folder, 0o500)
+            usleep(100_000)
             let plan = id.withLock { $0 }, before = try store.load(plan).revision, limit = Date().addingTimeInterval(5)
+            chmod(folder, 0o700)
             while try store.load(plan).revision == before { guard Date() < limit else { throw CocoaError(.coderInvalidValue) }; usleep(5000) }
             throw CocoaError(.fileWriteNoPermission)
         }, home: fixture.home)
@@ -401,10 +431,9 @@ struct AgentFixture {
         id.withLock { $0 = plan.id }
         let done = try await service.apply(plan.id, by: .agent)
         #expect(done.items[0].status == .notMoved && done.items[0].message != CocoaError(.coderInvalidValue).localizedDescription, "\(done.items)")
-        // Nothing beats on after it.
-        let last = try store.load(plan.id).revision
+        // Nothing beats on after it: a late one makes the next approval look at a plan that changed.
         try await Task.sleep(for: .milliseconds(60))
-        #expect(try store.load(plan.id).revision == last)
+        #expect(try store.load(plan.id).revision == done.revision)
     }
 
     @Test func startupAndMemoryOnlyLook() async throws {

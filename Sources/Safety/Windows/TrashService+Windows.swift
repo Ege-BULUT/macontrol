@@ -86,9 +86,15 @@ public actor TrashService {
         // Last, so a copy stays when the batch took the file that was to stay. The lock is held until it has moved: without
         // it, a second macontrol that keeps this file and takes the other one compares them while both are still there.
         let turn = journalURL.deletingLastPathComponent().appendingPathComponent("copies.lock")
+        // It waits ten seconds, and once: the others would wait as long.
+        var isTurnMissed = false
         for index in items.indices where items[index].requiresCopy != nil {
             guard !Task.isCancelled else { outcomes[index] = .stopped(items[index]); continue }
-            guard let lock = try? FileLock(turn) else { outcomes[index] = .noTurn(items[index]); continue }
+            guard !isTurnMissed, let lock = try? FileLock(turn) else {
+                isTurnMissed = true
+                outcomes[index] = Task.isCancelled ? .stopped(items[index]) : .noTurn(items[index])
+                continue
+            }
             outcomes[index] = move(items[index])
             withExtendedLifetime(lock) {}
         }

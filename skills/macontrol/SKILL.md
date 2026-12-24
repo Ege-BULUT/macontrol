@@ -43,7 +43,7 @@ Add `--json` to any command. `mctl help <command>` explains one.
 - **Point at one thing:** `mctl spotlight <path> --note "..."` lights it up on the Disk Map. For an app, it opens Uninstall: you can't uninstall, the user can.
 - **The user is away:** `mctl ask <session>` asks on their phone, if their rules allow it.
 - **Undo:** `mctl undo <session>`.
-- **Copies:** put all but one file of a group in a plan, each with `--copy-of <the file that stays>`: macontrol compares the two again right before it moves the copy. Ask the user which one they use.
+- **Copies:** put all but one file of a group in a plan, each with `--copy-of <the file that stays>`: macontrol compares the two again right before it moves the copy. Ask the user which one they use. A file in a cache can't be the one that stays.
 - **"Why is it slow?":** `mctl memory` shows what holds the memory, `mctl startup` what starts on its own. Both only look. The user quits apps and switches startup items in the app.
 
 A worktree or project folder can hold uncommitted work. Run `git status` in it before you put it in a plan, and say in the reason what you found.

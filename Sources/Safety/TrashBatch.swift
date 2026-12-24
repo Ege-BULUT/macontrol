@@ -24,6 +24,8 @@ struct TrashBatch {
     private var gone: [String: Gone] = [:]
     /// Set when a journal line could not be written: nothing more is removed without a record.
     private var journalError: String?
+    /// Another macontrol did not let go of the lock on the journal.
+    private var isTurnMissed = false
     /// Every item's `keep`, canonical and lowercased: an unchecked path stays whichever item covers it (F-0026).
     private var keep: Set<String> = []
 
@@ -157,13 +159,26 @@ struct TrashBatch {
         guard !Task.isCancelled else { return [.stopped(item)] }
         // Held until the item has moved: without it, a second macontrol that keeps this file and takes the other one
         // compares them while both are still there, and both go.
-        guard flock(journal.fileDescriptor, LOCK_EX) == 0 else { return [.noTurn(item)] }
+        guard takeTurn() else { return [Task.isCancelled ? .stopped(item) : .noTurn(item)] }
         defer { flock(journal.fileDescriptor, LOCK_UN) }
         guard let stays = try? ProtectedPaths.canonicalPath(of: copy), !TrashItem.isInTrash(stays),
               FileBytes.areCopies(URL(fileURLWithPath: path), URL(fileURLWithPath: stays), identity: identity) else {
             return [Task.isCancelled ? .stopped(item) : .noCopyLeft(item, copy)]
         }
         return move(item, canonical: path, identity: identity)
+    }
+
+    /// Waits ten seconds at most, and once: whoever holds the lock may compare huge files, or hang on a disk that does not
+    /// answer, and History and Undo wait behind this batch.
+    private mutating func takeTurn() -> Bool {
+        guard !isTurnMissed else { return false }
+        for _ in 0..<1000 {
+            if flock(journal.fileDescriptor, LOCK_EX | LOCK_NB) == 0 { return true }
+            guard errno == EWOULDBLOCK || errno == EINTR, !Task.isCancelled else { return false }
+            usleep(10_000)
+        }
+        isTurnMissed = true
+        return false
     }
 
     /// Every check has passed: the item goes, whole or around what the user kept.

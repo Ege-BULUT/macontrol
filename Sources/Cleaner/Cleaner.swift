@@ -100,6 +100,11 @@ public final class Cleaner: Sendable {
         return found
     }
 
+    /// What lies at every place where a rule that `isMeant` finds something now. By identity: a path has many spellings.
+    public func places(where isMeant: @escaping @Sendable (URL, CleanupRule) -> Bool) async -> Set<FileIdentity> {
+        await offCooperativePool { [self] in Set(matcher.matches(for: catalog.rules).filter { isMeant($0.url, $0.rule) }.compactMap { FileIdentity(url: $0.url) }) }
+    }
+
     /// The guard again, with what runs and what changed right now. Call it immediately before the
     /// trash: a scan can be hours old, and an app launched since must keep its cache (F-0015).
     /// Items keep the scan's identity, so the trash still refuses a path that now names another object.

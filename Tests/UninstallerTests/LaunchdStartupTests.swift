@@ -85,6 +85,17 @@ import TestSupport
         #expect(items[2].control == .administrator && items[2].when == "Its file can't be read, for the whole Mac")
     }
 
+    /// Without it: a command that works reads as "its program is gone", because the whole command is taken for a path.
+    @Test(arguments: [
+        ["/bin/sh", "-c", "/bin/echo hello"], ["/bin/zsh", "-lc", "/usr/bin/caffeinate -dims >/dev/null 2>&1"],
+        ["/bin/bash", "-l", "-c", "/bin/echo hello\nexit 0", "/nowhere"],
+    ]) func aCommandIsNoPath(words: [String]) async throws {
+        try job("Library/LaunchAgents/a.plist", ["Label": "com.vendor.a", "ProgramArguments": words])
+        let item = try #require(await startup().items().first)
+        #expect(!item.isMissing && item.name == "com.vendor.a")
+        #expect(item.program == words.first { $0.contains(" ") }?.components(separatedBy: "\n")[0])
+    }
+
     /// The bug it catches: over SSH, with nobody signed in at the screen, everything that is off reads as on.
     @Test func readsWhatIsOffWithoutASessionAtTheScreen() async throws {
         try job("Library/LaunchAgents/a.plist", ["Label": "com.vendor.a", "Program": "/usr/bin/true"])

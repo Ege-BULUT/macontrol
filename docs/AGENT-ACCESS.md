@@ -24,7 +24,7 @@ Everything goes to the Trash and into the journal with the agent's name and reas
 
 At the moment of the move, `AgentService` looks up the rule and safety level again from the catalog, reads the rules file again, and `Safety` checks each item's identity. What the session file says about an item is never used for that decision. An approval names the plan the person saw; if its revision or any of its items changed since, nothing moves.
 
-An item can name the file it is a copy of (`--copy-of`, `copyOf` over MCP). `Safety` then compares the two, byte for byte, right before the move, and leaves the item where it is when they differ, or when the other file is gone or in the Trash. A plan that names a missing file, or one in the Trash, as the one that stays is refused.
+An item can name the file it is a copy of (`--copy-of`, `copyOf` over MCP). `Safety` then compares the two, byte for byte, right before the move, and leaves the item where it is when they differ, or when the other file is gone or in the Trash. A plan that names a missing file as the one that stays is refused, and so is one in the Trash, or in a place that an agent may clean without asking, such as a cache.
 
 `undo` puts back only what a plan moved, never what the person removed themselves.
 
