@@ -617,7 +617,7 @@ import Uninstaller
     }
 
     /// The real checkbox, read from the hosted sheet: off at first, and disabled below 1 GB.
-    @Test(arguments: [(UInt64(2_000_000_000), true), (UInt64(900_000_000), false)])
+    @Test(.enabled(if: HardcoreModeTests.checkboxesAreButtons, "macOS 27 has no AppKit button to read"), arguments: [(UInt64(2_000_000_000), true), (UInt64(900_000_000), false)])
     func theRestorePointCheckboxInTheSheet(available: UInt64, enabled: Bool) throws {
         var support = RemovalSupport.demo
         support.startupAvailable = { available }
@@ -797,7 +797,7 @@ import Uninstaller
         let types = Mirror(reflecting: model).children.map { type(of: $0.value) }
         #expect(!types.contains { $0 == PrivilegedLauncher.self || $0 == PrivilegedLauncher?.self })
         let folder = HardcoreModeTests.sources.appendingPathComponent("DiskMap")
-        for file in try FileManager.default.contentsOfDirectory(atPath: folder.path) {
+        for file in try FileManager.default.subpathsOfDirectory(atPath: folder.path) where file.hasSuffix(".swift") {
             let source = try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
             #expect(!source.contains("PrivilegedLauncher") && !source.contains("administrator:"), "\(file)")
         }
