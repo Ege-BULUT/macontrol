@@ -58,8 +58,11 @@ public struct RootView: View {
         case .overview: OverviewScreen(model: model)
         case .diskMap: DiskMapScreen(model: model.diskMap)
         case .clean: CleanScreen(model: model.clean)
+        case .duplicates: DuplicatesScreen(model: model.duplicates)
         case .uninstall: UninstallScreen(model: model.uninstall)
         case .debloat: DebloatScreen(model: model.debloat)
+        case .startup: StartupScreen(model: model.startup)
+        case .memory: MemoryScreen(model: model.memory)
         case .history: HistoryScreen(model: model.history)
         case .agent: AgentScreen(model: model.agent, locate: model.locate)
         }

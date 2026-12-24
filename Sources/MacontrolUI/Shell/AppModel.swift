@@ -24,6 +24,9 @@ public final class AppModel {
     public let access: AccessModel
     public let diskMap: DiskMapModel
     public let clean: CleanModel
+    public let duplicates: DuplicatesModel
+    public let startup: StartupModel
+    public let memory: MemoryModel
     public let history: HistoryModel
     public let agent: AgentModel
     #if os(macOS)
@@ -53,7 +56,10 @@ public final class AppModel {
         hardcore: HardcoreMode = HardcoreMode(),
         debloat: DebloatModel = .demo(),
         administrator: PrivilegedLauncher? = nil,
-        agent: AgentModel = .demo()
+        agent: AgentModel = .demo(),
+        duplicates: DuplicatesModel = .demo(),
+        startup: StartupModel = .demo(),
+        memory: MemoryModel = .demo()
     ) {
         self.selection = selection
         self.access = access ?? AccessModel(status: fullDiskAccess, probe: { fullDiskAccess }, openURL: { _ in false })
@@ -67,11 +73,16 @@ public final class AppModel {
         self.debloat = debloat
         self.administrator = administrator
         self.agent = agent
+        self.duplicates = duplicates
+        self.startup = startup
+        self.memory = memory
         // One switch for every screen: a confirmation reads the mode from here when it opens.
         clean.hardcore = hardcore
         uninstall.hardcore = hardcore
         diskMap.hardcore = hardcore
+        duplicates.hardcore = hardcore
         agent.onMoved = { [diskMap] in diskMap.takeOff($0) }
+        duplicates.onMoved = { [diskMap] in diskMap.takeOff($0) }
     }
     #else
     /// `mctl tui`, the only interface on Windows.
@@ -82,11 +93,15 @@ public final class AppModel {
         volumeReadAt = Date()
         diskMap = DiskMapModel(engine: service.engine, trash: service.trash)
         clean = CleanModel(cleaner: service.cleaner, trash: service.trash)
+        duplicates = DuplicatesModel(engine: service.engine, trash: service.trash)
+        startup = StartupModel(system: RegistryStartup().asSwitch)
+        memory = MemoryModel(source: .system)
         history = HistoryModel(trash: service.trash)
         hardcore = HardcoreMode()
         administrator = nil
         agent = AgentModel(service: service)
         agent.onMoved = { [diskMap] in diskMap.takeOff($0) }
+        duplicates.onMoved = { [diskMap] in diskMap.takeOff($0) }
     }
 
     static func terminal(service: AgentService) -> AppModel { AppModel(service: service) }
@@ -188,7 +203,10 @@ public final class AppModel {
             hardcore: hardcore,
             debloat: DebloatModel(uninstaller: uninstaller, hardcore: hardcore),
             administrator: administrator,
-            agent: AgentModel(service: AgentService(cleaner: Cleaner(catalog: catalog, engine: engine), engine: engine, trash: trash))
+            agent: AgentModel(service: AgentService(cleaner: Cleaner(catalog: catalog, engine: engine), engine: engine, trash: trash)),
+            duplicates: DuplicatesModel(engine: engine, trash: trash),
+            startup: StartupModel(system: LaunchdStartup().asSwitch),
+            memory: MemoryModel(source: .system)
         )
     }
 
@@ -201,7 +219,8 @@ public final class AppModel {
             fullDiskAccess: .probe(), volume: try? VolumeSummary.of(Here.root),
             diskMap: DiskMapModel(engine: service.engine, trash: service.trash), clean: CleanModel(cleaner: service.cleaner, trash: service.trash),
             uninstall: UninstallModel(uninstaller: uninstaller), history: HistoryModel(trash: service.trash), hardcore: hardcore,
-            debloat: DebloatModel(uninstaller: uninstaller, hardcore: hardcore), agent: AgentModel(service: service)
+            debloat: DebloatModel(uninstaller: uninstaller, hardcore: hardcore), agent: AgentModel(service: service),
+            duplicates: DuplicatesModel(engine: service.engine, trash: service.trash), startup: StartupModel(system: LaunchdStartup().asSwitch), memory: MemoryModel(source: .system)
         )
     }
 

@@ -9,6 +9,8 @@ extension TerminalUI {
     var dialog: TerminalDialog? {
         if let approving { return dialog(for: approving) }
         if let review = model.clean.review { return dialog(for: review) }
+        if let review = model.duplicates.review { return dialog(for: review) }
+        if let review = model.memory.review { return dialog(for: review) }
         if let dialog = appDialog { return dialog }
         if let review = model.diskMap.review { return dialog(for: review) }
         return nil

@@ -32,8 +32,8 @@ import Testing
 
     @Test func numbersSwitchScreensAsInTheApp() {
         let ui = TerminalUI(model: .demo())
-        for (index, item) in SidebarItem.allCases.enumerated() {
-            press(ui, "\(index + 1)")
+        for item in SidebarItem.allCases {
+            press(ui, String(item.digit))
             #expect(ui.model.selection == item)
         }
     }
@@ -58,6 +58,21 @@ import Testing
         #expect(ui.model.clean.review != nil && ui.model.clean.review?.isWorking == false)
         ui.press(.escape)
         #expect(ui.model.clean.review == nil)
+    }
+
+    /// Fails if a copy or an app goes without a question, or if Return is a yes.
+    @Test(arguments: [(SidebarItem.duplicates, "Move 3 copies to the Trash?"), (.memory, "Quit Browser?")])
+    func removingCopiesAndQuittingAskFirst(item: SidebarItem, question: String) async {
+        let ui = TerminalUI(model: .demo(selection: item))
+        await ui.model.memory.refresh()
+        frame(ui)
+        if item == .memory { press(ui, " ") }
+        press(ui, "m")
+        #expect(frame(ui, name: "\(item.rawValue)-confirm").contains(question))
+        ui.press(.enter)
+        #expect(ui.model.duplicates.review?.isWorking != true && ui.model.memory.review?.isWorking != true)
+        ui.press(.escape)
+        #expect(ui.model.duplicates.review == nil && ui.model.memory.review == nil)
     }
 
     /// No key turns hardcore mode on.

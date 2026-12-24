@@ -24,6 +24,8 @@ import Testing
         #expect(sidebar.frame.width >= 180, "the sidebar shrank to \(sidebar.frame.width) pt")
         for pane in splits.flatMap(\.arrangedSubviews) {
             let frame = pane.convert(pane.bounds, to: nil)
+            // Text that insists on its height is measured at almost no width first, and the screen then hangs off the top.
+            #expect(frame.height <= window.frame.height + 1, "a pane is \(frame.height) pt high in a \(window.frame.height) pt window")
             #expect(frame.minX >= 0 && frame.maxX <= size.width, "a pane spans \(frame.minX)...\(frame.maxX) in a \(size.width) pt window")
         }
     }

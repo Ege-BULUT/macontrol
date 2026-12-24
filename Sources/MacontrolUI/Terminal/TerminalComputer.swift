@@ -1,0 +1,140 @@
+import Cleaner
+import Foundation
+import MacontrolCore
+import ScanEngine
+
+/// Duplicates, Startup and Memory, in the words of the window's screens.
+extension TerminalUI {
+    // MARK: Duplicates
+
+    func duplicates(_ given: Area, _ canvas: inout TerminalCanvas) {
+        var area = given
+        let model = model.duplicates
+        guard !model.groups.isEmpty else {
+            if model.isScanning { return message(model.headline, model.subheadline, buttons: [("Stop", "x")], area, &canvas) }
+            return message(model.headline, model.subheadline, buttons: [(model.hasScanned ? "Compare again" : "Compare files in Home", "r")], area, &canvas)
+        }
+        if let card = sideCard(&area, &canvas) {
+            let chosen = model.chosen.reduce(0) { $0 + $1.allocated }
+            summary(
+                [("Selected", chosen, Orbit.accent)], rest: model.extraBytes - min(chosen, model.extraBytes), title: chosen.formattedBytes, note: model.chosen.count == 1 ? "1 copy" : "\(model.chosen.count) copies",
+                words: model.footnote, action: ("Review and Remove…", !model.selection.isEmpty, { model.beginReview() }), in: card, &canvas
+            )
+        } else {
+            foot(model.selectionSummary, model.footnote, &area, &canvas)
+        }
+        head(model.headline, [model.subheadline], &area, &canvas)
+        var rows: [TerminalRow] = []
+        for group in model.groups {
+            rows.append(.header(group.files[0].url.lastPathComponent, trailing: DuplicatesModel.title(group)))
+            for file in group.files {
+                let canCheck = model.canCheck(file, in: group), isChecked = model.isChecked(file)
+                rows.append(TerminalRow(
+                    id: file.url.path, mark: !canCheck ? .unavailable : isChecked ? .on : .off, text: file.url.displayPath, style: canCheck ? .plain : .dim,
+                    trailing: !canCheck ? "Stays" : file == group.files[0] && !isChecked ? "Suggested to keep" : file.created?.formatted(date: .abbreviated, time: .omitted) ?? "",
+                    trailingStyle: canCheck ? .dim : TerminalStyle(foreground: Orbit.safe), url: file.url, space: { model.toggle(file.url) }, enter: { model.toggle(file.url) }
+                ))
+            }
+            rows.append(.blank)
+        }
+        draw(rows, pane: SidebarItem.duplicates.rawValue, in: area, on: &canvas)
+    }
+
+    func pressInDuplicates(_ key: TerminalKey) {
+        let model = model.duplicates
+        switch key {
+        case .character("h"): model.scan(.home)
+        case .character("x"): model.stop()
+        case .character("a"): model.chooseAll(!model.hasAllChosen)
+        case .character("m"): model.beginReview()
+        default: break
+        }
+    }
+
+    func dialog(for review: DuplicateReview) -> TerminalDialog {
+        let model = model.duplicates, count = review.items.count
+        return TerminalDialog(
+            title: review.report == nil ? (count == 1 ? "Move 1 copy to the \(Here.trash)?" : "Move \(count) copies to the \(Here.trash)?") : "Done",
+            lines: [review.report == nil ? model.estimate.question : "Empty the \(Here.trash) in \(Here.fileManager) to free the space."],
+            rows: Self.rows(review.items.map { TrashSheetRow(url: $0.url, bytes: $0.allocated) }, report: review.report, notMoved: [:]),
+            confirm: review.report == nil ? "Move to \(Here.trash)" : nil, isWorking: review.isWorking,
+            onConfirm: { Task { await model.confirmReview() } }, onClose: { model.review = nil }
+        )
+    }
+
+    // MARK: Startup
+
+    func startup(_ given: Area, _ canvas: inout TerminalCanvas) {
+        var area = given
+        let model = model.startup
+        let note = TerminalCanvas.wrap(StartupModel.systemsOwn, to: area.width - 4)
+        if area.height > 16 {
+            let box = area.cutBottom(note.count + 1)
+            for (index, line) in note.enumerated() { canvas.put(line, x: box.x + 2, y: box.y + 1 + index, style: .dim) }
+        }
+        head(model.headline, [model.subheadline], &area, &canvas)
+        var rows: [TerminalRow] = []
+        for group in model.groups {
+            rows.append(.header(group.title))
+            for item in group.items {
+                func flip() { Task { await model.set(item, !item.isOn) } }
+                let canSwitch = item.control == .user, isChosen = cursors[SidebarItem.startup.rawValue] == item.id
+                rows.append(TerminalRow(
+                    id: item.id, text: item.name, style: item.isOn ? .plain : .dim, detail: item.when, trailing: canSwitch ? "" : item.isOn ? "On" : "Off", trailingStyle: .dim,
+                    button: canSwitch ? (words: model.switching.contains(item.id) ? "…" : item.isOn ? "On" : "Off", press: { flip() }) : nil,
+                    url: item.file, space: canSwitch ? { flip() } : nil, enter: canSwitch ? { flip() } : nil
+                ))
+                if isChosen, let program = item.program { rows += TerminalRow.note(URL(fileURLWithPath: program).displayPath, indent: 3, width: area.width - 5) }
+                if let words = model.problems[item.id] ?? (item.isMissing ? StartupModel.missing : nil) { rows += TerminalRow.note(words, indent: 3, style: .caution, width: area.width - 5) }
+            }
+            rows.append(.blank)
+        }
+        draw(rows, pane: SidebarItem.startup.rawValue, in: area, on: &canvas)
+    }
+
+    // MARK: Memory
+
+    func memory(_ given: Area, _ canvas: inout TerminalCanvas) {
+        var area = given
+        let model = model.memory, colors: [UInt32] = [Orbit.accent, Orbit.branch(1), 0x525863]
+        if let reading = model.reading, let card = sideCard(&area, &canvas) {
+            summary(
+                zip(model.parts, colors).map { ($0.name, $0.bytes, $1) }, rest: reading.available, title: reading.available.formattedBytes, note: "available",
+                words: MemoryModel.footnote, action: ("Quit…", !model.chosen.isEmpty, { model.beginReview() }), in: card, &canvas
+            )
+        } else {
+            foot(model.selectionSummary, MemoryModel.footnote, &area, &canvas)
+        }
+        head(model.headline, [model.subheadline], &area, &canvas)
+        let largest = model.rows.first?.program.bytes ?? 1
+        var rows: [TerminalRow] = []
+        for (title, isApps) in [("Apps you can quit", true), ("Runs in the background", false)] {
+            let shown = model.rows.filter { $0.canQuit == isApps }
+            guard !shown.isEmpty else { continue }
+            rows.append(.header(title))
+            for row in shown {
+                func tick() { model.setChecked(!model.isChecked(row), row) }
+                rows.append(TerminalRow(
+                    id: row.id, mark: isApps ? (model.isChecked(row) ? .on : .off) : .none, text: row.program.name, style: isApps ? .plain : .dim,
+                    detail: row.program.processes.count > 1 ? "\(row.program.processes.count) processes" : "", trailing: row.program.bytes.formattedBytes, trailingStyle: isApps ? .plain : .dim,
+                    share: isApps ? Double(row.program.bytes) / Double(max(largest, 1)) : nil, space: isApps ? { tick() } : nil, enter: isApps ? { tick() } : nil
+                ))
+            }
+            rows.append(.blank)
+        }
+        draw(rows, pane: SidebarItem.memory.rawValue, in: area, on: &canvas)
+    }
+
+    func dialog(for review: MemoryReview) -> TerminalDialog {
+        let model = model.memory
+        return TerminalDialog(
+            title: review.title, lines: [review.message],
+            rows: review.rows.map { row in
+                let state = review.stillOpen.map { $0.contains(row.id) ? "Still open  " : "Quit  " } ?? ""
+                return TerminalRow(text: row.program.name, trailing: state + row.program.bytes.formattedBytes)
+            },
+            confirm: review.stillOpen == nil ? "Quit" : nil, isWorking: review.isWorking,
+            onConfirm: { Task { await model.confirmReview() } }, onClose: { model.review = nil }
+        )
+    }
+}

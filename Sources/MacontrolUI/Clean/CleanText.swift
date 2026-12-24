@@ -22,19 +22,7 @@ extension CleanModel {
     var selectionSummary: String {
         let count = selectedItems.count
         guard count > 0 else { return "Nothing selected" }
-        let selected = "\(count) selected"
-        if hardcore.isOn {
-            switch estimate {
-            case .working: return "\(selected), working out what this frees…"
-            case .freesNow(let estimate): return "\(selected), frees up to \(estimate.freesNow.formattedBytes)"
-            case .atMost(let bytes): return "\(selected), frees up to \(bytes.formattedBytes)"
-            }
-        }
-        switch estimate {
-        case .working: return "\(selected), working out what this frees…"
-        case .freesNow(let estimate): return "\(selected), frees about \(estimate.freesNow.formattedBytes) once you empty the \(Here.trash)"
-        case .atMost(let bytes): return "\(selected), frees at most \(bytes.formattedBytes) once you empty the \(Here.trash)"
-        }
+        return "\(count) selected, \(estimate.words(isPermanent: hardcore.isOn))"
     }
 
     var footnote: String {
@@ -48,13 +36,38 @@ extension CleanModel {
         return "Items go to the \(Here.trash). Put them back from History until you empty the \(Here.trash)."
     }
 
-    var reviewMessage: String {
-        let frees: String = switch estimate {
+    var reviewMessage: String { estimate.question }
+}
+
+extension SpaceEstimate {
+    /// After "3 selected, ".
+    func words(isPermanent: Bool) -> String {
+        switch self {
+        case .working: "working out what this frees…"
+        case .freesNow(let estimate) where isPermanent: "frees up to \(estimate.freesNow.formattedBytes)"
+        case .atMost(let bytes) where isPermanent: "frees up to \(bytes.formattedBytes)"
+        case .freesNow(let estimate): "frees about \(estimate.freesNow.formattedBytes) once you empty the \(Here.trash)"
+        case .atMost(let bytes): "frees at most \(bytes.formattedBytes) once you empty the \(Here.trash)"
+        }
+    }
+
+    /// Under "Move 3 items to the Trash?".
+    var question: String {
+        let frees: String = switch self {
         case .freesNow(let estimate): "Frees about \(estimate.freesNow.formattedBytes) once you empty the \(Here.trash)."
         case .atMost(let bytes): "Frees at most \(bytes.formattedBytes) once you empty the \(Here.trash)."
         case .working: "Space is freed once you empty the \(Here.trash)."
         }
         return "\(frees) Put them back from History until you empty the \(Here.trash)."
+    }
+
+    /// The figure of a permanent sheet, "Frees up to X"; nil while it is worked out.
+    var bytes: UInt64? {
+        switch self {
+        case .freesNow(let estimate): estimate.freesNow
+        case .atMost(let bytes): bytes
+        case .working: nil
+        }
     }
 }
 

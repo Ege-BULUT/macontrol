@@ -1,0 +1,184 @@
+import Foundation
+import MacontrolCore
+import Observation
+import Safety
+import ScanEngine
+
+/// The open question: exactly the files that go, each with the copy that stays, fixed when it opens.
+struct DuplicateReview: Identifiable, RemovalConfirmation {
+    let id = UUID()
+    let items: [TrashItem]
+    var isWorking = false
+    var report: TrashReport?
+    var run = RemovalRun()
+}
+
+/// Files that hold the same bytes, and which of them go. One of every group always stays: this model never ticks the last
+/// one, and Safety compares each file with the one that stays right before it moves.
+@Observable
+public final class DuplicatesModel {
+    private(set) var groups: [DuplicateGroup]
+    private(set) var selection: Set<URL> = []
+    private(set) var scope = ScanScope.home
+    private(set) var isScanning = false
+    private(set) var hasScanned: Bool
+    private(set) var progress: DuplicateProgress?
+    /// Files that could not be read, so nobody knows whether they have copies.
+    private(set) var unread = 0
+    private(set) var scanError: String?
+    private(set) var estimate = SpaceEstimate.working
+    var review: DuplicateReview?
+    /// The app's one switch; `AppModel` hands every screen the same instance.
+    var hardcore = HardcoreMode()
+    var support = RemovalSupport()
+    /// Files that left their place, for the Disk Map.
+    var onMoved: ([URL]) -> Void = { _ in }
+
+    private let engine: ScanEngine?
+    private let trash: TrashService?
+    private var scanTask: Task<Void, Never>?
+
+    /// No engine and no Trash: sample groups, and nothing real is read or moved.
+    public init(engine: ScanEngine?, trash: TrashService?, groups: [DuplicateGroup] = []) {
+        self.engine = engine
+        self.trash = trash
+        self.groups = groups
+        hasScanned = !groups.isEmpty
+    }
+
+    // MARK: Scanning
+
+    /// Reads files, so it starts only when asked to.
+    func scan(_ scope: ScanScope? = nil) {
+        guard let engine, review == nil else { return }
+        if let scope { self.scope = scope }
+        scanTask?.cancel()
+        (isScanning, scanError, progress, unread) = (true, nil, nil, 0)
+        (groups, selection, estimate) = ([], [], .working)
+        let folder = self.scope.url
+        scanTask = Task {
+            do {
+                let found = try await engine.duplicates(in: folder) { news in
+                    Task { @MainActor in if self.isScanning { self.progress = news } }
+                }
+                guard !Task.isCancelled else { return }
+                (groups, unread, hasScanned) = (found.groups, found.unread, true)
+            } catch {
+                guard !Task.isCancelled else { return }
+                scanError = error.localizedDescription
+            }
+            isScanning = false
+        }
+    }
+
+    func stop() {
+        scanTask?.cancel()
+        isScanning = false
+    }
+
+    /// For tests: waits for the scan that runs.
+    func finishScan() async { await scanTask?.value }
+
+    // MARK: Choosing
+
+    func isChecked(_ file: DuplicateFile) -> Bool { selection.contains(file.url) }
+
+    /// False for the last file of its group that stays.
+    func canCheck(_ file: DuplicateFile, in group: DuplicateGroup) -> Bool {
+        isChecked(file) || group.files.contains { $0.url != file.url && !isChecked($0) }
+    }
+
+    func setChecked(_ checked: Bool, _ file: DuplicateFile, in group: DuplicateGroup) {
+        if !checked { selection.remove(file.url) } else if canCheck(file, in: group) { selection.insert(file.url) }
+    }
+
+    func toggle(_ url: URL) {
+        guard let group = groups.first(where: { $0.files.contains { $0.url == url } }), let file = group.files.first(where: { $0.url == url }) else { return }
+        setChecked(!isChecked(file), file, in: group)
+    }
+
+    /// Ticks every file of the group but `file`.
+    func keepOnly(_ file: DuplicateFile, in group: DuplicateGroup) {
+        selection.formUnion(group.files.map(\.url))
+        selection.remove(file.url)
+    }
+
+    /// Everything but the suggested file of each group, or nothing.
+    func chooseAll(_ all: Bool) {
+        selection = []
+        if all { for group in groups { keepOnly(group.files[0], in: group) } }
+    }
+
+    var hasAllChosen: Bool { selection.count == extraCount }
+    var extraCount: Int { groups.reduce(0) { $0 + $1.files.count - 1 } }
+    /// What the copies hold when one of each stays. Clones share their bytes, so it is an upper bound.
+    var extraBytes: UInt64 { groups.reduce(0) { $0 + $1.size * UInt64($1.files.count - 1) } }
+    var chosen: [DuplicateFile] { groups.flatMap(\.files).filter(isChecked) }
+
+    // MARK: What it frees
+
+    struct EstimateKey: Hashable {
+        let selection: Set<URL>
+        let mode: DeletionMode
+    }
+
+    /// Drives `.task(id:)`: the selection, and the mode, because some files go to the Trash even in hardcore mode.
+    var estimateKey: EstimateKey? { isScanning ? nil : EstimateKey(selection: selection, mode: review?.run.mode ?? hardcore.mode) }
+
+    /// Asks the engine, which knows that clones share their bytes. Called from `.task(id: estimateKey)`.
+    func refreshEstimate() async {
+        guard let key = estimateKey else { return }
+        let counted = key.mode == .permanent ? chosen.filter { support.trashOnlyReason($0.url) == nil } : chosen
+        let allocated = counted.reduce(0) { $0 + $1.allocated }
+        guard let engine else {
+            estimate = .freesNow(ReclaimEstimate(freesNow: allocated, sharedElsewhere: 0))
+            return
+        }
+        estimate = .working
+        try? await Task.sleep(for: .milliseconds(200))
+        guard !Task.isCancelled else { return }
+        let result = try? await engine.reclaimable(counted.map(\.url))
+        guard !Task.isCancelled else { return }
+        estimate = result.map(SpaceEstimate.freesNow) ?? .atMost(allocated)
+    }
+
+    // MARK: Review and removal
+
+    func beginReview() {
+        guard !selection.isEmpty, review == nil, !isScanning else { return }
+        let items = groups.flatMap { group in
+            // Never nil: `setChecked` leaves one.
+            group.files.first { !isChecked($0) }.map { stays in
+                group.files.filter(isChecked).map { TrashItem(url: $0.url, expectedIdentity: $0.identity, allocated: $0.allocated, requiresCopy: stays.url) }
+            } ?? []
+        }
+        review = DuplicateReview(items: items, run: RemovalRun(mode: hardcore.mode, urls: items.map(\.url), support: support))
+    }
+
+    /// "Delete Permanently" after the restore point failed: go on without one.
+    func confirmWithoutRestorePoint() async {
+        review?.run.restorePointProblem = nil
+        review?.run.goesOnWithoutRestorePoint = true
+        await confirmReview()
+    }
+
+    func confirmReview() async {
+        guard let pending = review, pending.report == nil, !pending.isWorking, pending.run.restorePointProblem == nil else { return }
+        review?.isWorking = true
+        defer { review.ifStill(pending.id) { $0.isWorking = false } }
+        guard let run = await support.makeRestorePoint(in: self, \.review) else { return }
+        let (report, freed) = await support.measuring(run.mode, pending.items.map(\.url)) {
+            await trash?.remove(pending.items, mode: run.mode, restorePoint: run.restorePoint)
+                ?? TrashReport(batch: UUID(), outcomes: pending.items.map { .refused($0.url, .notImplemented) })
+        }
+        let gone = Set(report.outcomes.filter(\.leftItsPlace).map(\.url))
+        selection.subtract(gone)
+        for index in groups.indices { groups[index].files.removeAll { gone.contains($0.url) } }
+        groups.removeAll { $0.files.count < 2 }
+        onMoved(Array(gone))
+        review.ifStill(pending.id) {
+            $0.run.freed = freed
+            $0.report = report
+        }
+    }
+}

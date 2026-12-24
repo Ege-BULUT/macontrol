@@ -52,7 +52,7 @@ extension TrashOutcome {
         case .deleted: "Deleted permanently"
         case .refused(_, let reason): reason.words
         case .failed(let url, _) where isPartlyDeleted: PermanentText.partlyDeleted(nameInTrash ?? url.lastPathComponent)
-        case .failed(_, let message): mode == .permanent || message.hasPrefix("Not removed") ? message : "Could not move it: \(message)"
+        case .failed(_, let message): mode == .permanent || message.hasPrefix("Not removed") || message.hasPrefix("Not moved") ? message : "Could not move it: \(message)"
         }
     }
 

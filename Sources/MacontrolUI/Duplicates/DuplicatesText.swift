@@ -1,0 +1,47 @@
+import Foundation
+import MacontrolCore
+import ScanEngine
+
+/// What the Duplicates screen says, in the window and in the terminal.
+extension DuplicatesModel {
+    var headline: String {
+        if isScanning { return "Looking for copies in \(scope.title)…" }
+        if groups.isEmpty { return hasScanned ? "No copies in \(scope.title)" : "Find files you have twice" }
+        return "\(extraBytes.formattedBytes) in copies"
+    }
+
+    var subheadline: String {
+        if let scanError { return "The scan stopped: \(scanError)" }
+        if isScanning {
+            return switch progress {
+            case .comparing(let done, let total): "Comparing files, \(done.formattedBytes) of \(total.formattedBytes)"
+            case .listing(let files): "\(files.formatted()) files so far"
+            case nil: "Listing files"
+            }
+        }
+        if groups.isEmpty { return Self.scopeNote }
+        let found = "\(groups.count == 1 ? "1 file has" : "\(groups.count.formatted()) files have") exact copies in \(scope.title). One of each always stays."
+        return unread == 0 ? found : "\(found) \(unread == 1 ? "1 file" : "\(unread.formatted()) files") could not be read."
+    }
+
+    static let scopeNote = "Compares every byte of files of \(ScanEngine.smallestDuplicate.formattedBytes) and more. Leaves out apps, hidden folders, "
+        + "code projects and \(library), where a missing file breaks something."
+
+    #if os(Windows)
+    private static let library = "AppData"
+    #else
+    private static let library = "your Library"
+    #endif
+
+    var selectionSummary: String { selection.isEmpty ? "Nothing selected" : "\(selection.count) selected, \(estimate.words(isPermanent: hardcore.isOn))" }
+
+    var footnote: String {
+        if case .freesNow(let estimate) = estimate, estimate.sharedElsewhere > 0, !selection.isEmpty {
+            return "\(estimate.sharedElsewhere.formattedBytes) more is shared with the copy that stays, so it frees nothing."
+        }
+        if hardcore.isOn { return "Hardcore mode is on: files skip the \(Here.trash) and can't be put back." }
+        return "Files go to the \(Here.trash). Each is compared with the copy that stays once more before it moves."
+    }
+
+    static func title(_ group: DuplicateGroup) -> String { "\(group.files.count) copies, \(group.size.formattedBytes) each" }
+}

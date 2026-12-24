@@ -110,6 +110,8 @@ final class TerminalUI {
     private var lastTick = 0.0
     private var visited: SidebarItem?
     private var estimate: (key: CleanModel.EstimateKey, task: Task<Void, Never>)?
+    private var copiesEstimate: (key: DuplicatesModel.EstimateKey, task: Task<Void, Never>)?
+    private var memoryRead = 0.0
     var planTask: (app: URL?, task: Task<Void, Never>)?
     private let reducesMotion: Bool
 
@@ -139,6 +141,14 @@ final class TerminalUI {
                 estimate?.task.cancel()
                 estimate = (key, Task { await model.clean.refreshEstimate() })
             }
+            if model.selection == .duplicates, let key = model.duplicates.estimateKey, key != copiesEstimate?.key {
+                copiesEstimate?.task.cancel()
+                copiesEstimate = (key, Task { await model.duplicates.refreshEstimate() })
+            }
+            if model.selection == .memory, now - memoryRead > 3 {
+                memoryRead = now
+                Task { await model.memory.refresh() }
+            }
             if model.selection == .uninstall { loadPlanIfNeeded() }
         }
     }
@@ -160,8 +170,10 @@ final class TerminalUI {
     private func visit(_ screen: SidebarItem) {
         switch screen {
         case .overview: model.refreshVolume()
-        case .diskMap, .agent: break
+        case .diskMap, .agent, .duplicates: break
         case .clean: Task { await model.clean.scanIfNeeded() }
+        case .startup: Task { await model.startup.reload() }
+        case .memory: Task { await model.memory.refresh() }
         case .uninstall, .debloat: Task { await loadApps(again: false) }
         case .history: Task { await model.history.reload() }
         }
@@ -178,8 +190,8 @@ final class TerminalUI {
         switch key {
         case .character("q"): isDone = true
         case .character("?"): showsHelp = true
-        case .character(let digit) where "1"..."9" ~= digit:
-            if let screen = SidebarItem.allCases.dropFirst(digit.wholeNumberValue! - 1).first { show(screen) }
+        case .character(let digit) where "0"..."9" ~= digit:
+            if let screen = SidebarItem.allCases.first(where: { $0.digit == digit }) { show(screen) }
         case .up, .character("k"): move(-1)
         case .down, .character("j"): move(1)
         case .pageUp: move(-pageSize)
@@ -262,6 +274,9 @@ final class TerminalUI {
         switch model.selection {
         case .overview, .diskMap: model.rescan()
         case .clean: Task { await model.clean.scan() }
+        case .duplicates: model.duplicates.scan()
+        case .startup: Task { await model.startup.reload() }
+        case .memory: Task { await model.memory.refresh() }
         case .uninstall, .debloat: Task { await loadApps(again: true) }
         case .history: Task { await model.history.reload() }
         case .agent: model.agent.reload()
@@ -285,6 +300,8 @@ final class TerminalUI {
                 model.clean.setAll(!group.cleanable.allSatisfy(model.clean.isChecked), in: group)
             }
         case (.clean, .character("m")): model.clean.beginReview()
+        case (.duplicates, _): pressInDuplicates(key)
+        case (.memory, .character("m")): model.memory.beginReview()
         case (.history, .character("u")):
             if let id = cursorRow?.id.flatMap(UUID.init(uuidString:)), model.history.batches.first(where: { $0.id == id })?.canUndo == true {
                 Task { await model.history.undo(id) }
@@ -403,19 +420,19 @@ final class TerminalUI {
             canvas.put("macontrol", x: 2, y: 1, style: .bold)
         }
         // Two lines for each screen where there is room, so the chosen one gets a box around it.
-        let step = canvas.rows >= 24 ? 2 : 1, first = isWide && isTall ? 6 : 3
+        let first = isWide && isTall ? 6 : 3, count = SidebarItem.allCases.count, step = canvas.rows >= first + count * 2 + 5 ? 2 : 1
         for (index, item) in SidebarItem.allCases.enumerated() {
             let isShown = item == model.selection, id = "screen-\(index)", y = first + index * step
             let box = step == 2 ? Area(x: 1, y: y - 1, width: width - 2, height: 3) : Area(x: 1, y: y, width: width - 2, height: 1)
             if isShown || isHot(id) { canvas.card(box, isShown ? Orbit.accent : Orbit.row) }
             addTarget(Area(x: 1, y: y, width: width - 2, height: step), id, click: { [weak self] _ in self?.show(item) })
-            canvas.put("\(index + 1)", x: 3, y: y, style: isShown ? TerminalStyle(foreground: Orbit.ink) : .dim)
+            canvas.put(String(item.digit), x: 3, y: y, style: isShown ? TerminalStyle(foreground: Orbit.ink) : .dim)
             canvas.put(item.title, x: 6, y: y, style: isShown ? TerminalStyle(foreground: Orbit.ink, isBold: true) : .plain)
             if item == .agent, model.agent.waitingCount > 0 {
                 canvas.pill("\(model.agent.waitingCount)", x: width - 5, y: y, style: TerminalStyle(foreground: isShown ? Orbit.text : Orbit.ink, isBold: true), color: isShown ? 0x06305c : Orbit.caution)
             }
         }
-        if let volume = model.volume, canvas.rows - 5 > first + 7 * step {
+        if let volume = model.volume, canvas.rows - 5 > first + count * step {
             let y = canvas.rows - 4, used = 1 - Double(min(volume.available, volume.capacity)) / Double(max(volume.capacity, 1))
             let taken = canvas.put(volume.available.formattedBytes, x: 2, y: y, style: .bold)
             canvas.put("free", x: 3 + taken, y: y, width: width - taken - 4, style: .dim)

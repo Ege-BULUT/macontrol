@@ -16,6 +16,11 @@ extension TerminalUI {
         case .diskMap: (model.diskMap.spotlight == nil ? [] : [("Esc", "Close the note", .escape)])
             + [open, ("←", "Up", .left), key("v", "View"), ("Space", "Discard Pile", .character(" ")), key("m", "Move to \(Here.trash)…")]
         case .clean: [space, key("a", "Whole group"), key("/", "Filter"), key("m", "Review and Clean…")]
+        case .duplicates where model.duplicates.isScanning: [key("x", "Stop")]
+        case .duplicates where model.duplicates.groups.isEmpty: [key("r", "Compare files")]
+        case .duplicates: [space, key("a", model.duplicates.hasAllChosen ? "No copies" : "All copies"), key("m", "Review and Remove…")]
+        case .startup: [("Space", "On or off", .character(" "))]
+        case .memory: [space, key("m", "Quit…")]
         case .uninstall, .debloat: appKeys
         case .history: [key("u", "Undo")]
         case .agent: model.agent.current == nil ? [open] : [space, key("l", "Show on Disk Map"), key("d", "Decline"), key("m", "Move to \(Here.trash)…"), ("←", "All plans", .left)]
@@ -27,6 +32,9 @@ extension TerminalUI {
         case .overview: overview(area, &canvas)
         case .diskMap: diskMap(area, &canvas)
         case .clean: clean(area, &canvas)
+        case .duplicates: duplicates(area, &canvas)
+        case .startup: startup(area, &canvas)
+        case .memory: memory(area, &canvas)
         case .uninstall, .debloat: drawApps(area, &canvas)
         case .history: history(area, &canvas)
         case .agent: agent(area, &canvas)
