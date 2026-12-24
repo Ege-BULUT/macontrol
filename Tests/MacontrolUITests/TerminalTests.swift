@@ -2,7 +2,11 @@ import AgentKit
 import Cleaner
 import Foundation
 @testable import MacontrolUI
+import os
+import Safety
+import ScanEngine
 import Testing
+import TestSupport
 
 /// The terminal screens are drawn into a grid, so these read what a user would see. No terminal is opened.
 @Suite struct TerminalTests {
@@ -79,6 +83,73 @@ import Testing
         #expect(ui.model.duplicates.review?.report == nil && ui.model.memory.review?.stillOpen == nil)
         ui.press(.escape)
         #expect(ui.model.duplicates.review == nil && ui.model.memory.review == nil)
+    }
+
+    /// `backend` moves the copies: three files of the same bytes in a temporary home.
+    private func duplicates(in tmp: TemporaryDirectory, _ backend: @escaping @Sendable (URL) throws -> URL) throws -> TerminalUI {
+        for name in ["a", "b", "c"] { try tmp.file("home/\(name).bin", size: 1_200_000) }
+        let home = tmp.url.appendingPathComponent("home"), demo = AppModel.demo()
+        let trash = TrashService(journalURL: tmp.url.appendingPathComponent("records/journal.jsonl"), backend: TrashBackend(moveToTrash: backend), home: home)
+        let model = DuplicatesModel(engine: ScanEngine(), trash: trash)
+        model.scan(.folder(home))
+        return TerminalUI(model: AppModel(
+            selection: .duplicates, fullDiskAccess: .granted, volume: nil, diskMap: demo.diskMap, clean: demo.clean, uninstall: demo.uninstall, history: demo.history, duplicates: model
+        ))
+    }
+
+    /// Without it: many big files are compared one after the other, and nothing ends it but quitting.
+    @Test(.timeLimit(.minutes(1))) func stopLeavesTheRestWhereItIs() async throws {
+        let tmp = try TemporaryDirectory(), trash = try tmp.directory("Trash")
+        let hasStarted = OSAllocatedUnfairLock(initialState: false), goOn = DispatchSemaphore(value: 0)
+        let ui = try duplicates(in: tmp) { url in
+            hasStarted.withLock { $0 = true }
+            goOn.wait()
+            let place = trash.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.moveItem(at: url, to: place)
+            return place
+        }
+        let model = ui.model.duplicates
+        await model.finishScan()
+        press(ui, "am")
+        // Not before it runs: x is no key then.
+        press(ui, "x")
+        #expect(!frame(ui).contains("Stop"))
+        let work = Task { await model.confirmReview() }
+        while !hasStarted.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(frame(ui).contains("Stop"))
+        press(ui, "x")
+        goOn.signal()
+        goOn.signal()
+        await work.value
+        #expect(model.review?.report?.outcomes.map(\.isTrashed) == [true, false])
+        #expect(model.groups.map(\.files.count) == [2])
+        #expect(!frame(ui).contains("Stop  "))
+    }
+
+    /// Without the switch: ⌘R on a list of copies reads the whole disk and leaves the list as it is.
+    @Test func scanAgainMeansWhatTheScreenShows() async throws {
+        let tmp = try TemporaryDirectory(), ui = try duplicates(in: tmp) { $0 }, model = ui.model
+        await model.duplicates.finishScan()
+        #expect(model.duplicates.groups.count == 1)
+        model.rescan()
+        #expect(model.duplicates.isScanning && !model.isScanning)
+        // While it runs, neither key starts over.
+        press(ui, "rh")
+        #expect(model.duplicates.scope != .home)
+        await model.duplicates.finishScan()
+        try tmp.file("other/a.bin", size: 10)
+        model.choose(tmp.url.appendingPathComponent("other"))
+        await model.duplicates.finishScan()
+        #expect(model.duplicates.groups.isEmpty && model.duplicates.hasScanned && !model.isScanning)
+        model.selection = .memory
+        model.rescan()
+        #expect(!model.isScanning)
+        #expect(await until { model.memory.reading != nil })
+    }
+
+    private func until(_ isTrue: () -> Bool) async -> Bool {
+        for _ in 0..<200 where !isTrue() { try? await Task.sleep(for: .milliseconds(5)) }
+        return isTrue()
     }
 
     /// Fails if Return or a click on a line switches something: off also stops what runs.
