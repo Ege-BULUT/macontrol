@@ -195,7 +195,8 @@ public struct AgentService: Sendable {
         let beat = Task {
             while true {
                 try await Task.sleep(for: heartbeat)
-                try store.update(id) { _ in }
+                // One that fails, as on a full disk, must not be the last.
+                _ = try? store.update(id) { _ in }
             }
         }
         defer { beat.cancel() }
