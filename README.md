@@ -47,6 +47,11 @@ Most disk tools either show you where the space went or offer to clean it up. ma
   <img src="docs/assets/screenshots/disk-map-treemap-light.png" alt="The Disk Map as a treemap: Library, Pictures, Movies, projects, Downloads and Music as nested rectangles with their sizes">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/disk-map-cosmos-dark.png">
+  <img src="docs/assets/screenshots/disk-map-cosmos-light.png" alt="The Disk Map as Cosmos: Library, Pictures, Movies, projects, Downloads and Music as galaxies of different sizes, each with its name and size">
+</picture>
+
 - **Sunburst, treemap or Cosmos** over the same scan. Cosmos draws folders as places, from galaxies down to rooms, and flies between them. Scan your home folder, the startup disk, or any folder with ⌘O.
 - **Proportional to bytes.** Area and angle follow size on disk. Items too small to draw are grouped into one "N smaller items" entry that lists them, so nothing silently disappears.
 - **Explore.** Drill into folders, go back and forward, follow the breadcrumb up. The inspector shows size on disk, logical size and share of the folder and of the scan, with Reveal in Finder and Quick Look.
@@ -105,6 +110,11 @@ Only the Xcode profile has been checked against a real install so far. The other
 
 ### Agents and the terminal
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/agent-dark.png">
+  <img src="docs/assets/screenshots/agent-light.png" alt="The Agent screen: a plan by Claude Code to make room for an Xcode update, with the disk now and after, and a reason for each item">
+</picture>
+
 macontrol comes with a command line tool, `mctl`, so an agent such as Claude Code or Codex can find what fills the disk and prepare a cleanup, and you decide on it.
 
 - **Reasons, not a list.** The Agent screen (⌘7) shows each item with why the agent chose it, what changes without it and how to put it back, and the disk before and after.
@@ -113,6 +123,9 @@ macontrol comes with a command line tool, `mctl`, so an agent such as Claude Cod
 - **"Show me."** `mctl show` opens the plan in the app. `mctl spotlight` lights up one folder on the Disk Map with a note.
 - **The same app in a terminal.** `mctl tui` has the same screens, words and number keys, the mouse, and all three Disk Map views with their flights.
 - **MCP.** `mctl mcp` serves the same commands to MCP clients.
+- **Windows too.** `mctl.exe` has the terminal interface and the commands, moves things to the Recycle Bin, and knows Windows' own caches. No window, Uninstall or Debloat there: [docs/WINDOWS.md](docs/WINDOWS.md).
+
+<img src="docs/assets/screenshots/terminal.png" alt="macontrol in a terminal: the section list on the left and the Disk Map as Cosmos, drawn in coloured character cells">
 
 Setup and exact limits: [docs/AGENT-ACCESS.md](docs/AGENT-ACCESS.md). For agents: [skills/macontrol/SKILL.md](skills/macontrol/SKILL.md).
 

@@ -41,6 +41,7 @@
       <li><a href="install.html">Install</a></li>
       <li><a href="full-disk-access.html">Full Disk Access</a></li>
       <li><a href="using.html" aria-current="page">Using macontrol</a></li>
+      <li><a href="terminal.html">Terminal and Windows</a></li>
       <li><a href="hardcore.html">Hardcore mode</a></li>
       <li><a href="admin.html">Admin removals</a></li>
       <li><a href="debloat.html">Debloat</a></li>
@@ -58,7 +59,7 @@
 <div class="table"><table>
   <thead><tr><th>Keys</th><th>Action</th></tr></thead>
   <tbody>
-    <tr><td><kbd>⌘1</kbd> to <kbd>⌘6</kbd></td><td>Overview, Disk Map, Clean, Uninstall, <a href="debloat.html">Debloat</a>, History</td></tr>
+    <tr><td><kbd>⌘1</kbd> to <kbd>⌘7</kbd></td><td>Overview, Disk Map, Clean, Uninstall, <a href="debloat.html">Debloat</a>, History, <a href="terminal.html#agents">Agent</a></td></tr>
     <tr><td><kbd>⌘R</kbd></td><td>Rescan</td></tr>
     <tr><td><kbd>⌘O</kbd></td><td>Scan a folder you choose</td></tr>
   </tbody>
@@ -68,9 +69,10 @@
 <p>Capacity of the startup disk, the largest folders in your home and how much Clean would free. Purgeable space appears as a dated note and is never counted as free.</p>
 
 <h2 id="disk-map">Disk Map</h2>
-<p>Pick what to scan with the scan button in the toolbar: your home folder, the startup disk, or any folder with <kbd>⌘O</kbd>. The map switches between a <strong>Sunburst</strong> and a <strong>Treemap</strong> over the same scan.</p>
+<p>Pick what to scan with the scan button in the toolbar: your home folder, the startup disk, or any folder with <kbd>⌘O</kbd>. The map switches between a <strong>Sunburst</strong>, a <strong>Treemap</strong> and <strong>Cosmos</strong> over the same scan. Cosmos draws folders as places, from galaxies down to rooms.</p>
 <ul>
   <li>Area and angle follow each item's size on disk. Items too small to draw are grouped into one “N smaller items” entry. Click it to list them.</li>
+  <li>Click a folder to fly into it, and go up to fly back out. With Reduce Motion on in System Settings, the map changes without the flight.</li>
   <li>The inspector shows size on disk, logical size, and share of the folder and of the scan, with Reveal in Finder and Quick Look.</li>
   <li>A folder macontrol could not read says “not scanned”. Hard links count once.</li>
 </ul>
@@ -97,7 +99,7 @@
 </figure>
 
 <h2 id="clean">Clean</h2>
-<p>Clean lists caches, logs and developer data found by a vetted catalog of 27 rules, grouped by category. Each item carries one of three labels:</p>
+<p>Clean lists caches, logs and developer data found by a vetted catalog of 34 rules, grouped by category. Each item carries one of three labels:</p>
 <div class="table"><table>
   <thead><tr><th>Label</th><th>Meaning</th></tr></thead>
   <tbody>
@@ -151,7 +153,7 @@
     <img src="../assets/shots/history-light.webp" width="1800" height="1239" loading="lazy" decoding="async" alt="History: a batch in the Trash with Undo, a permanent deletion made after a restore point, a batch with items the administrator helper moved, and one already put back">
   </picture>
 </figure>
-<nav class="pager" aria-label="Pages"><a href="full-disk-access.html" rel="prev">Previous: Full Disk Access</a><a href="hardcore.html" rel="next">Next: Hardcore mode</a></nav>
+<nav class="pager" aria-label="Pages"><a href="full-disk-access.html" rel="prev">Previous: Full Disk Access</a><a href="terminal.html" rel="next">Next: Terminal and Windows</a></nav>
   </main>
 </div>
 <footer>
