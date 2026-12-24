@@ -57,6 +57,25 @@ public final class FileBytes {
         #endif
     }
 
+    /// More bytes than `read` gives: a resource fork.
+    var hasSecondPart: Bool {
+        #if os(Windows)
+        false
+        #else
+        fgetxattr(descriptor, XATTR_RESOURCEFORK_NAME, nil, 0, 0, 0) > 0
+        #endif
+    }
+
+    /// Another name of this very file lies somewhere, so taking one away frees nothing.
+    public var hasOtherNames: Bool {
+        #if os(Windows)
+        file.linkCount > 1
+        #else
+        var info = stat()
+        return fstat(descriptor, &info) == 0 && info.st_nlink > 1
+        #endif
+    }
+
     #if os(macOS)
     deinit { close(descriptor) }
     #endif
@@ -87,7 +106,8 @@ public final class FileBytes {
     }
 
     /// Whether `one` and `other` are two files, not two names of one, that hold exactly the same bytes, and that are both
-    /// still in their places at the end. False when either can't be read, or when `one` is not the file `identity` says.
+    /// still in their places at the end. False when either can't be read, has a resource fork, which this does not read, or
+    /// when `one` is not the file `identity` says, and when the task is cancelled.
     public static func areCopies(_ one: URL, _ other: URL, identity: FileIdentity? = nil) -> Bool {
         areCopies(one, other, identity: identity) {}
     }
@@ -95,7 +115,7 @@ public final class FileBytes {
     /// `afterOpening` lets a test change something at a moment that is otherwise too short to hit.
     static func areCopies(_ one: URL, _ other: URL, identity: FileIdentity?, afterOpening: () -> Void) -> Bool {
         guard let a = FileBytes(one, isSteady: true), let b = FileBytes(other, isSteady: true), a.identity == identity ?? a.identity,
-              a.identity != b.identity, a.size == b.size else { return false }
+              a.identity != b.identity, a.size == b.size, !a.hasSecondPart, !b.hasSecondPart else { return false }
         afterOpening()
         let step = 1 << 20
         let buffers = UnsafeMutableRawBufferPointer.allocate(byteCount: step * 2, alignment: 16)
@@ -103,7 +123,7 @@ public final class FileBytes {
         let first = UnsafeMutableRawBufferPointer(rebasing: buffers[..<step]), second = UnsafeMutableRawBufferPointer(rebasing: buffers[step...])
         var offset: UInt64 = 0
         while true {
-            guard let count = a.read(at: offset, into: first), count == b.read(at: offset, into: second),
+            guard !Task.isCancelled, let count = a.read(at: offset, into: first), count == b.read(at: offset, into: second),
                   memcmp(first.baseAddress!, second.baseAddress!, count) == 0 else { return false }
             offset += UInt64(count)
             if count < step { return offset == a.size && a.isStill(at: one) && b.isStill(at: other) }

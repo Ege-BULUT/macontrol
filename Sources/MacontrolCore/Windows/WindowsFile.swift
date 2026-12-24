@@ -107,18 +107,30 @@ extension String {
     }
 }
 
+/// Held until it goes: no other process has `file` meanwhile. Waits its turn for ten seconds.
+public final class FileLock {
+    private let handle: HANDLE
+
+    public init(_ file: URL) throws {
+        for _ in 0..<1000 {
+            // Read and write, shared with nobody, made if missing.
+            let opened = file.path.windowsPath.withCString(encodedAs: UTF16.self) { CreateFileW($0, 0xC000_0000, 0, nil, 4, 0x80, nil) }
+            if let opened, opened != INVALID_HANDLE_VALUE {
+                handle = opened
+                return
+            }
+            let error = WindowsError()
+            guard error.isInUse else { throw error }
+            Sleep(10)
+        }
+        throw WindowsError(code: 32)
+    }
+
+    deinit { CloseHandle(handle) }
+}
+
 /// Runs `work` while no other process holds `file`, waiting for its turn.
 public func withFileLock<T>(_ file: URL, _ work: () throws -> T) throws -> T {
-    var handle: HANDLE?
-    for _ in 0..<1000 {
-        // Read and write, shared with nobody, made if missing.
-        handle = file.path.windowsPath.withCString(encodedAs: UTF16.self) { CreateFileW($0, 0xC000_0000, 0, nil, 4, 0x80, nil) }
-        if handle != INVALID_HANDLE_VALUE { break }
-        let error = WindowsError()
-        guard error.isInUse else { throw error }
-        Sleep(10)
-    }
-    guard let handle, handle != INVALID_HANDLE_VALUE else { throw WindowsError(code: 32) }
-    defer { CloseHandle(handle) }
-    return try work()
+    let lock = try FileLock(file)
+    return try withExtendedLifetime(lock, work)
 }

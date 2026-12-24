@@ -55,6 +55,15 @@ import TestSupport
         try file("web/node_modules/lib/one.dat")
         try file("tools/Caches/one.dat")
         try file("tools/one.dylib")
+        try file("kit/Some.framework/Versions/A/Some")
+        try file("film/Cut.fcpbundle/one.dat")
+        try file("venv/lib/python3.12/site-packages/one.dat")
+        try file("tools/libone.so.1.2")
+        try file("backup/Library/Preferences/one.dat")
+        try file("backup/Library/Application Support/list", size: 10)
+        try file("game/game.exe", size: 2000)
+        try file("game/engine.dll", size: 2000)
+        try file("game/data/one.dat")
         try tmp.symlink("link.dat", to: tmp.url.appendingPathComponent("one.dat").path)
         #expect(try await ScanEngine().duplicates(in: tmp.url, minimumSize: 1000).groups.isEmpty)
     }
@@ -68,6 +77,12 @@ import TestSupport
         // The same folder under another spelling.
         let programs = tmp.url.appendingPathComponent("in/../in/Programs")
         #expect(ScanEngine.candidates(in: tree, minimumSize: 1000, programs: [programs]).map(tree.name(of:)) == ["two.dat"])
+    }
+
+    /// Without the exception, one loose library hides everything a person downloaded.
+    @Test func downloadsWithAnInstallerAndALibraryIsNoProgram() async throws {
+        for path in ["Downloads/setup.exe", "Downloads/setup (1).exe", "Downloads/library.dll"] { try file(path) }
+        #expect(try await names(ScanEngine().duplicates(in: tmp.url, minimumSize: 1000)) == [["Downloads/setup.exe", "Downloads/setup (1).exe"]])
     }
 
     /// Taking away one name of a file frees nothing.
@@ -105,6 +120,25 @@ import TestSupport
         try file("Documents/a copy.pdf")
         try file("Documents/z.pdf")
         #expect(try await names(ScanEngine().duplicates(in: tmp.url, minimumSize: 1000)) == [["Documents/z.pdf", "Documents/a copy.pdf", "Downloads/a.pdf"]])
+    }
+
+    /// "The-Copyright-Act" is not named as a copy, so the older file does not have to give way to a scan's number.
+    @Test func onlyAWholeWordNamesACopy() {
+        func file(_ name: String, _ created: Double) -> DuplicateFile {
+            DuplicateFile(url: URL(fileURLWithPath: "/d/\(name).pdf"), identity: FileIdentity(device: 1, inode: UInt64(created)), allocated: 1, created: Date(timeIntervalSince1970: created))
+        }
+        #expect(ScanEngine.isBetterToKeep(file("The-Copyright-Act", 1), file("scan0001", 2)))
+        for name in ["act copy", "act copy 2", "act - Copy (3)", "act_kopya", "act (1)", "act 2"] { #expect(!ScanEngine.isBetterToKeep(file(name, 1), file("act", 2)), "\(name)") }
+    }
+
+    /// Without the check: "exact copies", though one of them holds a second part that goes with it. A pipe in the place of a
+    /// file must not hold the caller either.
+    @Test(.timeLimit(.minutes(1))) func aSecondPartOrAPipeIsNoCopy() throws {
+        let one = try file("one.dat"), two = try file("two.dat"), pipe = tmp.url.appendingPathComponent("pipe")
+        try #require(mkfifo(pipe.path, 0o600) == 0)
+        #expect(FileBytes.areCopies(one, two) && !FileBytes.areCopies(one, pipe) && !FileBytes.areCopies(pipe, one))
+        try #require(setxattr(one.path, XATTR_RESOURCEFORK_NAME, "abc", 3, 0, 0) == 0)
+        #expect(!FileBytes.areCopies(one, two) && !FileBytes.areCopies(two, one))
     }
 
     @Test func areCopiesReadsEveryByteAndNeedsTwoFiles() async throws {

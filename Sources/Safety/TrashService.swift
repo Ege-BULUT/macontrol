@@ -95,8 +95,6 @@ public actor TrashService {
         }
         var passes = run.firstPass(items)
         var notes: [URL: String] = [:]
-        // The helper does not compare files, so a duplicate that needs it stays refused.
-        passes.setAside.removeAll { items[$0].requiresCopy != nil }
         if let administrator, !passes.setAside.isEmpty {
             let routed = await route(passes.setAside.map { items[$0] }, mode, administrator, run.id, journalURL, home, restorePoint)
             // An item the route did not answer keeps its refusal.
@@ -155,8 +153,16 @@ public actor TrashService {
         }
         // RENAME_EXCL makes "only if the original path is free" atomic: nothing is ever replaced.
         // RENAME_NOFOLLOW_ANY: a link put in place of a folder on the way cannot send it elsewhere.
-        guard renamex_np(trashedPath, entry.originalPath, UInt32(RENAME_EXCL | RENAME_NOFOLLOW_ANY)) == 0 else {
-            let code = errno
+        var code = renamex_np(trashedPath, entry.originalPath, UInt32(RENAME_EXCL | RENAME_NOFOLLOW_ANY)) == 0 ? 0 : errno
+        if code == ENOTSUP {
+            // ExFAT and FAT disks have no RENAME_EXCL. Looking first leaves a moment in which something could take the
+            // place, which is the best those disks allow.
+            var info = stat()
+            code = lstat(entry.originalPath, &info) == 0 ? EEXIST
+                : errno != ENOENT ? errno
+                : renamex_np(trashedPath, entry.originalPath, UInt32(RENAME_NOFOLLOW_ANY)) == 0 ? 0 : errno
+        }
+        guard code == 0 else {
             let message = switch code {
             case EEXIST: "Something else is at its original location now."
             case ENOENT: "The folder it came from no longer exists."

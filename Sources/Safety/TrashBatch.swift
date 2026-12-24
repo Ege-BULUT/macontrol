@@ -42,7 +42,7 @@ struct TrashBatch {
         /// Refused with `.needsAdministrator` and nothing else: for the administrator helper, each after any item it
         /// waits for (the helper checks `requiresGone` again, in this order).
         var setAside: [Int] = []
-        /// Their `requiresGone` names a set-aside item: they run after the helper, in pass 3.
+        /// Copies, and items whose `requiresGone` names a set-aside one: they run after the helper, in pass 3.
         var deferred: [Int] = []
     }
 
@@ -79,6 +79,11 @@ struct TrashBatch {
         var waiting = Set<String>()
         for index in Self.order(items, canonical) {
             let item = items[index]
+            // After the helper, which may take the file that was to stay, and which compares nothing itself.
+            if item.requiresCopy != nil {
+                passes.deferred.append(index)
+                continue
+            }
             if let required = item.requiresGone, waiting.contains(Self.key(required)) {
                 // A root-owned leftover of a root-owned app goes in the same helper request, after its app: pass 3
                 // runs in-process and could only refuse it (T-0074 review 1).
@@ -100,7 +105,7 @@ struct TrashBatch {
         return passes
     }
 
-    /// Pass 3: the deferred items, each checking its `requiresGone` again now that the helper has run.
+    /// Pass 3: the deferred items, each checking its `requiresGone` or `requiresCopy` now that the helper has run.
     mutating func lastPass(_ items: [TrashItem], _ passes: inout Passes) {
         let canonical = items.map(Self.canonical)
         for index in Self.order(items, canonical) where passes.deferred.contains(index) {
@@ -148,8 +153,22 @@ struct TrashBatch {
         case .success(let checked): identity = checked
         case .failure(let reason): return [.refused(item.url, reason)]
         }
-        if let copy = item.requiresCopy, !FileBytes.areCopies(URL(fileURLWithPath: path), copy, identity: identity) { return [.noCopyLeft(item, copy)] }
+        guard let copy = item.requiresCopy else { return move(item, canonical: path, identity: identity) }
+        guard !Task.isCancelled else { return [.stopped(item)] }
+        // Held until the item has moved: without it, a second macontrol that keeps this file and takes the other one
+        // compares them while both are still there, and both go.
+        guard flock(journal.fileDescriptor, LOCK_EX) == 0 else { return [.noTurn(item)] }
+        defer { flock(journal.fileDescriptor, LOCK_UN) }
+        guard let stays = try? ProtectedPaths.canonicalPath(of: copy), !TrashItem.isInTrash(stays),
+              FileBytes.areCopies(URL(fileURLWithPath: path), URL(fileURLWithPath: stays), identity: identity) else {
+            return [Task.isCancelled ? .stopped(item) : .noCopyLeft(item, copy)]
+        }
+        return move(item, canonical: path, identity: identity)
+    }
 
+    /// Every check has passed: the item goes, whole or around what the user kept.
+    private mutating func move(_ item: TrashItem, canonical path: String, identity: FileIdentity) -> [TrashOutcome] {
+        let lowered = path.lowercased()
         let inside = keep.filter { $0.hasPrefix(lowered + "/") }
         if inside.isEmpty { return [sink(item.url, canonical: path, identity: identity, allocated: item.allocated)] }
         let pieces = removeKeeping(inside, in: path, shownAs: item.url)

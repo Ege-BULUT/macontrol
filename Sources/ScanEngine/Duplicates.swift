@@ -28,6 +28,9 @@ public struct DuplicateGroup: Sendable, Hashable, Identifiable {
         self.size = size
         id = files[0].identity
     }
+
+    /// What goes when only the first one stays, at most: clones share their bytes, so removing one frees less.
+    public var extra: UInt64 { files.dropFirst().reduce(0) { $0 + $1.allocated } }
 }
 
 public struct DuplicateScan: Sendable, Equatable {
@@ -117,16 +120,17 @@ extension ScanEngine {
         while let folder = folders.popLast() {
             let children = tree.children(of: folder)
             // The root was the user's choice.
-            guard folder == ScanTree.root || !children.contains(where: { tree.name(of: $0) == ".git" }) else { continue }
+            guard folder == ScanTree.root || !isOneThing(tree.name(of: folder), Set(children.map { tree.name(of: $0).lowercased() })) else { continue }
             for child in children {
                 let flags = tree.flags(of: child)
                 if flags.contains(.directory) {
                     let name = tree.name(of: child)
                     guard flags.isDisjoint(with: [.package, .mountPoint, .systemProtected]), !name.hasPrefix("."), !programFolders.contains(name.lowercased()),
+                          !packages.contains((name as NSString).pathExtension.lowercased()),
                           !programs.contains(tree.identity(of: child)) else { continue }
                     folders.append(child)
                 } else if flags.isDisjoint(with: [.symlink, .dataless, .hardLinked, .systemProtected]), tree.logicalSize(of: child) >= minimumSize,
-                          !tree.name(of: child).hasPrefix("."), !programParts.contains((tree.name(of: child) as NSString).pathExtension.lowercased()) {
+                          !tree.name(of: child).hasPrefix("."), !isProgramPart(tree.name(of: child)) {
                     found.append(child)
                 }
             }
@@ -134,8 +138,27 @@ extension ScanEngine {
         return found
     }
 
-    private static let programFolders: Set = ["node_modules", "cache", "caches"]
-    private static let programParts: Set = ["a", "aar", "dll", "dylib", "jar", "lib", "node", "o", "so"]
+    private static let programFolders: Set = ["node_modules", "site-packages", "cache", "caches"]
+    private static let programParts: Set = ["a", "aar", "dll", "dylib", "jar", "lib", "node", "o", "pyd", "so"]
+    /// Folders that are one document or one program. macOS knows most of them only while the app they belong to is
+    /// installed, and Windows knows none.
+    private static let packages: Set = [
+        "app", "aplibrary", "band", "bundle", "fcpbundle", "framework", "imovielibrary", "logicx", "lrdata", "lrlibrary", "musiclibrary", "photoslibrary",
+        "pvm", "sparsebundle", "tvlibrary", "utm", "vmwarevm", "xcframework",
+    ]
+
+    /// `libz.so` and `libz.so.1.2`.
+    private static func isProgramPart(_ name: String) -> Bool {
+        let name = name.lowercased()
+        return programParts.contains((name as NSString).pathExtension) || name.contains(".so.")
+    }
+
+    /// A folder whose files belong together, by what lies in it: a code project, the Library of another Mac or a backup, or a
+    /// program with its libraries beside it. Downloads often hold an installer and a loose library, and are no program.
+    private static func isOneThing(_ name: String, _ children: Set<String>) -> Bool {
+        if children.contains(".git") || (name == "Library" && children.contains("application support")) { return true }
+        return !["downloads", "desktop"].contains(name.lowercased()) && children.contains { $0.hasSuffix(".dll") } && children.contains { $0.hasSuffix(".exe") }
+    }
 
     #if os(Windows)
     private static let systemFolder = "AppData"
@@ -149,7 +172,7 @@ extension ScanEngine {
     static func isBetterToKeep(_ a: DuplicateFile, _ b: DuplicateFile) -> Bool {
         func rank(_ file: DuplicateFile) -> (Int, Int, Date, String) {
             let name = file.url.deletingPathExtension().lastPathComponent.lowercased()
-            let isNamedAsCopy = name.contains(/[ _-](copy|kopya)|\(\d+\)$| \d$/)
+            let isNamedAsCopy = name.contains(/[ _-](copy|kopya)( ?\d+)?$|\(\d+\)$| \d$/)
             return (file.url.pathComponents.contains("Downloads") ? 1 : 0, isNamedAsCopy ? 1 : 0, file.created ?? .distantFuture, file.url.path)
         }
         return rank(a) < rank(b)
@@ -158,12 +181,13 @@ extension ScanEngine {
     private static let end = 1 << 16
 
     /// What sets a file apart when it is not as long as the scan said: it changed since, or it has a second part that the
-    /// scan counted too (a resource fork). It has no copies then, but it is not unread either.
+    /// scan counted too (a resource fork); and when it has another name, which the scan can't tell on Windows. It has no
+    /// copies then, but it is not unread either.
     private static func ofItsOwn(_ url: URL) -> Int { url.hashValue }
 
     private static func endsHash(of url: URL, size: UInt64) -> Int? {
         guard let file = FileBytes(url) else { return nil }
-        guard file.size == size else { return ofItsOwn(url) }
+        guard file.size == size, !file.hasOtherNames else { return ofItsOwn(url) }
         return withUnsafeTemporaryAllocation(byteCount: end, alignment: 16) { buffer in
             var hasher = Hasher()
             for offset in [0, size > UInt64(end) ? size - UInt64(end) : 0] {

@@ -34,7 +34,22 @@ public struct TrashItem: Sendable, Hashable {
     }
 }
 
+extension TrashItem {
+    /// A file in a Trash keeps its bytes only until the next emptying, so it is never the copy that stays. `path` is the
+    /// real one, with links resolved.
+    public static func isInTrash(_ path: String) -> Bool {
+        path.lowercased().split(separator: "/").contains { [".trash", ".trashes", "$recycle.bin"].contains($0) }
+    }
+}
+
 extension TrashOutcome {
+    /// Two macontrols that keep opposite files of one pair must take turns, and this one did not get its turn.
+    static func noTurn(_ item: TrashItem) -> TrashOutcome {
+        .failed(item.url, message: "Not moved, because another macontrol is moving copies. Try again in a moment.")
+    }
+
+    static func stopped(_ item: TrashItem) -> TrashOutcome { .failed(item.url, message: "Stopped before it moved.") }
+
     /// `TrashItem.requiresCopy` did not hold when the item's turn came.
     static func noCopyLeft(_ item: TrashItem, _ copy: URL) -> TrashOutcome {
         .failed(item.url, message: "Not moved, because \(copy.path) is no longer an exact copy of it.")

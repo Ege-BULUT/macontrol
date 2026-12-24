@@ -195,7 +195,8 @@ action (topic-size-accounting 6, 25-28). Trashed bytes are "In Trash", not "free
   (`SidebarItem.digit`); new sections go last, so that no key ever changes its meaning.
 - **Duplicates, Startup, Memory:** `ScanEngine.duplicates` groups files by size, then by their ends, then by a hash of
   everything, and leaves out places where a missing copy breaks something. It only suggests. The proof is
-  `TrashItem.requiresCopy`: Safety compares both files byte for byte right before the move. Startup reads and switches launchd's
+  `TrashItem.requiresCopy`: Safety compares both files byte for byte right before the move, after everything else in the
+  batch, and holds a lock on the journal meanwhile, so that no other macontrol moves the one that stays. Startup reads and switches launchd's
   own disabled flag (`LaunchdStartup`), on Windows the `StartupApproved` value (`RegistryStartup`, the only code that writes
   the registry). Memory asks apps to quit and never kills a process; `SinkAuditTests` fails on code that would.
 - **Disk Map:** sunburst, treemap and Cosmos over the same tree, SwiftUI `Canvas` at native scale (F-0043), layout

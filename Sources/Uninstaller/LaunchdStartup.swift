@@ -98,7 +98,7 @@ public struct LaunchdStartup: Sendable {
         Dictionary(text.matches(of: /"([^"\n]+)" => (disabled|enabled|true|false)/).map { (String($0.1), $0.2 == "enabled" || $0.2 == "false") }, uniquingKeysWith: { $1 })
     }
 
-    private static let interpreters: Set = ["sh", "bash", "zsh", "env", "osascript", "perl", "python", "python3", "ruby", "node"]
+    private static let interpreters: Set = ["sh", "bash", "zsh", "env", "perl", "python", "python3", "ruby", "node"]
 
     /// Not merely unreadable: a program in someone else's closed folder may well be there, or on a disk that is not
     /// connected now.

@@ -120,4 +120,25 @@ import WinSDK
         #expect(!refused.outcomes.contains { $0.isMoved } && files[2].url.exists)
         #expect(await box.trash.undo(batch: moved.batch).count == 1)
     }
+
+    /// Without the order: the copy goes while the other file is there, and then that one goes too, because the same batch asks
+    /// for it. Without the look at the Recycle Bin: what lies in it counts as the copy that stays.
+    @Test func theLastCopyStaysWhateverTheBatchSays() async throws {
+        let box = try Sandbox(), one = try box.file("one.bin"), two = try box.file("two.bin")
+        func item(_ url: URL, copyOf copy: URL) -> TrashItem { TrashItem(url: url, expectedIdentity: FileIdentity(url: url), requiresCopy: copy) }
+        let report = await box.trash.moveToTrash([item(one, copyOf: two), TrashItem(url: two, expectedIdentity: nil)])
+        #expect(report.outcomes.map(\.isMoved) == [false, true] && one.exists && !two.exists)
+        guard case .trashed(_, let trashed) = report.outcomes[1] else { return }
+        #expect(await box.trash.moveToTrash([item(one, copyOf: trashed)]).outcomes.first?.isMoved == false)
+        #expect(one.exists)
+        #expect(await box.trash.undo(batch: report.batch).count == 1)
+    }
+
+    /// NTFS lets one file have two names, and the scan can't tell: removing one of them frees nothing.
+    @Test func aSecondNameIsNoCopy() async throws {
+        let box = try Sandbox(), one = try box.file("in/one.bin", size: 1_500_000)
+        try box.file("in/two.bin", size: 1_500_000)
+        try FileManager.default.linkItem(at: one, to: box.home.appendingPathComponent("elsewhere.bin"))
+        #expect(try await ScanEngine().duplicates(in: box.home.appendingPathComponent("in")).groups.isEmpty)
+    }
 }
