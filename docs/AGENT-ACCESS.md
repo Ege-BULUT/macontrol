@@ -38,7 +38,7 @@ allow claude-old-versions    # don't ask me about this Review rule
 opencom name#1234 home=~/.opencommunicate-mac bin=/path/to/opencom
 ```
 
-`never` wins over everything, also when a folder in the plan contains the named one. A line macontrol does not understand stops every plan until it is fixed: skipping it could drop a `never`. Clean, Uninstall and the Disk Map are the person's own work and do not read this file.
+`never` wins over everything, also when a folder in the plan contains the named one. A line macontrol does not understand stops every plan until it is fixed: skipping it could drop a `never`. Clean, Uninstall, Duplicates and the Disk Map are the person's own work and do not read this file.
 
 ## Asking on the phone
 

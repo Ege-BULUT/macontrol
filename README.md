@@ -108,6 +108,36 @@ Most disk tools either show you where the space went or offer to clean it up. ma
 
 Only the Xcode profile has been checked against a real install so far. The others come from Apple's install layout and start with their content unticked until they are checked.
 
+### Duplicates, Startup and Memory
+
+New in the next version, not in the 0.2.0 download yet.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/duplicates-dark.png">
+  <img src="docs/assets/screenshots/duplicates-light.png" alt="Duplicates: files with exact copies in the home folder, grouped, with one of each marked Stays and the others ticked">
+</picture>
+
+- **Duplicates** compares files byte for byte, never by name. Nothing starts ticked, and the last copy can't be ticked. Each file is compared once more with the copy that stays right before it moves. Clones share their space, so macontrol says what a removal really frees.
+- **Startup** lists what starts on its own and switches it off and on with macOS's own switch. The app stays installed. Items that need an administrator are shown, and System Settings has their switch.
+- **Memory** shows what holds the memory and asks the apps you tick to quit, as their own menu does. No forced quits, and no "boost" button: macOS fills memory on purpose.
+
+<table>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/startup-dark.png">
+        <img src="docs/assets/screenshots/startup-light.png" alt="Startup: programs that start on their own, each with a switch, and one whose program is gone">
+      </picture>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/memory-dark.png">
+        <img src="docs/assets/screenshots/memory-light.png" alt="Memory: how much is available, a bar with programs, compressed memory and macOS, and the apps that can be quit">
+      </picture>
+    </td>
+  </tr>
+</table>
+
 ### Agents and the terminal
 
 <picture>
@@ -123,7 +153,7 @@ macontrol comes with a command line tool, `mctl`, so an agent such as Claude Cod
 - **"Show me."** `mctl show` opens the plan in the app. `mctl spotlight` lights up one folder on the Disk Map with a note.
 - **The same app in a terminal.** `mctl tui` has the same screens, words and number keys, the mouse, and all three Disk Map views with their flights.
 - **MCP.** `mctl mcp` serves the same commands to MCP clients.
-- **Windows too.** `mctl.exe` has the terminal interface and the commands, moves things to the Recycle Bin, and knows Windows' own caches. No window, Uninstall or Debloat there: [docs/WINDOWS.md](docs/WINDOWS.md).
+- **Windows too.** `mctl.exe` has the terminal interface and the commands, moves things to the Recycle Bin, knows Windows' own caches, and has Duplicates, Startup and Memory. No window, Uninstall or Debloat there: [docs/WINDOWS.md](docs/WINDOWS.md).
 
 <img src="docs/assets/screenshots/terminal.png" alt="macontrol in a terminal: the section list on the left and the Disk Map as Cosmos, drawn in coloured character cells">
 
@@ -137,6 +167,13 @@ Setup and exact limits: [docs/AGENT-ACCESS.md](docs/AGENT-ACCESS.md). For agents
 </picture>
 
 The same sections, made for a phone: the three Disk Map views with their flights, Clean, Uninstall with leftovers, Debloat, History with undo, and plans from an agent on your computer. It asks for no internet permission.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/android-upkeep-dark.png">
+  <img src="docs/assets/screenshots/android-upkeep-light.png" alt="macontrol on a phone: Duplicates inside Clean, and Startup and Memory inside Apps">
+</picture>
+
+Duplicates, Startup and Memory are there too, from the next version on.
 
 Android sets some limits: no app may look inside another app's private storage or remove what came with the phone. What works instead is in [docs/ANDROID.md](docs/ANDROID.md).
 

@@ -2,6 +2,24 @@
 
 What changed in each release. Releases before 1.0 are previews.
 
+## Next, not released yet
+
+Three new sections on every system: Duplicates, Startup and Memory. The Mac and Windows get them after the sections they already have, so every key from before stays where it was.
+
+### New
+
+- Duplicates (⌘8): finds files that hold exactly the same bytes, in your home folder or a folder you pick. Nothing starts ticked, and the last copy of a file can't be ticked. Right before a copy moves it is compared, byte for byte, with the one that stays; if that one changed or went away, nothing moves. Apps and their parts, caches, hidden folders, code projects and your Library are left out, because a missing file breaks something there.
+- Startup (⌘9): the programs that start on their own, with a switch. On a Mac the switch is launchd's own, on Windows it is the one Task Manager uses, so nothing is deleted and either system can turn it back on. What needs an administrator is listed and left to System Settings or Task Manager.
+- Memory (⌘0): what holds the memory, and a way to quit the apps you tick. Apps are asked to quit, never forced. There is no "free up memory" button: emptying what the system keeps ready makes a computer slower, not faster.
+- `mctl duplicates`, `mctl startup` and `mctl memory`, also over MCP. They only look: an agent can put a copy in a plan like any other file, but it can't switch a startup item or quit an app.
+- Android: the same three. Duplicates is in Clean, Startup and Memory are in Apps. Android lets no app stop another one or switch off its start, so macontrol shows which apps start with the phone and opens the page where you can do it. See `docs/ANDROID.md`.
+
+### How it was tested
+
+- A Mac: automated tests with temporary folders and made-up programs. The new sections have only read this Mac's real startup items and memory; no real item was switched and no real app was quit.
+- Windows: the code compiles against a stand-in for Windows' own headers on a Mac. It has not run on Windows yet.
+- Android: an emulator with Android 16. An app that was force stopped did not start with the phone; one with its background use turned off still did, and macontrol says so.
+
 ## Android 0.3.0, 25 December 2026, preview
 
 The first version for phones, with a version number of its own. The Mac and Windows downloads stay at 0.2.0.

@@ -25,6 +25,7 @@ mctl status                      # free space
 mctl clean                       # caches, logs, build data, old agent versions
 mctl projects ~/projects         # node_modules, target, .build, venvs, worktrees
 mctl scan ~ --depth 2            # anything else that is big
+mctl duplicates ~/Downloads      # files with the same bytes; reads them, so it can take a while
 mctl grew                        # what changed since the last look
 
 mctl plan --title "Room for the Xcode update" --agent "Claude Code" --safe \
@@ -42,6 +43,8 @@ Add `--json` to any command. `mctl help <command>` explains one.
 - **Point at one thing:** `mctl spotlight <path> --note "..."` lights it up on the Disk Map. For an app, it opens Uninstall: you can't uninstall, the user can.
 - **The user is away:** `mctl ask <session>` asks on their phone, if their rules allow it.
 - **Undo:** `mctl undo <session>`.
+- **Copies:** put all but one file of a group in a plan and name the one that stays in the reason. Ask the user which one they use.
+- **"Why is it slow?":** `mctl memory` shows what holds the memory, `mctl startup` what starts on its own. Both only look. The user quits apps and switches startup items in the app.
 
 A worktree or project folder can hold uncommitted work. Run `git status` in it before you put it in a plan, and say in the reason what you found.
 

@@ -8,6 +8,7 @@ On Windows macontrol is `mctl.exe`: the terminal interface and the commands for 
 |---|---|---|
 | Overview, Disk Map (Sunburst, Treemap, Cosmos), Clean, History, Agent | Window and terminal | Terminal |
 | Commands and MCP server for agents, rules file, undo | Yes | Yes |
+| Duplicates, Startup, Memory | Window and terminal | Terminal |
 | Uninstall, Debloat | Yes | No: what an app leaves behind is known for macOS app bundles only |
 | Hardcore mode, administrator removals, restore points | Yes | No |
 | Asking on the phone (`mctl ask`) | Yes | Not yet |
@@ -26,6 +27,8 @@ macontrol keeps its plans, rules file and undo journal in `%LOCALAPPDATA%\Macont
 - **Moving** renames the item into its drive's Recycle Bin and writes the record Explorer reads, so Explorer's Restore works too. The file is opened first and its identity compared with the scan; the same open handle is then renamed, so a path swapped in between cannot redirect the move.
 - **Protected places** ([ProtectedPaths+Windows.swift](../Sources/Safety/Windows/ProtectedPaths+Windows.swift)): Windows itself, installed programs, every drive's own folders, your Desktop, Documents, Downloads and media folders as a whole, saved passwords and keys, and anything in a cloud folder unless you confirm it.
 - **Clean** has a catalog of its own ([catalog-windows.json](../Sources/Cleaner/Windows/catalog-windows.json)): browser and package manager caches, crash dumps, shader caches, temporary files and what coding agents leave behind. The same checks apply: nothing changed in the last 10 minutes, nothing a running program has open.
+- **Startup** reads the `Run` keys and the two Startup folders, and switches an item with the value Task Manager uses (`StartupApproved`), so both always agree. It switches your own items only; the ones for every user need an administrator, and Task Manager has them. Store apps, scheduled tasks and services are not listed.
+- **Memory** asks an app to close, as its own close button does, and waits. It never ends a process.
 
 ## Build from source
 
