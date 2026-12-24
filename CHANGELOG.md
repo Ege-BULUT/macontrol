@@ -2,7 +2,9 @@
 
 What changed in each release. Releases before 1.0 are previews.
 
-## Unreleased
+## Android 0.3.0, 24 December 2026, preview
+
+The first version for phones, with a version number of its own. The Mac and Windows downloads stay at 0.2.0.
 
 ### New
 
