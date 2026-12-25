@@ -176,7 +176,11 @@ import WinSDK
     @Test func aSecondNameIsNoCopy() async throws {
         let box = try Sandbox(), one = try box.file("in/one.bin", size: 1_500_000)
         try box.file("in/two.bin", size: 1_500_000)
-        try FileManager.default.linkItem(at: one, to: box.home.appendingPathComponent("elsewhere.bin"))
+        // Foundation's `linkItem` makes a symbolic link here.
+        let isLinked = box.home.appendingPathComponent("elsewhere.bin").path.windowsPath.withCString(encodedAs: UTF16.self) { new in
+            one.path.windowsPath.withCString(encodedAs: UTF16.self) { CreateHardLinkW(new, $0, nil) }
+        }
+        #expect(isLinked)
         #expect(try await ScanEngine().duplicates(in: box.home.appendingPathComponent("in")).groups.isEmpty)
     }
 }

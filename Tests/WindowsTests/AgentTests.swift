@@ -86,7 +86,8 @@ import WinSDK
         for (index, screen) in SidebarItem.allCases.enumerated() {
             ui.press(.character(Character(String(index + 1))))
             #expect(ui.model.selection == screen)
-            for size in [(120, 36), (72, 18), (30, 8)] {
+            // The smallest first: a window too small to show anything takes no key but `q`.
+            for size in [(30, 8), (120, 36), (72, 18)] {
                 ui.tick()
                 _ = ui.render(columns: size.0, rows: size.1)
                 await ui.layOutMap()
