@@ -17,7 +17,9 @@ struct UpdateNote: View {
             if let problem = updates.problem {
                 Text(problem).font(.callout).foregroundStyle(Theme.cautionText).fixedSize(horizontal: false, vertical: true)
             }
-            if updates.isInstalling {
+            if updates.isInstalled {
+                Text("It is installed. Quit macontrol and open it again.").font(.callout).fixedSize(horizontal: false, vertical: true)
+            } else if updates.isInstalling {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
                     Text("Updating…").foregroundStyle(.secondary)

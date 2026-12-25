@@ -31,28 +31,27 @@ import Testing
     }
 
     let outside = Outside()
-    let defaults: UserDefaults
-    let suite = "UpdateModelTests-" + UUID().uuidString
-
-    init() throws { defaults = try #require(UserDefaults(suiteName: suite)) }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("UpdateModelTests-" + UUID().uuidString)
 
     private func model(_ current: String = "0.3.1") -> UpdateModel {
-        UpdateModel(current: ReleaseNumber(current), defaults: defaults, source: outside.source)
+        UpdateModel(current: ReleaseNumber(current), store: folder.appendingPathComponent("updates.json"), source: outside.source)
     }
 
     @Test func aNewerVersionIsInstalledOnlyWhenAsked() async {
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer { try? FileManager.default.removeItem(at: folder) }
         let updates = model()
         await updates.check()
         #expect(updates.available?.version.description == "0.4.0")
         #expect(outside.installed.isEmpty && outside.restarts == 0)
         await updates.install()
         #expect(outside.installed == ["0.4.0"] && outside.restarts == 1)
+        await updates.install()
+        #expect(outside.restarts == 1, "once is enough")
     }
 
     /// The notice outlives a restart without asking again, and goes once the new version runs.
     @Test func itAsksOnceADay() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer { try? FileManager.default.removeItem(at: folder) }
         let updates = model()
         #expect(updates.isDue(Date()))
         await updates.check()
@@ -65,7 +64,7 @@ import Testing
 
     /// Off means that no request leaves the Mac, not that the answer is hidden.
     @Test func switchedOffItAsksNothing() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer { try? FileManager.default.removeItem(at: folder) }
         model().isOn = false
         let updates = model()
         let following = Task { await updates.follow() }
@@ -90,7 +89,7 @@ import Testing
     }
 
     @Test func aFailureIsSaidAndNothingRestarts() async {
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer { try? FileManager.default.removeItem(at: folder) }
         let updates = model()
         outside.newest = nil
         await updates.check()

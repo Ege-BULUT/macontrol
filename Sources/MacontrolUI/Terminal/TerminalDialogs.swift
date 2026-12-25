@@ -7,6 +7,7 @@ import Safety
 extension TerminalUI {
     /// The question or result on top of the screen, whichever model has one open.
     var dialog: TerminalDialog? {
+        if showsUpdates { return updatesDialog }
         if let approving { return dialog(for: approving) }
         if let review = model.clean.review { return dialog(for: review) }
         if let review = model.duplicates.review { return dialog(for: review) }
@@ -14,6 +15,22 @@ extension TerminalUI {
         if let dialog = appDialog { return dialog }
         if let review = model.diskMap.review { return dialog(for: review) }
         return nil
+    }
+
+    /// Looking for a new version, installing it, and the switch for both.
+    private var updatesDialog: TerminalDialog {
+        let updates = model.updates, update = updates.available
+        let state = update.map { "It is \(UInt64(max(0, $0.size)).formattedBytes) from GitHub. macontrol checks its signature, puts it in this one's place and keeps this one in the folder \"previous\" beside it. Then start mctl tui again." }
+            ?? updates.checkedAt.map { "This is macontrol \(updates.current?.description ?? ""), the newest on \($0.formatted(date: .abbreviated, time: .shortened))." }
+            ?? "This is macontrol \(updates.current?.description ?? "")."
+        return TerminalDialog(
+            title: update.map { "Update to macontrol \($0.version)?" } ?? "Updates",
+            lines: [state, updates.isOn ? "Once a day macontrol reads the list of its releases on GitHub. Nothing about you or this \(Here.computer) is sent." : "macontrol does not look for new versions on its own."],
+            warning: updates.problem, rows: [], confirm: update == nil ? "Look now" : "Update", isWorking: updates.isChecking || updates.isInstalling,
+            option: .init(key: "s", words: updates.isOn ? "Stop looking once a day" : "Look once a day") { updates.isOn.toggle() },
+            onConfirm: { Task { if update == nil { await updates.check() } else { await updates.install() } } },
+            onClose: { [weak self] in self?.showsUpdates = false }
+        )
     }
 
     static func title(_ count: Int) -> String { count == 1 ? "Move 1 item to the \(Here.trash)?" : "Move \(count) items to the \(Here.trash)?" }

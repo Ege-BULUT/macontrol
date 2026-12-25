@@ -103,7 +103,7 @@ public final class AppModel {
         hardcore = HardcoreMode()
         administrator = nil
         agent = AgentModel(service: service)
-        updates = .none()
+        updates = .live()
         agent.onMoved = { [diskMap] in diskMap.takeOff($0) }
         duplicates.onMoved = { [diskMap] in diskMap.takeOff($0) }
     }

@@ -21,9 +21,12 @@ public enum TerminalApp {
         guard let leaveRawMode = TerminalDevice.enterRawMode() else { return "tui needs a terminal window of its own." }
         // Alternate screen, no cursor, marked pastes, and every move of the mouse.
         TerminalDevice.send("\u{1B}[?1049h\u{1B}[?25l\u{1B}[?2004h\u{1B}[?1003h\u{1B}[?1006h")
+        let follower = Task { await model.updates.follow() }
         defer {
+            follower.cancel()
             TerminalDevice.send("\u{1B}[0m\u{1B}[?1006l\u{1B}[?1003l\u{1B}[?2004l\u{1B}[?25h\u{1B}[?1049l")
             leaveRawMode()
+            if model.updates.isInstalled, let version = model.updates.available?.version { TerminalDevice.send("macontrol \(version) is installed. Start it with: mctl tui\r\n") }
         }
 
         let (events, sender) = AsyncStream.makeStream(of: Event.self)
@@ -99,6 +102,7 @@ public enum TerminalApp {
                 }
                 continue
             }
+            if model.updates.isInstalled { return nil }
             await draw()
         }
         return nil

@@ -14,6 +14,8 @@ $out = "dist\$name"
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory $out | Out-Null
 Copy-Item "$bin\mctl.exe" $out
+# mctl.exe reads its own number from it, to know a newer release.
+Set-Content "$out\version.txt" $version
 # The cleanup catalog: a folder beside the program, .resources or .bundle depending on the build system.
 $catalog = Get-ChildItem $bin -Directory -Filter 'macontrol_Cleaner.*' | Where-Object Extension -in '.resources', '.bundle'
 if (-not $catalog) { Get-ChildItem $bin | Format-Table Name; throw 'no catalog folder found' }

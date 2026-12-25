@@ -4,9 +4,7 @@ import FoundationNetworking
 #endif
 import MacontrolCore
 import Observation
-#if os(macOS)
 import Safety
-#endif
 
 /// Looks once a day whether there is a newer macontrol, and installs it when the user presses the button. Nothing else
 /// can: no command and no agent reaches `install()` (docs/AGENT-ACCESS.md).
@@ -31,19 +29,27 @@ public final class UpdateModel {
     public let current: ReleaseNumber?
     public private(set) var isChecking = false
     public private(set) var isInstalling = false
+    /// The new version is in its place, and runs from the next start.
+    public private(set) var isInstalled = false
     /// Why the last check or the last installation came to nothing.
     public private(set) var problem: String?
-    private var memory: Memory { didSet { defaults?.set(try? JSONEncoder().encode(memory), forKey: "updates") } }
-    private let defaults: UserDefaults?
+    private var memory: Memory { didSet { remember() } }
+    private let store: URL?
     private let source: Source?
     private let fileName: (ReleaseNumber) -> String
 
-    init(current: ReleaseNumber? = nil, defaults: UserDefaults? = nil, source: Source? = nil, fileName: @escaping (ReleaseNumber) -> String = { "Macontrol-\($0).zip" }) {
+    init(current: ReleaseNumber? = nil, store: URL? = nil, source: Source? = nil, fileName: @escaping (ReleaseNumber) -> String = { "Macontrol-\($0).zip" }) {
         self.current = current
-        self.defaults = defaults
+        self.store = store
         self.source = source
         self.fileName = fileName
-        memory = defaults?.data(forKey: "updates").flatMap { try? JSONDecoder().decode(Memory.self, from: $0) } ?? Memory()
+        memory = store.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Memory.self, from: $0) } ?? Memory()
+    }
+
+    private func remember() {
+        guard let store, let data = try? JSONEncoder().encode(memory) else { return }
+        try? FileManager.default.createDirectory(at: store.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: store, options: .atomic)
     }
 
     /// A build that is no release has no number to compare, and looks nowhere.
@@ -90,12 +96,13 @@ public final class UpdateModel {
     }
 
     public func install() async {
-        guard let available, let source, !isInstalling else { return }
+        guard let available, let source, !isInstalling, !isInstalled else { return }
         isInstalling = true
         defer { isInstalling = false }
         problem = nil
         do {
             try await source.install(available)
+            isInstalled = true
             source.restart()
         } catch {
             problem = Self.words(for: error)
@@ -103,15 +110,16 @@ public final class UpdateModel {
     }
 
     static func words(for error: any Error) -> String {
-        #if os(macOS)
         switch error as? AppReplacement.Failure {
-        case .notOurs, .wrongVersion: return "The download is not signed as macontrol, so it was not installed."
-        case .notUnpacked: return "The download could not be unpacked."
-        case .notReplaced: return "macOS did not let macontrol change its own app. Is it in the Applications folder?"
-        case nil: break
-        }
+        case .notOurs, .wrongVersion: "The download is not signed as macontrol, so it was not installed."
+        case .notUnpacked: "The download could not be unpacked."
+        #if os(macOS)
+        case .notReplaced: "macOS did not let macontrol change its own app. Is it in the Applications folder?"
+        #else
+        case .notReplaced(let why): "macontrol could not change its own folder. \(why)"
         #endif
-        return "The download did not finish."
+        case nil: "The download did not finish."
+        }
     }
 }
 
@@ -143,25 +151,47 @@ extension UpdateModel {
         return data
     }
 
-    #if os(macOS)
-    private static func replaceApp(with update: AvailableUpdate) async throws {
-        guard let requirement = AppReplacement.ownRequirement() else { throw AppReplacement.Failure.notOurs }
-        let (file, response) = try await session.download(from: update.file)
+    /// What macontrol remembers about updates, beside its journal.
+    static var store: URL { Here.folder.appendingPathComponent("updates.json") }
+
+    private static func download(_ address: URL) async throws -> URL {
+        let (file, response) = try await session.download(from: address)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        let app = Bundle.main.bundleURL
-        // Off the main actor: unpacking and hashing take a second or two.
-        try await Task.detached { try AppReplacement.install(file, over: app, version: update.version, requirement: requirement) }.value
+        return file
     }
 
-    static func live(defaults: UserDefaults? = .standard, restart: @escaping @MainActor () -> Void = { AccessModel.restart() }) -> UpdateModel {
+    #if os(macOS)
+    static func live(store: URL? = store, restart: @escaping @MainActor () -> Void = { AccessModel.restart() }) -> UpdateModel {
         // The app's own number. A build that swift runs has no bundle around it, so it never looks.
         let app = Bundle.main.bundleURL
         let number = app.pathExtension == "app" ? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String : nil
-        return UpdateModel(current: number.flatMap { ReleaseNumber($0) }, defaults: defaults, source: Source(
+        return UpdateModel(current: number.flatMap { ReleaseNumber($0) }, store: store, source: Source(
             releases: releases,
-            install: replaceApp,
+            install: { update in
+                guard let requirement = AppReplacement.ownRequirement() else { throw AppReplacement.Failure.notOurs }
+                let file = try await download(update.file)
+                // Off the main actor: unpacking and hashing take a second or two.
+                try await Task.detached { try AppReplacement.install(file, over: app, version: update.version, requirement: requirement) }.value
+            },
             restart: restart
         ))
+    }
+    #else
+    /// The number scripts/package-windows.ps1 put beside mctl.exe. Any other build has none.
+    public static let ownVersion = try? String(contentsOf: folder.appendingPathComponent("version.txt"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+    private static let folder = (Bundle.main.executableURL ?? Bundle.main.bundleURL).deletingLastPathComponent()
+
+    /// Nothing starts the new version: the user does, in the same terminal.
+    static func live() -> UpdateModel {
+        let folder = folder
+        return UpdateModel(current: ownVersion.flatMap { ReleaseNumber($0) }, store: store, source: Source(
+            releases: releases,
+            install: { update in
+                let file = try await download(update.file), signature = try Data(contentsOf: await download(update.file.appendingPathExtension("sig")))
+                try await Task.detached { try AppReplacement.install(file, signature: signature, over: folder, version: update.version) }.value
+            },
+            restart: {}
+        ), fileName: { "mctl-\($0)-windows-x86_64.zip" })
     }
     #endif
 }
