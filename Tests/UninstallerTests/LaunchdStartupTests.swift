@@ -89,7 +89,7 @@ import TestSupport
     @Test(arguments: [
         ["/bin/sh", "-c", "/bin/echo hello"], ["/bin/zsh", "-lc", "/usr/bin/caffeinate -dims >/dev/null 2>&1"],
         ["/bin/bash", "-l", "-c", "/bin/echo hello\nexit 0", "/nowhere"], ["/bin/bash", "-o", "pipefail", "-ec", "/bin/echo hello | cat"],
-        ["/usr/bin/env", "node", "-e", "/bin/echo hello"], ["/bin/sh", "sh", "-c", "/bin/echo hello"],
+        ["/usr/bin/env", "node", "-e", "/bin/echo hello"], ["/bin/sh", "sh", "-c", "/bin/echo hello"], ["/bin/sh", "/bin/sh", "-c", "/bin/echo hello"],
     ]) func aCommandIsNoPath(words: [String]) async throws {
         try job("Library/LaunchAgents/a.plist", ["Label": "com.vendor.a", "ProgramArguments": words])
         let item = try #require(await startup().items().first)
