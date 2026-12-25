@@ -47,7 +47,7 @@ class Report(val batch: String, val outcomes: List<Outcome>) {
 /** One removed item in History. */
 class Entry(
     val batch: String, val date: Instant, val path: Path, val trashed: Path, val bytes: Long, val isPermanent: Boolean, val agent: String?, val reason: String?,
-    /** What macontrol did with it later: "restored" or "deleted". */
+    /** What macontrol did with it later: "restored" or "deleted"; "kept" when a permanent deletion ended with it in the Trash, whole. */
     private val then: String, private val isAway: Boolean,
 ) {
     /** AWAY: on a memory card that is not in the phone. GONE: not in the Trash, and it wasn't macontrol that deleted it. */
@@ -60,7 +60,7 @@ class Entry(
             then == "deleted" -> State.DELETED
             isAway -> State.AWAY
             !Files.exists(trashed, NOFOLLOW_LINKS) -> State.GONE
-            else -> if (isPermanent) State.PARTLY_DELETED else State.IN_TRASH
+            else -> if (isPermanent && then != "kept") State.PARTLY_DELETED else State.IN_TRASH
         }
 
     /** The state when History was read, for the screen: asking for thousands of files while drawing would hold it up. */
@@ -118,7 +118,7 @@ class Trash(val protected: Protected, private val journal: Path, private val now
         // A copy in the Trash is no copy: it goes with the next emptying.
         val stays = item.copy?.let(Stamp::of)
         if (item.copy != null && (protected.refusal(item.copy) != null || !CopyFinder.areCopies(item.path, item.copy, isStopped)))
-            return refused(if (isStopped()) STOPPED else "${item.copy.fileName}, which was to stay, is no longer an exact copy of it")
+            return refused(if (isStopped()) STOPPED else "${item.copy.fileName}, which was to stay, could not be read or is no longer an exact copy of it. Scan again")
         val volume = protected.volumes.first { item.path.startsWith(it) }
         val target = free(folders.getOrPut(volume) { batchFolder(volume) }, item.path.fileName.toString())
         val line = JSONObject()
@@ -134,21 +134,25 @@ class Trash(val protected: Protected, private val journal: Path, private val now
             note(target, "failed")
             return refused(words(error))
         }
-        if (!isPermanent) return Outcome(item.path, item.bytes, Outcome.State.TRASHED)
+        if (!isPermanent && item.copy == null) return Outcome(item.path, item.bytes, Outcome.State.TRASHED)
         // Any app may have written to it, or taken the copy that was to stay, until the move. From here on none finds it
-        // under its name, so this look is the last one, and nothing is deleted that it did not see.
+        // under its name, so this look is the last one, and nothing is deleted that it did not see. A copy gets it on its way
+        // to the Trash too: whoever empties that trusts that the other one is still there.
         if (Contents.of(target) != item.contents || stays != item.copy?.let(Stamp::of)) {
             return try {
                 Files.move(target, item.path)
                 note(target, "failed")
                 refused("Something changed at the last moment. Scan again")
             } catch (_: IOException) {
-                Outcome(item.path, item.bytes, Outcome.State.PARTLY_DELETED, "It changed at the last moment and is in the Trash")
+                // Something else is at its place already. It is whole, and holds what nobody agreed to lose.
+                note(target, "kept")
+                Outcome(item.path, item.bytes, Outcome.State.PARTLY_DELETED, "Not deleted: it changed at the last moment. It is in the Trash, and History can put it back")
             }
         }
+        if (!isPermanent) return Outcome(item.path, item.bytes, Outcome.State.TRASHED)
         val isGone = delete(target)
         if (isGone) note(target, "deleted")
-        return Outcome(item.path, item.bytes, if (isGone) Outcome.State.DELETED else Outcome.State.PARTLY_DELETED, if (isGone) null else "The rest is in the Trash")
+        return Outcome(item.path, item.bytes, if (isGone) Outcome.State.DELETED else Outcome.State.PARTLY_DELETED, if (isGone) null else "Partly deleted. The rest is in the Trash; empty the Trash to finish")
     }
 
     /** Puts a batch back, or some of it. Nothing is replaced: an item whose place was taken stays in the Trash. */
@@ -175,7 +179,9 @@ class Trash(val protected: Protected, private val journal: Path, private val now
     /** What the Trash takes up, on every storage. */
     fun size(): Long = protected.volumes.sumOf { volume ->
         var bytes = 0L
-        walk(volume.resolve(FOLDER)) { bytes += Stamp.of(it)?.size ?: 0 }
+        val trash = volume.resolve(FOLDER)
+        // Android writes a few bytes into the marker file, which stays there while the Trash is empty.
+        walk(trash) { if (it != trash.resolve(".nomedia")) bytes += Stamp.of(it)?.size ?: 0 }
         bytes
     }
 

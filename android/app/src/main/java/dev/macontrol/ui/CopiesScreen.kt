@@ -22,7 +22,7 @@ import dev.macontrol.core.ScanTree
 import dev.macontrol.core.countText
 import dev.macontrol.core.sizeText
 
-private val SCOPE = "Compares every byte of files of ${sizeText(CopyFinder.SMALLEST)} and more. Leaves out hidden files, folders with a Git repository, and the caches and databases of apps."
+private val SCOPE = "Compares every byte of files of ${sizeText(CopyFinder.SMALLEST)} and more. Leaves out hidden files, folders with a Git repository, and what apps keep for themselves."
 
 /** Files that are on the phone more than once. Nothing is ticked before the person does it, and one of each always stays. */
 @Composable
@@ -39,11 +39,13 @@ fun CopiesScreen(model: Model, actions: Actions) = Column(Modifier.fillMaxSize()
             SideButton("Stop") { model.stopComparing() }
         }
     }
-    val copies = model.copies ?: return@Column Scrolling { Empty(Icons.copies, "Find files you have twice", SCOPE, "Compare Files") { model.findCopies() } }
+    // The other storage may hold a second copy of anything here.
+    val scope = SCOPE + if (model.volumes.size > 1) " Compares only what is on ${model.volume?.name}, not one storage with another." else ""
+    val copies = model.copies ?: return@Column Scrolling { Empty(Icons.copies, "Find files you have twice", scope, "Compare Files") { model.findCopies() } }
     val tree = copies.tree
     val unread = if (copies.unread == 0) "" else " ${countText(copies.unread, "file")} could not be read."
     if (copies.groups.isEmpty()) return@Column Scrolling {
-        Empty(if (copies.unread == 0) Icons.check else Icons.copies, if (copies.unread == 0) "Every file is one of a kind" else "No copies found", "$SCOPE$unread", "Compare Again") { model.findCopies() }
+        Empty(if (copies.unread == 0) Icons.check else Icons.copies, "No copies found", "$scope$unread", "Compare Again") { model.findCopies() }
     }
     LazyColumn(Modifier.weight(1f)) {
         item("head") {
@@ -85,6 +87,8 @@ private fun CopyRow(model: Model, tree: ScanTree, group: CopyGroup, node: Int, a
             notes = { if (!canTick) Note("Stays: it is the last one", Icons.lock, colors.safe) else if (node == group.files.first()) Quiet("Suggested to keep") },
             // Android's installer ends without a word when an app that may not install others hands it one.
             trailing = { if (!path.endsWith(".apk", ignoreCase = true)) ToolButton(Icons.forward, "Open ${tree.name(node)}", colors.quiet) { actions.view(path) } },
+            // The path is what tells two copies apart.
+            isSentence = true,
         )
         Line(inset = true)
     }

@@ -28,6 +28,7 @@ import dev.macontrol.core.CopyFinder
 import dev.macontrol.core.ScanTree
 import dev.macontrol.core.Scanner
 import dev.macontrol.safety.Entry
+import dev.macontrol.safety.Outcome
 import dev.macontrol.safety.Protected
 import dev.macontrol.safety.Report
 import dev.macontrol.safety.Trash
@@ -44,6 +45,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.Paths
 
@@ -328,7 +331,11 @@ class Model(private val app: Application) {
             }
             val known = tree
             known?.let { tree ->
-                val gone = withContext(Dispatchers.Default) { tree.findAll(report.moved.map { it.path.toString() }) }
+                val gone = withContext(Dispatchers.IO) {
+                    // Also what others took away, the item itself or the copy that was to stay: nothing may go on showing it.
+                    val away = removal.items.filterIndexed { index, _ -> report.outcomes[index].state == Outcome.State.NOT_MOVED }.flatMap { listOfNotNull(it.path, it.copy) }.filter { Files.notExists(it, NOFOLLOW_LINKS) }
+                    tree.findAll((report.moved.map { it.path } + away).map { it.toString() })
+                }
                 // A scan that ended meanwhile: the lists are of its tree now, and the scan below replaces them again.
                 if (this@Model.tree !== tree) return@let
                 gone.forEach(tree::remove)

@@ -260,10 +260,10 @@ fun HistoryScreen(model: Model) {
         text = { Text("Deletes ${sizeText(model.trashSize)} for good. History can't put any of it back.", style = Type.body) },
         dismissButton = { SideButton("Cancel") { isAsking = false } },
         confirmButton = {
-            MainButton("Empty Trash", isDanger = true) {
+            MainButton("Empty Trash", isDanger = true, onClick = onceSeen {
                 isAsking = false
                 model.emptyTrash { problems = if (it) emptyList() else listOf("Something in the Trash could not be deleted") }
-            }
+            })
         },
     )
 }

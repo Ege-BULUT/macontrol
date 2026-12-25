@@ -1,5 +1,6 @@
 package dev.macontrol.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +55,16 @@ val EDGE = 18.dp
 fun Card(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(18.dp), content: @Composable ColumnScope.() -> Unit) = Surface(
     modifier.fillMaxWidth(), RoundedCornerShape(12.dp), color = colors.card, border = BorderStroke(1.dp, colors.line),
 ) { Column(Modifier.padding(padding), content = content) }
+
+/**
+ * For a button that comes up where another one was tapped: "Delete Permanently" where "Review…" was, on a small phone held
+ * sideways, and "Stop" and "Done" where the answer was. The second half of a double tap is none of them.
+ */
+@Composable
+fun onceSeen(act: () -> Unit): () -> Unit {
+    val since = remember { SystemClock.uptimeMillis() }
+    return { if (SystemClock.uptimeMillis() - since > 400) act() }
+}
 
 /** The one button that matters on a screen; red when what it does can't be undone. */
 @Composable
@@ -112,11 +124,12 @@ fun Line(inset: Boolean = false) = HorizontalDivider(Modifier.padding(start = if
 fun <T> Choice(options: List<T>, chosen: T, title: (T) -> String, modifier: Modifier = Modifier, onChoose: (T) -> Unit) = Column(
     modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.field).padding(3.dp).selectableGroup(),
 ) {
-    for (row in options.chunked(if (options.size > 3 && LocalDensity.current.fontScale > 1.15f) 2 else options.size)) Row { for (option in row) {
+    val isSplit = options.size > 3 && LocalDensity.current.fontScale > 1.15f
+    for (row in options.chunked(if (isSplit) 2 else options.size)) Row { for (option in row) {
         val isChosen = option == chosen
         Box(
             Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (isChosen) (if (colors.isDark) Color(0xFF606066) else Color.White) else Color.Transparent)
-                .selectable(isChosen, role = Role.Tab) { onChoose(option) }.heightIn(min = 42.dp).padding(horizontal = 4.dp),
+                .selectable(isChosen, role = Role.Tab) { onChoose(option) }.heightIn(min = if (isSplit) 48.dp else 42.dp).padding(horizontal = 4.dp),
             Alignment.Center,
         ) { Text(title(option), color = colors.text, style = if (isChosen) Type.strong else Type.body, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     } }

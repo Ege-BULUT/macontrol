@@ -188,7 +188,7 @@ private fun HardcoreQuestion(cancel: () -> Unit, turnOn: () -> Unit) = AlertDial
             Text("Back up your photos first. A mistake here can't be fixed from inside macontrol.", color = colors.text, style = Type.strong)
         }
     },
-    dismissButton = { SideButton("Cancel", onClick = cancel) }, confirmButton = { MainButton("Turn On", isDanger = true, onClick = turnOn) },
+    dismissButton = { SideButton("Cancel", onClick = cancel) }, confirmButton = { MainButton("Turn On", isDanger = true, onClick = onceSeen(turnOn)) },
 )
 
 /** The first screen until the app may see the phone's files. */

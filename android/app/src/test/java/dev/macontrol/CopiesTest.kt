@@ -7,6 +7,7 @@ import dev.macontrol.core.CopyGroup
 import dev.macontrol.core.ScanTree
 import dev.macontrol.core.Scanner
 import dev.macontrol.core.Stamp
+import dev.macontrol.safety.Entry
 import dev.macontrol.safety.Outcome.State
 import dev.macontrol.safety.Protected
 import dev.macontrol.safety.Trash
@@ -130,18 +131,18 @@ class CopiesTest {
      * to stay, or writes a new version of this one, and hardcore mode deletes the only copy. `now` is asked in that moment.
      */
     @Test fun nothingIsDeletedThatChangedAtTheLastMoment() {
-        for (which in listOf("stays", "goes")) {
+        for (isPermanent in listOf(true, false)) for (which in listOf("stays", "goes")) {
             val stays = file("DCIM/$which.jpg")
             val goes = file("Download/$which.jpg")
             var isLate = false
-            val late = Trash(Protected(listOf(storage)), temporary.root.toPath().resolve("$which.jsonl")) {
+            val late = Trash(Protected(listOf(storage)), temporary.root.toPath().resolve("$which$isPermanent.jsonl")) {
                 if (isLate) if (which == "stays") Files.deleteIfExists(stays) else goes.toFile().appendText("new")
                 java.time.Instant.now()
             }
             val item = item(goes, stays)
             isLate = true
-            val outcome = late.remove(listOf(item), isPermanent = true).outcomes.single()
-            assertEquals(which, State.NOT_MOVED, outcome.state)
+            val outcome = late.remove(listOf(item), isPermanent).outcomes.single()
+            assertEquals("$which $isPermanent", State.NOT_MOVED, outcome.state)
             assertTrue(Files.exists(goes))
             assertEquals(emptyList<Path>(), late.history().map { it.path })
         }
@@ -242,8 +243,48 @@ class CopiesTest {
         for (isPermanent in listOf(false, true)) {
             val outcome = trash.remove(listOf(item(copies[3], stays)), isPermanent).outcomes.single()
             assertEquals(State.NOT_MOVED, outcome.state)
-            assertEquals("a.jpg, which was to stay, is no longer an exact copy of it", outcome.message)
+            assertEquals("a.jpg, which was to stay, could not be read or is no longer an exact copy of it. Scan again", outcome.message)
         }
         assertTrue(Files.exists(copies[2]) && Files.exists(copies[3]) && Files.exists(stays))
+    }
+
+    /**
+     * The bug it catches: an app writes to a file at the last moment and makes a new one at its place, so the first one can't
+     * go back. It is whole in the Trash, but was called "partly deleted", without Undo and with the advice to empty the Trash.
+     */
+    @Test fun whatCannotGoBackAtTheLastMomentCanBeUndone() {
+        val goes = storage.resolve("Download/a.jpg")
+        repeat(200) {
+            file("Download/a.jpg")
+            var isLate = false
+            val late = Trash(Protected(listOf(storage)), temporary.root.toPath().resolve("late.jsonl")) {
+                if (isLate) {
+                    isLate = false
+                    goes.toFile().appendText("new")
+                    Thread { while (Files.exists(goes)) Unit; try { Files.createFile(goes) } catch (_: java.io.IOException) {} }.apply { isDaemon = true }.start()
+                    Thread.sleep(5)
+                }
+                java.time.Instant.now()
+            }
+            val item = TrashItem(goes, Stamp.of(goes)!!, Contents.of(goes))
+            isLate = true
+            val outcome = late.remove(listOf(item), isPermanent = true).outcomes.single()
+            // The app was too slow this time.
+            if (outcome.state == State.NOT_MOVED) return@repeat
+            assertEquals("Not deleted: it changed at the last moment. It is in the Trash, and History can put it back", outcome.message)
+            assertEquals(Entry.State.IN_TRASH, late.history().first().state)
+            Files.delete(goes)
+            assertEquals(null, late.undo(late.history()).single { it.path == goes }.message)
+            assertTrue(goes.toFile().readText(Charsets.ISO_8859_1).endsWith("new"))
+            return
+        }
+        org.junit.Assert.fail("The other app never won")
+    }
+
+    /** Android writes a path into `.nomedia`: an empty Trash was "35 B" that come back when you empty it. */
+    @Test fun theMarkerFileIsNotInTheTrash() {
+        trash.remove(listOf(item(file("Download/a.jpg"), file("DCIM/a.jpg"))), isPermanent = true)
+        storage.resolve(Trash.FOLDER).resolve(".nomedia").toFile().writeText("/storage/emulated/0/macontrol Trash")
+        assertEquals(0L, trash.size())
     }
 }
