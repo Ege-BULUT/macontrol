@@ -41,7 +41,7 @@ fun AgentScreen(model: Model) {
                 }
             }
             if (isWaiting && model.total > 0) item("space") { Space(model, bytes) }
-            if (plan.problems.isNotEmpty()) item("problems") { Card { for (problem in plan.problems) Note(problem, Icons.warning, colors.review) } }
+            if (plan.problems.isNotEmpty()) item("problems") { Problems(plan.problems) }
             items(plan.items, { it.path.toString() }) { PlanCard(it, isWaiting) { model.save(plan.toggled(it.path)) } }
         }
         if (isWaiting) Column {

@@ -317,7 +317,8 @@ class Model(private val app: Application) {
 
     /** The person pressed the button on the sheet. The only way anything is removed. */
     fun confirm(removal: Removal) {
-        if (removal.isWorking || removal.report != null) return
+        // Two fingers can press both buttons before the sheet is gone. After Cancel, the other one means nothing.
+        if (removal !== this.removal || removal.isWorking || removal.report != null) return
         removal.isWorking = true
         scope.launch {
             measure()

@@ -252,7 +252,7 @@ fun HistoryScreen(model: Model) {
                 SideButton(if (model.isEmptying) "Emptying…" else "Empty Trash…", Modifier.padding(top = 12.dp), !model.isEmptying && !model.isUndoing) { isAsking = true }
             }
         }
-        if (problems.isNotEmpty()) item("problems") { Card { for (problem in problems) Note(problem, Icons.warning, colors.review) } }
+        if (problems.isNotEmpty()) item("problems") { Problems(problems) }
         items(model.history.groupBy { it.batch }.values.toList(), { it.first().batch }) { batch -> BatchCard(batch, !model.isEmptying && !model.isUndoing) { model.undo(batch) { problems = it } } }
     }
     if (isAsking) AlertDialog(
@@ -261,6 +261,8 @@ fun HistoryScreen(model: Model) {
         dismissButton = { SideButton("Cancel") { isAsking = false } },
         confirmButton = {
             MainButton("Empty Trash", isDanger = true, onClick = onceSeen {
+                // Pressed together with Cancel, by a second finger.
+                if (!isAsking) return@onceSeen
                 isAsking = false
                 model.emptyTrash { problems = if (it) emptyList() else listOf("Something in the Trash could not be deleted") }
             })
@@ -280,6 +282,12 @@ private fun words(entry: Entry, state: Entry.State) = when (state) {
 
 /** A card is drawn whole, however long it is. */
 private const val SHOWN = 100
+
+@Composable
+fun Problems(problems: List<String>) = Card {
+    for (problem in problems.take(SHOWN)) Note(problem, Icons.warning, colors.review)
+    if (problems.size > SHOWN) Quiet("And ${problems.size - SHOWN} more")
+}
 
 @Composable
 private fun BatchCard(batch: List<Entry>, canUndo: Boolean, undo: () -> Unit) {

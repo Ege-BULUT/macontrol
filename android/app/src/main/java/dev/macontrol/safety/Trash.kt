@@ -47,7 +47,7 @@ class Report(val batch: String, val outcomes: List<Outcome>) {
 /** One removed item in History. */
 class Entry(
     val batch: String, val date: Instant, val path: Path, val trashed: Path, val bytes: Long, val isPermanent: Boolean, val agent: String?, val reason: String?,
-    /** What macontrol did with it later: "restored" or "deleted"; "kept" when a permanent deletion ended with it in the Trash, whole. */
+    /** What macontrol did with it later: "restored" or "deleted"; "kept" when a permanent deletion ended with it in the Trash, whole; "emptying" when Empty Trash began with it and did not finish. */
     private val then: String, private val isAway: Boolean,
 ) {
     /** AWAY: on a memory card that is not in the phone. GONE: not in the Trash, and it wasn't macontrol that deleted it. */
@@ -60,7 +60,7 @@ class Entry(
             then == "deleted" -> State.DELETED
             isAway -> State.AWAY
             !Files.exists(trashed, NOFOLLOW_LINKS) -> State.GONE
-            else -> if (isPermanent && then != "kept") State.PARTLY_DELETED else State.IN_TRASH
+            else -> if (isPermanent && then != "kept" || then == "emptying") State.PARTLY_DELETED else State.IN_TRASH
         }
 
     /** The state when History was read, for the screen: asking for thousands of files while drawing would hold it up. */
@@ -188,8 +188,13 @@ class Trash(val protected: Protected, private val journal: Path, private val now
     /** Deletes everything in the Trash for good. False when something could not be deleted. */
     fun empty(): Boolean = synchronized(LOCK) {
         val waiting = history().filter { it.state == Entry.State.IN_TRASH || it.state == Entry.State.PARTLY_DELETED }
-        val isEmpty = protected.volumes.map { volume -> !Files.exists(volume.resolve(FOLDER), NOFOLLOW_LINKS) || delete(volume.resolve(FOLDER)) }.all { it }
-        for (entry in waiting) if (entry.state == Entry.State.GONE) note(entry.trashed, "deleted")
+        val folders = waiting.mapTo(HashSet()) { it.trashed }
+        // Said before the first file in it goes: if Android ends the app now, Undo must not put half a folder back as if it were all.
+        val isEmpty = protected.volumes.map { volume ->
+            !Files.exists(volume.resolve(FOLDER), NOFOLLOW_LINKS) || delete(volume.resolve(FOLDER)) { if (it in folders) note(it, "emptying") }
+        }.all { it }
+        // Not what went away with a memory card that was just taken out.
+        for (entry in waiting) if (entry.state == Entry.State.GONE && protected.volumes.any { entry.trashed.startsWith(it) && Files.exists(it) }) note(entry.trashed, "deleted")
         isEmpty
     }
 
@@ -264,17 +269,18 @@ class Trash(val protected: Protected, private val journal: Path, private val now
     }
 
     /** Only ever called on something in the Trash. Links are deleted, never followed. True when nothing of it is left. */
-    private fun delete(path: Path): Boolean {
+    private fun delete(path: Path, onFolder: (Path) -> Unit = {}): Boolean {
         check(protected.volumes.any { path.startsWith(it.resolve(FOLDER)) })
-        walk(path) { try { Files.delete(it) } catch (_: IOException) {} }
+        walk(path, onFolder) { try { Files.delete(it) } catch (_: IOException) {} }
         // Asks the storage: on a full phone Android reports errors for files it did delete, and on a memory card that was just
         // taken out everything seems to be gone.
         return !Files.exists(path, NOFOLLOW_LINKS) && protected.volumes.any { path.startsWith(it) && Files.exists(it) }
     }
 
-    /** Files before the folders they are in. What can't be read is left out. */
-    private fun walk(path: Path, visit: (Path) -> Unit) {
+    /** Files before the folders they are in; `onFolder` hears of a folder before all that. What can't be read is left out. */
+    private fun walk(path: Path, onFolder: (Path) -> Unit = {}, visit: (Path) -> Unit) {
         Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
+            override fun preVisitDirectory(folder: Path, attributes: BasicFileAttributes) = FileVisitResult.CONTINUE.also { onFolder(folder) }
             override fun visitFile(file: Path, attributes: BasicFileAttributes) = FileVisitResult.CONTINUE.also { visit(file) }
             override fun visitFileFailed(file: Path, error: IOException) = FileVisitResult.CONTINUE
             override fun postVisitDirectory(folder: Path, error: IOException?) = FileVisitResult.CONTINUE.also { visit(folder) }

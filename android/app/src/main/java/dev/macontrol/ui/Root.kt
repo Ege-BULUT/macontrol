@@ -90,7 +90,7 @@ fun Root(model: Model, activity: MainActivity) = MacontrolTheme {
     LaunchedEffect(map.style) { settings.edit().putInt("map", map.style.ordinal).apply() }
     // Reading many large files takes minutes, and a phone that falls asleep over it stops the app.
     val view = LocalView.current
-    val isBusy = model.comparing != null || model.removal?.isWorking == true
+    val isBusy = model.comparing != null || model.isEmptying || model.removal?.isWorking == true
     SideEffect { view.keepScreenOn = isBusy }
     val actions = remember { Actions(model, activity, { page = it; app = null }, { id -> app = id; if (id != null && page !in Tab.APPS.pages) page = Page.UNINSTALL }) }
 
@@ -144,7 +144,7 @@ fun Root(model: Model, activity: MainActivity) = MacontrolTheme {
             }
         }
         model.removal?.let { RemovalSheet(model, it) }
-        if (isAsking) HardcoreQuestion({ isAsking = false }) { model.isHardcore = true; isAsking = false }
+        if (isAsking) HardcoreQuestion({ isAsking = false }) { if (isAsking) model.isHardcore = true; isAsking = false }
     }
 }
 

@@ -20,6 +20,13 @@ Three new sections on every system: Duplicates, Startup and Memory. The Mac and 
 - Terminal: a double click on "Remove from iCloud Drive on every device", in the Disk Map's question, could also answer it: "Move to Trash" appeared right under the pointer. The button now has its place from the start, and is off until the box is ticked.
 - Android: on a phone held sideways, with a short screen or large display size, a double tap on "Review…" could also press "Move to Trash" or, in hardcore mode, "Delete Permanently", because that button came up under the finger. Every such button now waits a moment, in the window too.
 - Android: a file that changed at the last moment and could not go back to its place was called partly deleted, without Undo. It lies whole in the Trash, and Undo puts it back. An empty Trash no longer shows "35 B".
+- Android: two fingers on Cancel and on "Delete Permanently" (or "Empty Trash") at the same moment deleted after the Cancel. Cancel now wins.
+- Android: in a low window, such as half of a small phone's screen with larger text, the question showed none of the items and its buttons had no words. It scrolls with the list now.
+- Android: when Empty Trash was interrupted, History offered to put back half a folder as if it were whole. It says "Partly deleted" now. Files on a memory card that was taken out meanwhile are no longer called deleted.
+- Android: an agent's plan could offer the photos you received in WhatsApp, by naming their folder or one around it.
+- Android: Clean ticked folders named "cache" and called them Safe, also outside `Android/media`, where apps have their own folders. One can be part of a backup of yours, so those wait for you now.
+- Android: with two apps of the same name, "Show App" on the Disk Map could open the other one.
+- Android: a finger held on the Disk Map while it flies to another folder put something from the folder before into the Discard Pile.
 - The second half of a double click on "Move to Trash" could close the result before anyone read it, and in the terminal and on Android press Stop. In the terminal, `y` counts only once the question was drawn, and in a window too small to show anything no key but `q` does something.
 - The result of a removal with thousands of items no longer freezes the window.
 - Terminal: when nothing moved, the result no longer says to empty the Trash.

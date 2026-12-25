@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -16,6 +17,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,20 +46,26 @@ fun RemovalSheet(model: Model, removal: Removal) {
 @Composable
 private fun SheetBody(model: Model, removal: Removal, confirm: () -> Unit) {
     val report = removal.report
+    val list = rememberLazyListState()
+    // What happened stands at the top.
+    LaunchedEffect(report != null) { list.scrollToItem(0) }
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        Row(Modifier.padding(horizontal = EDGE).padding(bottom = 14.dp), Arrangement.spacedBy(14.dp)) {
-            val isFine = report != null && report.finished.size == removal.items.size
-            Icon(
-                if (report == null) (if (removal.isPermanent) Icons.flameOn else Icons.trash) else if (isFine) Icons.check else Icons.warning, null, Modifier.padding(top = 2.dp).size(28.dp),
-                if (report == null) (if (removal.isPermanent) colors.dangerText else colors.accent) else if (isFine) colors.safe else colors.review,
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (report == null) question(removal) else answer(removal, report), color = colors.text, style = Type.heading)
-                Text(if (report == null) promise(removal) else result(removal, report), color = colors.quiet, style = Type.body)
+        // The question moves with the list: in a low window it would leave no room to see what goes.
+        LazyColumn(Modifier.weight(1f, fill = false), list) {
+            item("question") {
+                Row(Modifier.padding(horizontal = EDGE).padding(bottom = 14.dp), Arrangement.spacedBy(14.dp)) {
+                    val isFine = report != null && report.finished.size == removal.items.size
+                    Icon(
+                        if (report == null) (if (removal.isPermanent) Icons.flameOn else Icons.trash) else if (isFine) Icons.check else Icons.warning, null, Modifier.padding(top = 2.dp).size(28.dp),
+                        if (report == null) (if (removal.isPermanent) colors.dangerText else colors.accent) else if (isFine) colors.safe else colors.review,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(if (report == null) question(removal) else answer(removal, report), color = colors.text, style = Type.heading)
+                        Text(if (report == null) promise(removal) else result(removal, report), color = colors.quiet, style = Type.body)
+                    }
+                }
+                Line()
             }
-        }
-        Line()
-        LazyColumn(Modifier.weight(1f, fill = false)) {
             itemsIndexed(removal.items) { index, item ->
                 val outcome = report?.outcomes?.get(index)
                 ItemRow(
@@ -112,7 +120,7 @@ private fun answer(removal: Removal, report: Report): String {
 }
 
 private fun result(removal: Removal, report: Report) = when {
-    report.moved.isEmpty() -> "Everything is where it was."
+    report.moved.isEmpty() -> "macontrol changed nothing."
     removal.isPermanent && report.moved.size > report.finished.size -> "Part of it could not be deleted and is in the Trash now. Freed ${sizeText(removal.freed)}."
     removal.isPermanent -> "Freed ${sizeText(removal.freed)}. This can't be undone."
     else -> "The space comes back when you empty the Trash. Until then, History can put everything back."

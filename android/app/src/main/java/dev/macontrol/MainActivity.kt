@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.storage.StorageManager
 import android.provider.Settings
 import android.webkit.MimeTypeMap
@@ -56,8 +57,14 @@ class MainActivity : ComponentActivity() {
     fun clearCaches() = open(Intent(StorageManager.ACTION_CLEAR_APP_CACHE)) { model.scan() }
 
     /** Android asks the user; `then` runs when its dialog is closed, whatever the answer. */
-    fun uninstall(id: String, then: () -> Unit) =
+    private var asked = 0L
+
+    fun uninstall(id: String, then: () -> Unit) {
+        // A double tap would open Android's question twice.
+        if (SystemClock.uptimeMillis() - asked < 1000) return
+        asked = SystemClock.uptimeMillis()
         open(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", id, null)).putExtra(Intent.EXTRA_RETURN_RESULT, true), then = then)
+    }
 
     fun isInstalled(id: String) = try { packageManager.getPackageInfo(id, 0); true } catch (_: android.content.pm.PackageManager.NameNotFoundException) { false }
 
