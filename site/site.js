@@ -17,6 +17,16 @@ document.querySelectorAll('pre > code').forEach((code) => {
   wrap.append(code.parentElement, b);
 });
 
+// The Cosmos film plays while it is on the screen, unless the visitor paused it or asked for less motion.
+const film = document.getElementById('film');
+if (film && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  let away = true;
+  new IntersectionObserver(([seen]) => {
+    if (seen.isIntersecting && away) { away = false; film.play().catch(() => {}); }
+    else if (!seen.isIntersecting && !film.paused) { away = true; film.pause(); }
+  }, { threshold: 0.4 }).observe(film);
+}
+
 // Accordion: each .acc keeps its <h2>, and a button inside the heading shows or hides the .acc-body after it
 // (the WAI-ARIA accordion pattern). Without JavaScript every answer stays open. data-open starts one open,
 // a link to a section opens it, and find in page opens the one it matches (hidden="until-found").
