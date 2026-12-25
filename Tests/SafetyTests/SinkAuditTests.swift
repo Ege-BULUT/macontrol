@@ -25,12 +25,13 @@ import Testing
         }
     }
 
-    /// Tools run with an argument array at a fixed path: launchctl (v1 and the helper), CoreSimulator's simctl, tmutil.
+    /// Tools run with an argument array at a fixed path: launchctl (v1 and the helper), CoreSimulator's simctl, tmutil,
+    /// ditto to unpack an update of macontrol itself.
     /// One exception to "fixed": AgentKit starts opencom, to ask the user on their phone, at the path the user wrote in
     /// their own rules file. It only sends a message and reads the answer (docs/AGENT-ACCESS.md).
     static let launchers = [
         "Uninstaller/Launchd", "Uninstaller/SimRuntime.swift", "Safety/RestorePoint.swift", "PrivilegedHelper/LaunchdSystem.swift",
-        "AgentKit/PhoneQuestion.swift",
+        "AgentKit/PhoneQuestion.swift", "Safety/AppReplacement.swift",
     ]
 
     static let rules: [Rule] = [
@@ -44,7 +45,7 @@ import Testing
         // RemovalEngine's walk, and the helper's request folder: two fixed names and the folder, by descriptor.
         Rule("unlinkat", ["Safety/RemovalEngine.swift", "Safety/PrivilegedRouting.swift"]),
         Rule(#"unlink(?!at)"#),
-        Rule("renameatx_np|renamex_np", ["Safety/TrashService.swift", "Safety/TrashBatch.swift", "Safety/PrivilegedExecutor.swift"]),
+        Rule("renameatx_np|renamex_np", ["Safety/TrashService.swift", "Safety/TrashBatch.swift", "Safety/PrivilegedExecutor.swift", "Safety/AppReplacement.swift"]),
         Rule(#"rename\(|renameat(?!x_np)"#),
         Rule(#"trashItem\("#, ["Safety/TrashService.swift"]),
         // No flag, mode or owner change to force a delete (F-0024, F-0070): chmod, fchmodat, lchown, chflags...
