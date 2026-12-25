@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try macontrol in your browser</title>
+<meta name="description" content="A desktop with a made-up disk. Fly through it in Cosmos, move things to the Trash, watch how they leave and put them back. Nothing on your computer is read or changed.">
+<meta name="theme-color" content="#0b0d16">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="demo.css">
+<script type="module" src="demo.js"></script>
+</head>
+<body class="desk">
+<header class="menubar">
+  <a class="brand" href="../"><img src="../assets/icon.png" width="20" height="20" alt="">macontrol</a>
+  <p class="promise">A made-up disk. Nothing on your computer is read or changed.</p>
+  <span class="free" id="free" aria-live="polite"></span>
+  <button type="button" id="reset">Start over</button>
+  <a class="get-it" href="../">Get the app</a>
+</header>
+
+<main id="desktop">
+  <h1 class="sr">Try macontrol in your browser</h1>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <noscript><p class="nojs">The demo needs JavaScript. <a href="../">See the screenshots instead</a>.</p></noscript>
+
+  <section class="window app" id="app" aria-label="macontrol">
+    <div class="rail">
+      <div class="lights">
+        <button type="button" class="close" data-hide="app" aria-label="Close macontrol"></button>
+        <button type="button" class="zoom" id="zoom" aria-label="Fill the desktop"></button>
+      </div>
+      <nav aria-label="Screens">
+        <button type="button" data-screen="map" aria-current="page">Disk Map</button>
+        <button type="button" data-screen="clean">Clean</button>
+        <button type="button" data-screen="history">History</button>
+      </nav>
+      <p class="more">The app also has Uninstall, Debloat, Duplicates, Startup and Memory. <a href="../docs/using.html">What they do</a></p>
+    </div>
+
+    <div class="screen map" data-of="map">
+      <div class="titlebar grip">
+        <button type="button" class="up" id="up" aria-label="Back out to the folder around this one">Back</button>
+        <ol class="crumbs" id="crumbs" aria-label="Folder"></ol>
+        <div class="seg" role="group" aria-label="View">
+          <button type="button" data-style="2" aria-pressed="true">Cosmos</button>
+          <button type="button" data-style="0" aria-pressed="false">Sunburst</button>
+          <button type="button" data-style="1" aria-pressed="false">Treemap</button>
+        </div>
+      </div>
+      <div class="chart" id="chart">
+        <canvas id="canvas" tabindex="0" role="img" aria-describedby="hint"></canvas>
+        <div class="hub" id="hub" hidden></div>
+        <p class="stage" id="stage" hidden></p>
+      </div>
+      <aside class="inspector" aria-label="What is in this folder">
+        <div class="picked" id="picked"></div>
+        <h2 id="contents-title">Contents</h2>
+        <ul class="contents" id="contents" aria-labelledby="contents-title"></ul>
+      </aside>
+      <div class="pile">
+        <p id="hint">Click a folder to fly in, <kbd>Esc</kbd> to fly back out. The plus puts something in the Discard Pile.</p>
+        <div class="staged" id="staged" hidden></div>
+        <button type="button" class="scenes-button" id="scenes-button" aria-haspopup="dialog">Watch a removal scene</button>
+        <button type="button" class="do" id="review" disabled>Review</button>
+      </div>
+    </div>
+
+    <div class="screen list" data-of="clean" hidden>
+      <div class="titlebar grip"><h2>Clean</h2></div>
+      <div class="scroll" id="clean"></div>
+      <div class="foot"><p id="clean-sum"></p><button type="button" class="do" id="clean-go">Move to Trash</button></div>
+    </div>
+
+    <div class="screen list" data-of="history" hidden>
+      <div class="titlebar grip"><h2>History</h2></div>
+      <div class="scroll" id="history"></div>
+    </div>
+  </section>
+
+  <section class="window trash" id="trash" aria-label="Trash" hidden>
+    <div class="titlebar grip">
+      <div class="lights"><button type="button" class="close" data-hide="trash" aria-label="Close the Trash"></button></div>
+      <h2>Trash</h2>
+      <button type="button" id="empty">Empty</button>
+    </div>
+    <div class="scroll" id="trashed"></div>
+  </section>
+
+  <nav class="dock" aria-label="Dock">
+    <button type="button" data-show="app"><img src="../assets/icon.png" width="52" height="52" alt="">macontrol</button>
+    <button type="button" data-show="trash" id="bin">
+      <svg viewBox="0 0 52 52" width="52" height="52" aria-hidden="true"><path class="full" d="M17 15l6-6 7 4 6-3 2 6z"/><path d="M12 15h28l-3.4 29a3 3 0 0 1-3 2.6H18.4a3 3 0 0 1-3-2.6z"/><path class="ribs" d="M20 21l1.5 19M26 21v19M32 21l-1.5 19"/></svg>Trash
+    </button>
+  </nav>
+</main>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2>
+  <ul id="confirm-items"></ul>
+  <p>They go to this page's Trash, and you can put them back.</p>
+  <form method="dialog"><button value="no">Cancel</button><button class="danger" id="move" value="yes">Move to Trash</button></form>
+</dialog>
+
+<dialog id="scenes" aria-labelledby="scenes-title">
+  <h2 id="scenes-title">What do you want to see go?</h2>
+  <p>What you remove in Cosmos leaves in its own size. macontrol flies there, removes it, and a click skips the scene.</p>
+  <ul id="scene-list"></ul>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+</body>
+</html>
