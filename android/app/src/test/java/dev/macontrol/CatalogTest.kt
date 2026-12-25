@@ -3,9 +3,11 @@ package dev.macontrol
 import dev.macontrol.agent.Plan
 import dev.macontrol.apps.App
 import dev.macontrol.apps.addApps
+import dev.macontrol.apps.app
 import dev.macontrol.apps.leftovers
 import dev.macontrol.clean.Catalog
 import dev.macontrol.clean.Rule
+import dev.macontrol.clean.Safety
 import dev.macontrol.core.Flag
 import dev.macontrol.core.ScanTree
 import dev.macontrol.core.sizeText
@@ -45,7 +47,7 @@ class CatalogTest {
                 "$media/Media/WhatsApp Audio" to Rule.RECEIVED, "$media/Databases/msgstore-2026-12-20.1.db.crypt15" to Rule.BACKUPS,
                 "Android/media/org.telegram.messenger/Telegram/Telegram Video" to Rule.TELEGRAM, "Android/media/com.gone.app" to Rule.REMOVED_APPS,
                 "Download/app.apk" to Rule.INSTALLERS, "Download/film.mkv.crdownload" to Rule.UNFINISHED, "Pictures/.trashed-1800000000-a.jpg" to Rule.GALLERY_TRASH,
-                "SomeApp/logs" to Rule.LOGS, "SomeApp/cache" to Rule.CACHE_FOLDERS,
+                "SomeApp/logs" to Rule.LOGS, "SomeApp/cache" to Rule.OTHER_CACHES,
             ),
             found(tree),
         )
@@ -57,6 +59,15 @@ class CatalogTest {
             "DCIM/Camera/1.jpg", "Documents/cache/thesis.docx", "Documents/logs/diary.txt", "Documents/server.log", "Pictures/Sent/1.jpg", "Music/Cache/song.mp3",
             "Documents/app.apk", "Download/holiday.zip", "macontrol Trash/2026-12-24 21.00.00/cache/x", "macontrol Trash/2026-12-24 21.00.00/a.part", "WhatsApp/Databases/msgstore-2026-12-20.1.db.crypt15", "Android/media/com.whatsapp/WhatsApp/Databases/msgstore.db.crypt15",
         )).isEmpty())
+    }
+
+    /** The bug it catches: a folder of a backup is ticked before anyone looks, because an app would make one of that name again. */
+    @Test fun onlyACacheInAnAppsOwnFolderIsSafe() {
+        val tree = tree("Android/media/com.whatsapp/cache/x", "Backup/Old laptop/Projects/cache/x", "geocaching/caches/x")
+        assertEquals(
+            mapOf("Android/media/com.whatsapp/cache" to Safety.SAFE, "Backup/Old laptop/Projects/cache" to Safety.REVIEW, "geocaching/caches" to Safety.REVIEW),
+            found(tree).mapValues { it.value.safety },
+        )
     }
 
     @Test fun whatChangedAMomentAgoIsLeftAlone() {
@@ -141,10 +152,33 @@ class CatalogTest {
         assertTrue(plan("""{"items":["/sdcard/$media/WhatsApp Audio/a.opus"]}""", tree).items.single().hold != null)
     }
 
+    /** The bug it catches: with "Sent" in it, as almost always, the folder of received photos was unknown to macontrol; and the folder around it took it along. */
+    @Test fun aPlanCantTakeReceivedPhotosAnyOtherWay() {
+        val media = "Android/media/com.whatsapp/WhatsApp/Media"
+        val tree = tree("$media/WhatsApp Images/1.jpg", "$media/WhatsApp Images/Sent/2.jpg", "$media/WhatsApp Images/.trashed-1800000000-3.jpg", "Android/media/com.gone.app/WhatsApp/Media/WhatsApp Images/4.jpg")
+        assertEquals(setOf("$media/WhatsApp Images/Sent", "$media/WhatsApp Images/.trashed-1800000000-3.jpg", "Android/media/com.gone.app"), found(tree).keys)
+        fun hold(path: String) = plan("""{"items":["/sdcard/$path"]}""", tree).items.single().hold
+        for (path in listOf("$media/WhatsApp Images", "$media/WhatsApp Images/1.jpg", media, "Android/media/com.whatsapp")) assertTrue(path, hold(path) != null)
+        for (path in found(tree).keys + "$media/WhatsApp Images/Sent/2.jpg") assertEquals(path, null, hold(path))
+    }
+
+    /** The bug it catches: "Show App" on the map opens another app of the same name, with the button that uninstalls it. */
+    @Test fun twoAppsOfOneNameAreTwoApps() {
+        fun app(id: String, code: Long) = App(id, "Calculator", "1", isSystem = false, isEnabled = true, hasScreen = true, code = code, data = 0, cache = 0, installed = 0, used = 0)
+        val apps = listOf(app("a.none", 0), app("a.calculator", 1000), app("b.calculator", 2000))
+        val tree = tree("Apps/mine.txt").apply { addApps(apps); finish() }
+        val pieces = tree.children(tree.children(0).last())
+        assertEquals(listOf("a.calculator", "b.calculator"), pieces.map { tree.app(it, apps)?.id })
+        assertEquals("b.calculator", tree.app(tree.children(pieces.last()).single(), apps)?.id)
+        assertEquals(null, tree.app(tree.parent(pieces.last()), apps))
+        // A folder of that name is not what Android reports.
+        assertEquals(listOf(false), tree.findAll(listOf("/storage/emulated/0/Apps")).map { tree.has(it, Flag.REPORTED) })
+    }
+
     /** The bug it catches: Android ends the app, and what the user had unticked is ticked again. */
     @Test fun ticksSurviveBeingReadAgain() {
-        val text = """{"items":["/sdcard/SomeApp/cache","/sdcard/Download/film.mkv","/sdcard/DCIM"]}"""
-        val tree = tree("SomeApp/cache/a", "Download/film.mkv", "DCIM/1.jpg")
+        val text = """{"items":["/sdcard/Android/media/com.whatsapp/cache","/sdcard/Download/film.mkv","/sdcard/DCIM"]}"""
+        val tree = tree("Android/media/com.whatsapp/cache/a", "Download/film.mkv", "DCIM/1.jpg")
         val before = plan(text, tree).let { plan -> plan.items.fold(plan) { all, item -> all.toggled(item.path) } }
         assertEquals(listOf("film.mkv"), before.chosen.map { it.path.fileName.toString() })
         val ticks = before.items.associate { it.path.toString() to it.isTicked } + ("/storage/emulated/0/DCIM" to true)

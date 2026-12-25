@@ -182,6 +182,8 @@ fun MapView(tree: ScanTree, revision: Int, state: MapState, pile: List<Int>, mod
         }
         detectTapGestures(
             onLongPress = { at ->
+                // On the way to another folder `layout` is still the old one: what is under the finger is not what it says.
+                if (state.flight != null || state.fall != null) return@detectTapGestures
                 val element = element(at) ?: return@detectTapGestures
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 state.pick = Pick(element)

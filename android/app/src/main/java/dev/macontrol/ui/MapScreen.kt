@@ -30,11 +30,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.macontrol.Model
+import dev.macontrol.apps.app
 import dev.macontrol.core.Flag
 import dev.macontrol.core.ScanTree
 import dev.macontrol.core.countText
@@ -139,7 +141,7 @@ private fun Picked(model: Model, tree: ScanTree, map: MapState, actions: Actions
         Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
             if (tree.isExpandable(node)) SideButton("Open") { map.open(node) } else if (tree.isFile(node)) SideButton("View") { actions.view(tree.filePath(node)) }
             if (refusal == null) MainButton(if (node in model.pile) "Take Out of Pile" else "Add to Discard Pile", Modifier.weight(1f)) { model.toggleInPile(node) }
-            val app = if (tree.isFile(node)) null else tree.path(node).getOrNull(2)?.let { app -> model.installed.orEmpty().firstOrNull { it.name == tree.name(app) } }
+            val app = if (tree.isFile(node)) null else tree.app(node, model.installed.orEmpty())
             if (app != null) MainButton("Show App", Modifier.weight(1f)) { actions.showApp(app.id) }
         }
     }
@@ -170,14 +172,25 @@ private fun ContentRow(model: Model, tree: ScanTree, map: MapState, node: Int, s
 fun icon(tree: ScanTree, node: Int) = if (tree.has(node, Flag.REPORTED)) Icons.apps else if (tree.has(node, Flag.FOLDER)) Icons.folder else Icons.file
 
 @Composable
-private fun PileBar(model: Model, tree: ScanTree) = Row(
-    Modifier.fillMaxWidth().background(colors.bar).padding(start = EDGE, end = 10.dp).heightIn(min = 64.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+private fun PileBar(model: Model, tree: ScanTree) = BoxWithConstraints(
+    Modifier.fillMaxWidth().background(colors.bar).padding(start = EDGE, end = 10.dp).heightIn(min = 64.dp), Alignment.CenterStart,
 ) {
-    Icon(Icons.trash, null, Modifier.size(24.dp), colors.accent)
-    Column(Modifier.weight(1f)) {
-        Text("Discard Pile", color = colors.text, style = Type.strong)
-        Quiet("${countText(model.pile.size)} · ${sizeText(model.pile.sumOf(tree::size))}", isOneLine = true)
+    @Composable
+    fun Buttons() {
+        LinkButton("Clear") { model.pile = emptyList() }
+        MainButton("Review…", isDanger = model.isHardcore) { model.show(model.removal(model.pile)) }
     }
-    LinkButton("Clear") { model.pile = emptyList() }
-    MainButton("Review…", isDanger = model.isHardcore) { model.show(model.removal(model.pile)) }
+    // In half a screen, or with large text, the buttons would be squeezed until their words are gone.
+    val isNarrow = maxWidth < 330.dp * LocalDensity.current.fontScale
+    Column {
+        Row(Modifier.padding(top = if (isNarrow) 8.dp else 0.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Icon(Icons.trash, null, Modifier.size(24.dp), colors.accent)
+            Column(Modifier.weight(1f)) {
+                Text("Discard Pile", color = colors.text, style = Type.strong)
+                Quiet("${countText(model.pile.size)} · ${sizeText(model.pile.sumOf(tree::size))}", isOneLine = true)
+            }
+            if (!isNarrow) Buttons()
+        }
+        if (isNarrow) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.spacedBy(12.dp, Alignment.End), Alignment.CenterVertically) { Buttons() }
+    }
 }
