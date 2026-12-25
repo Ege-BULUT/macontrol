@@ -2,14 +2,16 @@ import AgentKit
 import AppKit
 import SwiftUI
 
-/// The Settings window: the permission state, and the rules agents follow.
+/// The Settings window: the permission state, the rules agents follow, and updates.
 public struct SettingsView: View {
     let access: AccessModel
     let agent: AgentModel
+    let updates: UpdateModel
 
-    public init(access: AccessModel, agent: AgentModel) {
+    public init(access: AccessModel, agent: AgentModel, updates: UpdateModel) {
         self.access = access
         self.agent = agent
+        self.updates = updates
     }
 
     public var body: some View {
@@ -29,6 +31,7 @@ public struct SettingsView: View {
                 }
             }
             if let url = agent.rulesURL { AgentRulesSection(url: url, problems: agent.rules?.problems ?? []) }
+            UpdateSection(updates: updates)
         }
         .formStyle(.grouped)
         .frame(width: 460)

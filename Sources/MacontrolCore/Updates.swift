@@ -1,7 +1,7 @@
 import Foundation
 
 /// A release's number, such as 0.3.1. Numbers only: a candidate (0.4.0-rc.1) is never offered.
-public struct ReleaseNumber: Comparable, Sendable, CustomStringConvertible {
+public struct ReleaseNumber: Comparable, Codable, Sendable, CustomStringConvertible {
     let parts: [Int]
 
     public init?(_ text: some StringProtocol) {
@@ -18,7 +18,7 @@ public struct ReleaseNumber: Comparable, Sendable, CustomStringConvertible {
 }
 
 /// A newer release, and where its file is.
-public struct AvailableUpdate: Equatable, Sendable {
+public struct AvailableUpdate: Equatable, Codable, Sendable {
     public let version: ReleaseNumber
     public let file: URL
     public let size: Int

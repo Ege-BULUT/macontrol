@@ -29,6 +29,7 @@ public final class AppModel {
     public let memory: MemoryModel
     public let history: HistoryModel
     public let agent: AgentModel
+    public let updates: UpdateModel
     #if os(macOS)
     public let uninstall: UninstallModel
     public let debloat: DebloatModel
@@ -59,7 +60,8 @@ public final class AppModel {
         agent: AgentModel = .demo(),
         duplicates: DuplicatesModel = .demo(),
         startup: StartupModel = .demo(),
-        memory: MemoryModel = .demo()
+        memory: MemoryModel = .demo(),
+        updates: UpdateModel = .none()
     ) {
         self.selection = selection
         self.access = access ?? AccessModel(status: fullDiskAccess, probe: { fullDiskAccess }, openURL: { _ in false })
@@ -76,6 +78,7 @@ public final class AppModel {
         self.duplicates = duplicates
         self.startup = startup
         self.memory = memory
+        self.updates = updates
         // One switch for every screen: a confirmation reads the mode from here when it opens.
         clean.hardcore = hardcore
         uninstall.hardcore = hardcore
@@ -100,12 +103,17 @@ public final class AppModel {
         hardcore = HardcoreMode()
         administrator = nil
         agent = AgentModel(service: service)
+        updates = .none()
         agent.onMoved = { [diskMap] in diskMap.takeOff($0) }
         duplicates.onMoved = { [diskMap] in diskMap.takeOff($0) }
     }
 
     static func terminal(service: AgentService) -> AppModel { AppModel(service: service) }
     #endif
+
+    /// Files are on the move, so a restart would leave that half done. The other screens move theirs under a sheet, and
+    /// nothing in the window can be pressed meanwhile.
+    var isWorking: Bool { agent.isWorking || !history.undoing.isEmpty }
 
     // MARK: Agents
 
@@ -220,7 +228,8 @@ public final class AppModel {
             agent: AgentModel(service: AgentService(cleaner: Cleaner(catalog: catalog, engine: engine), engine: engine, trash: trash)),
             duplicates: DuplicatesModel(engine: engine, trash: trash),
             startup: StartupModel(system: LaunchdStartup().asSwitch),
-            memory: MemoryModel(source: .system)
+            memory: MemoryModel(source: .system),
+            updates: .live()
         )
     }
 
@@ -239,7 +248,7 @@ public final class AppModel {
     }
 
     /// Fixed sample data for snapshots and previews. Touches no real files.
-    public static func demo(selection: SidebarItem = .overview, fullDiskAccess: FullDiskAccess = .granted) -> AppModel {
+    public static func demo(selection: SidebarItem = .overview, fullDiskAccess: FullDiskAccess = .granted, updates: UpdateModel = .none()) -> AppModel {
         let hardcore = HardcoreMode()
         let model = AppModel(
             selection: selection,
@@ -254,7 +263,8 @@ public final class AppModel {
             history: .demo(),
             volumeReadAt: Date(timeIntervalSince1970: 1_790_000_000),
             hardcore: hardcore,
-            debloat: .demo(hardcore: hardcore)
+            debloat: .demo(hardcore: hardcore),
+            updates: updates
         )
         model.scope = .home
         return model
