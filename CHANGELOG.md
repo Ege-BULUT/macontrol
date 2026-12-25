@@ -2,10 +2,24 @@
 
 What changed in each release. Releases before 1.0 are previews.
 
-## Android, next release
+## 0.5.1, 25 December 2026, preview
+
+### Changed
+
+- macontrol looks for a new version every time it opens, not only once a day. While it stays open it still looks once a day. The switch in Settings, or under `U` in the terminal, turns both off.
 
 ### New
 
+- [A demo in the browser](https://macontrol.vercel.app/demo/): a desktop with a made-up disk, where every removal scene can be watched without touching a file.
+- `Macontrol --demo` opens the Mac app on sample data. Everything can be pressed, and no removal reaches a real file.
+
+## Android 0.6.0, 25 December 2026, preview
+
+What you move to the Trash leaves Cosmos in style on the phone too.
+
+### New
+
+- macontrol looks for a new version every time you open it, not only once a day. The switch at the foot of the Overview turns that off.
 - In Cosmos, what you move to the Trash gets the same last scenes as on the Mac: a press for a box, movers for a room, wreckers for a building, a laser for a city, a country or a continent, a fleet for a planet, a machine moon for a sun, a visitor for a star system and a cat for a galaxy. What is left then takes the free space.
 - The scene starts when the review sheet is closed and at least half of the map is on the screen, so one that begins far down the list waits for you to scroll up. A tap ends it. With animations turned off in Android's settings there is none.
 

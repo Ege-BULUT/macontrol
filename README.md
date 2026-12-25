@@ -12,9 +12,9 @@ Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](Package.swift)
 [![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-6E56CF)](#install)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2EA043)](LICENSE)
-[![Release: v0.5.0 preview](https://img.shields.io/badge/release-v0.5.0%20preview-F59E0B)](CHANGELOG.md)
+[![Release: v0.5.1 preview](https://img.shields.io/badge/release-v0.5.1%20preview-F59E0B)](CHANGELOG.md)
 
-**[Download](https://macontrol.vercel.app)** · [Features](#features) · [Safety](#safety) · [Docs](https://macontrol.vercel.app/docs/) · [Build from source](#build-from-source)
+**[Download](https://macontrol.vercel.app)** · [Try it in your browser](https://macontrol.vercel.app/demo/) · [Features](#features) · [Safety](#safety) · [Docs](https://macontrol.vercel.app/docs/) · [Build from source](#build-from-source)
 
 </div>
 
@@ -26,7 +26,7 @@ Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 </picture>
 
 > [!NOTE]
-> **0.5.0 is a preview.** It runs on Apple Silicon Macs with macOS 14 or later and is not notarized. Whatever it removes goes to the Trash, unless you turn on hardcore mode. The administrator helper is tested only as a normal user so far: its first real run with an administrator password is still to come ([Known limits](#known-limits-in-041)).
+> **0.5.1 is a preview.** It runs on Apple Silicon Macs with macOS 14 or later and is not notarized. Whatever it removes goes to the Trash, unless you turn on hardcore mode. The administrator helper is tested only as a normal user so far: its first real run with an administrator password is still to come ([Known limits](#known-limits-in-051)).
 
 ## Why macontrol
 
@@ -175,7 +175,7 @@ Duplicates, Startup and Memory are there too.
 
 Android sets some limits: no app may look inside another app's private storage or remove what came with the phone. What works instead is in [docs/ANDROID.md](docs/ANDROID.md).
 
-**[Download for Android](https://github.com/Ege-BULUT/macontrol/releases/download/android-v0.5.0/macontrol-android-0.5.0.apk)** (0.5.0 preview, Android 11 or later) · [How to install it](https://macontrol.vercel.app/docs/android.html)
+**[Download for Android](https://github.com/Ege-BULUT/macontrol/releases/download/android-v0.6.0/macontrol-android-0.6.0.apk)** (0.6.0 preview, Android 11 or later) · [How to install it](https://macontrol.vercel.app/docs/android.html)
 
 ### Hardcore mode
 
@@ -279,7 +279,7 @@ macontrol is built to be boring about your files:
 
 ## Install
 
-1. Download **Macontrol-0.5.0.zip** from [macontrol.vercel.app](https://macontrol.vercel.app) and unzip it in Finder.
+1. Download **Macontrol-0.5.1.zip** from [macontrol.vercel.app](https://macontrol.vercel.app) and unzip it in Finder.
 2. Move **Macontrol.app** to Applications.
 3. Open it. macOS blocks the first launch because the app is not notarized: open **System Settings › Privacy & Security** and click **Open Anyway**. You do this once. On macOS 14 you can also Control-click the app and choose Open.
 4. Allow **Full Disk Access** when asked. macontrol walks you through it and continues by itself once access is on.
@@ -292,7 +292,7 @@ From 0.2.0 on, every release is signed with the same macontrol certificate, so m
 
 From 0.4.0 on, macontrol tells you when a new version is out: at the foot of the sidebar on a Mac, on the Overview on Android and in `mctl.exe`. Press the button and it downloads the release, checks that it is signed with macontrol's own key, and installs it. On Android, Android asks you once more.
 
-To know, it reads the public list of releases on GitHub once a day. The request says nothing about you or your computer, macontrol itself makes no other, and a switch in Settings turns it off. No command and no agent can start an update.
+To know, it reads the public list of releases on GitHub when it starts, and once a day while it stays open. The request says nothing about you or your computer, macontrol itself makes no other, and a switch in Settings turns it off. No command and no agent can start an update.
 
 <p align="center">
   <picture>
@@ -312,7 +312,7 @@ To know, it reads the public list of releases on GitHub once a day. The request 
 
 **Requirements:** an Apple Silicon Mac with macOS 14 Sonoma or later.
 
-### Known limits in 0.5.0
+### Known limits in 0.5.1
 
 - The administrator helper has not run as root yet. Its checks and both removal modes are tested as a normal user on temporary folders. The first real run, with an administrator password on a real Mac, is the next verification step (T-0078 on the [project board](https://macontrol.vercel.app/board/)).
 - Only Debloat's Xcode profile has been checked against a real install. The other Apple app profiles start with their content unticked.
@@ -359,7 +359,7 @@ How the pieces fit together, and why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 - [ ] Removing macOS's own apps from inside macontrol, once the expert guide's steps and their undo have been tested on macOS 14, 15 and 26
 - [ ] Intel and universal builds
 - [x] macontrol updates itself (0.4.0, Android 0.5.0)
-- [x] Scenes for what leaves the galaxy view (0.5.0)
+- [x] Scenes for what leaves the galaxy view (0.5.0, Android 0.6.0)
 - [ ] Notarized builds
 
 ## Acknowledgements
