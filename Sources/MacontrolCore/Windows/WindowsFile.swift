@@ -89,6 +89,29 @@ public final class WindowsFile {
         }
         return (UInt64(max(0, standard[0])), Date(windowsTicks: max(basic[0], basic[2], basic[3])))
     }
+
+    /// The names of its streams: `::$DATA` is the file as everyone knows it. Nil when Windows did not say. Asked through this
+    /// handle, because opening the file again could fail on how it is open now.
+    public func streams() -> [String]? {
+        var buffer = [UInt64](repeating: 0, count: 8192)
+        guard GetFileInformationByHandleEx(handle, FileStreamInfo, &buffer, UInt32(buffer.count * 8)) else {
+            // Nothing to list, and a disk that knows no streams.
+            return [38, 87].contains(GetLastError()) ? [] : nil
+        }
+        return buffer.withUnsafeBytes { bytes in
+            var names: [String] = [], start = 0
+            while true {
+                // FILE_STREAM_INFO: how far the next one is, the length of the name in bytes, two sizes, the name.
+                let next = Int(bytes.load(fromByteOffset: start, as: UInt32.self)), length = Int(bytes.load(fromByteOffset: start + 4, as: UInt32.self))
+                guard start + 24 + length <= bytes.count else { return nil }
+                names.append(UnsafeRawBufferPointer(rebasing: bytes[(start + 24)..<(start + 24 + length)]).withMemoryRebound(to: UInt16.self) {
+                    String(decoding: $0, as: UTF16.self)
+                })
+                guard next > 0 else { return names }
+                start += next
+            }
+        }
+    }
 }
 
 extension Date {

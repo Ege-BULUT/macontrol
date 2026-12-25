@@ -52,7 +52,12 @@ extension TrashOutcome {
 
     /// `TrashItem.requiresCopy` did not hold when the item's turn came.
     static func noCopyLeft(_ item: TrashItem, _ copy: URL) -> TrashOutcome {
+        #if os(Windows)
+        // Neither can be compared then: the bytes could change meanwhile.
+        .failed(item.url, message: "Not moved, because \(copy.path) is no longer an exact copy of it, or a program is writing to one of the two.")
+        #else
         .failed(item.url, message: "Not moved, because \(copy.path) is no longer an exact copy of it.")
+        #endif
     }
 }
 

@@ -133,8 +133,8 @@ public struct AgentService: Sendable {
         guard !copies.isEmpty else { return [] }
         let places = await cleaner.places { rules.verdict(path: $0.path, rule: $1.id, safety: $1.safety) == .agent }
         return Set(copies.filter { copy in
-            sequence(first: copy.resolvingSymlinksInPath()) { $0.pathComponents.count > 1 ? $0.deletingLastPathComponent() : nil }
-                .contains { FileIdentity(url: $0).map(places.contains) == true }
+            let real = copy.resolvingSymlinksInPath()
+            return ([real] + real.enclosingFolders).contains { FileIdentity(url: $0).map(places.contains) == true }
         }.map(\.path))
     }
 

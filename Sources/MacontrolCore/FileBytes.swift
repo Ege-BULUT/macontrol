@@ -60,19 +60,10 @@ public final class FileBytes {
     }
 
     /// More bytes than `read` gives: a resource fork, or on Windows any stream beside the first but the mark on downloads.
-    var hasSecondPart: Bool {
+    /// True when that is not known.
+    public var hasSecondPart: Bool {
         #if os(Windows)
-        guard let path = try? file.path() else { return true }
-        var stream = WIN32_FIND_STREAM_DATA()
-        let search = path.windowsPath.withCString(encodedAs: UTF16.self) { FindFirstStreamW($0, FindStreamInfoStandard, &stream, 0) }
-        // Disks without streams say so with an error.
-        guard let search, search != INVALID_HANDLE_VALUE else { return false }
-        defer { FindClose(search) }
-        repeat {
-            let name = withUnsafeBytes(of: stream.cStreamName) { String(decoding: $0.bindMemory(to: UInt16.self).prefix { $0 != 0 }, as: UTF16.self) }
-            if !["::$data", ":zone.identifier:$data"].contains(name.lowercased()) { return true }
-        } while FindNextStreamW(search, &stream)
-        return false
+        file.streams()?.allSatisfy { ["::$data", ":zone.identifier:$data"].contains($0.lowercased()) } != true
         #else
         fgetxattr(descriptor, XATTR_RESOURCEFORK_NAME, nil, 0, 0, 0) > 0
         #endif

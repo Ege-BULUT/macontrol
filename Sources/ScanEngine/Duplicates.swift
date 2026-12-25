@@ -114,7 +114,7 @@ extension ScanEngine {
                 DuplicateGroup(files: files.map { file in
                     DuplicateFile(
                         url: file.url, identity: tree.identity(of: file.node), allocated: tree.allocatedSize(of: file.node),
-                        created: (try? file.url.resourceValues(forKeys: [.creationDateKey]))?.creationDate
+                        created: (try? FileManager.default.attributesOfItem(atPath: file.url.path))?[.creationDate] as? Date
                     )
                 }.sorted(by: isBetterToKeep), size: size)
             }, unread: unread)
@@ -138,7 +138,7 @@ extension ScanEngine {
                 if flags.contains(.directory) {
                     let name = tree.name(of: child)
                     guard flags.isDisjoint(with: [.package, .mountPoint, .systemProtected]), !name.hasPrefix("."), !programFolders.contains(name.lowercased()),
-                          !packages.contains((name as NSString).pathExtension.lowercased()),
+                          !packages.contains(name.nameExtension),
                           !programs.contains(tree.identity(of: child)) else { continue }
                     folders.append(child)
                 } else if flags.isDisjoint(with: [.symlink, .dataless, .hardLinked, .systemProtected]), tree.logicalSize(of: child) >= minimumSize,
@@ -162,7 +162,7 @@ extension ScanEngine {
     /// `libz.so` and `libz.so.1.2`.
     private static func isProgramPart(_ name: String) -> Bool {
         let name = name.lowercased()
-        return programParts.contains((name as NSString).pathExtension) || name.contains(".so.")
+        return programParts.contains(name.nameExtension) || name.contains(".so.")
     }
 
     /// A folder whose files belong together, by what lies in it: a code project, the Library of another Mac or a backup, or a
@@ -193,7 +193,7 @@ extension ScanEngine {
     private static let end = 1 << 16
 
     /// What sets a file apart when it is not as long as the scan said: it changed since, or it has a second part that the
-    /// scan counted too (a resource fork); and when it has another name, which the scan can't tell on Windows. It has no
+    /// scan counted too (a resource fork); and when it has another name or other streams, which the scan can't tell on Windows. It has no
     /// copies then, but it is not unread either.
     private static func ofItsOwn(_ url: URL) -> Int { url.hashValue }
 
@@ -212,7 +212,7 @@ extension ScanEngine {
 
     private static func hash(of url: URL, size: UInt64, cancellation: Cancellation, read: (UInt64) -> Void) -> Int? {
         guard let file = FileBytes(url) else { return nil }
-        guard file.size == size else { return ofItsOwn(url) }
+        guard file.size == size, !file.hasSecondPart else { return ofItsOwn(url) }
         let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: 1 << 20, alignment: 16)
         defer { buffer.deallocate() }
         var hasher = Hasher(), offset: UInt64 = 0

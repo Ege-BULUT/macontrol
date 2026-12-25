@@ -66,6 +66,9 @@ extension String {
     /// The last part of a path, and the rest, for paths that are kept as text.
     public var lastPathPart: String { split(separator: "/").last.map(String.init) ?? self }
 
+    /// What follows a name's last dot, in small letters: "app". Empty without a dot.
+    public var nameExtension: String { lastIndex(of: ".").map { self[index(after: $0)...].lowercased() } ?? "" }
+
     public var parentPath: String {
         guard let slash = lastIndex(of: "/") else { return "" }
         return slash == startIndex ? "/" : String(self[..<slash])
