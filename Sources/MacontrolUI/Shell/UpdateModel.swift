@@ -144,20 +144,23 @@ extension UpdateModel {
     }
 
     #if os(macOS)
-    static func live() -> UpdateModel {
+    private static func replaceApp(with update: AvailableUpdate) async throws {
+        guard let requirement = AppReplacement.ownRequirement() else { throw AppReplacement.Failure.notOurs }
+        let (file, response) = try await session.download(from: update.file)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let app = Bundle.main.bundleURL
+        // Off the main actor: unpacking and hashing take a second or two.
+        try await Task.detached { try AppReplacement.install(file, over: app, version: update.version, requirement: requirement) }.value
+    }
+
+    static func live(defaults: UserDefaults? = .standard, restart: @escaping @MainActor () -> Void = { AccessModel.restart() }) -> UpdateModel {
         // The app's own number. A build that swift runs has no bundle around it, so it never looks.
         let app = Bundle.main.bundleURL
         let number = app.pathExtension == "app" ? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String : nil
-        return UpdateModel(current: number.flatMap { ReleaseNumber($0) }, defaults: .standard, source: Source(
+        return UpdateModel(current: number.flatMap { ReleaseNumber($0) }, defaults: defaults, source: Source(
             releases: releases,
-            install: { update in
-                guard let requirement = AppReplacement.ownRequirement() else { throw AppReplacement.Failure.notOurs }
-                let (file, response) = try await session.download(from: update.file)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-                // Off the main actor: unpacking and hashing take a second or two.
-                try await Task.detached { try AppReplacement.install(file, over: app, version: update.version, requirement: requirement) }.value
-            },
-            restart: AccessModel.restart
+            install: replaceApp,
+            restart: restart
         ))
     }
     #endif

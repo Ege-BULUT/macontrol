@@ -55,6 +55,8 @@ import Testing
         // One flag in the registry: whether something starts at sign-in.
         Rule("RegSetValue|RegSetKeyValue|RegCreateKey|RegDelete|RegRename", ["Cleaner/Windows/RegistryStartup.swift"]),
         Rule("CreateProcess|ShellExecute|WinExec|SetFileAttributes|ReplaceFile|CopyFile"),
+        // The list of macontrol's own releases, and nothing else, comes from the network.
+        Rule("URLSession|URLRequest|NWConnection|NWListener|CFSocket|CFStream|import Network|WKWebView", ["MacontrolUI/Shell/UpdateModel.swift"]),
         // An app is asked to quit, as ⌘Q does, and may refuse. Nothing ends a program by force: unsaved work would be lost.
         Rule("forceTerminate|SIGKILL|TerminateProcess"),
         // Signal 0 there: it only asks whether the helper is alive.
