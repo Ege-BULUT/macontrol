@@ -24,7 +24,7 @@ public enum AppReplacement {
         guard let data = try? Data(contentsOf: zip), isSigned(data, by: key, signature: signature) else { throw Failure.notOurs }
         let previous = folder.path + "/previous", new = "\(previous)/mctl-\(version)-windows-x86_64"
         do {
-            // The one an earlier update left. It can't go while something still runs from it.
+            // The one an earlier update left. It can't go while another program holds one of its files.
             if (try? WindowsFile(previous)) != nil { _ = try RecycleBin(for: previous).take(WindowsFile(previous, access: movable), from: previous, size: 0) }
             try FileManager.default.createDirectory(atPath: previous, withIntermediateDirectories: false)
         } catch {

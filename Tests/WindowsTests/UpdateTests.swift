@@ -53,9 +53,9 @@ import WinSDK
         defer { running.terminate() }
         try install()
         #expect(text("mctl.exe") == "new program" && running.isRunning)
-        // It runs from `previous` now, so that folder can't go yet. Nothing is half done.
-        #expect(throws: AppReplacement.Failure.self) { try install() }
-        #expect(text("mctl.exe") == "new program" && text("skills/SKILL.md") == "new skill")
+        // It runs from `previous` now. Windows lets that folder go to the Recycle Bin all the same, so the next update works too.
+        try install()
+        #expect(text("mctl.exe") == "new program" && text("previous/mctl.exe") == "new program" && running.isRunning)
     }
 
     @Test func onlyOurSignatureCounts() throws {
