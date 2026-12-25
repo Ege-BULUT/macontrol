@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No INTERNET permission: nothing the app reads can leave the phone. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <!-- To see and move the files in shared storage. The user turns it on in Android's settings. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
@@ -7,6 +6,10 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- To list every app in Uninstall and Debloat, and to tell a leftover folder from one that is in use. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
+    <!-- To read the list of macontrol's releases and download a new one. Only Updates.kt uses it (UpdatesTest), and it sends nothing about the phone. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To hand that download to Android, which checks its signature and asks the user. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- To open Android's own uninstall dialog. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 

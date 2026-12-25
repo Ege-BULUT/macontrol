@@ -25,12 +25,13 @@ import Testing
         }
     }
 
-    /// Tools run with an argument array at a fixed path: launchctl (v1 and the helper), CoreSimulator's simctl, tmutil.
+    /// Tools run with an argument array at a fixed path: launchctl (v1 and the helper), CoreSimulator's simctl, tmutil,
+    /// ditto to unpack an update of macontrol itself (tar on Windows).
     /// One exception to "fixed": AgentKit starts opencom, to ask the user on their phone, at the path the user wrote in
     /// their own rules file. It only sends a message and reads the answer (docs/AGENT-ACCESS.md).
     static let launchers = [
         "Uninstaller/Launchd", "Uninstaller/SimRuntime.swift", "Safety/RestorePoint.swift", "PrivilegedHelper/LaunchdSystem.swift",
-        "AgentKit/PhoneQuestion.swift",
+        "AgentKit/PhoneQuestion.swift", "Safety/AppReplacement.swift", "Safety/Windows/AppReplacement+Windows.swift",
     ]
 
     static let rules: [Rule] = [
@@ -44,7 +45,7 @@ import Testing
         // RemovalEngine's walk, and the helper's request folder: two fixed names and the folder, by descriptor.
         Rule("unlinkat", ["Safety/RemovalEngine.swift", "Safety/PrivilegedRouting.swift"]),
         Rule(#"unlink(?!at)"#),
-        Rule("renameatx_np|renamex_np", ["Safety/TrashService.swift", "Safety/TrashBatch.swift", "Safety/PrivilegedExecutor.swift"]),
+        Rule("renameatx_np|renamex_np", ["Safety/TrashService.swift", "Safety/TrashBatch.swift", "Safety/PrivilegedExecutor.swift", "Safety/AppReplacement.swift"]),
         Rule(#"rename\(|renameat(?!x_np)"#),
         Rule(#"trashItem\("#, ["Safety/TrashService.swift"]),
         // No flag, mode or owner change to force a delete (F-0024, F-0070): chmod, fchmodat, lchown, chflags...
@@ -54,6 +55,8 @@ import Testing
         // One flag in the registry: whether something starts at sign-in.
         Rule("RegSetValue|RegSetKeyValue|RegCreateKey|RegDelete|RegRename", ["Cleaner/Windows/RegistryStartup.swift"]),
         Rule("CreateProcess|ShellExecute|WinExec|SetFileAttributes|ReplaceFile|CopyFile"),
+        // The list of macontrol's own releases, and nothing else, comes from the network.
+        Rule("URLSession|URLRequest|NWConnection|NWListener|CFSocket|CFStream|import Network|WKWebView", ["MacontrolUI/Shell/UpdateModel.swift"]),
         // An app is asked to quit, as ⌘Q does, and may refuse. Nothing ends a program by force: unsaved work would be lost.
         Rule("forceTerminate|SIGKILL|TerminateProcess"),
         // Signal 0 there: it only asks whether the helper is alive.
@@ -146,6 +149,7 @@ import Testing
         ("try OSAScript(source: s).executeAndReturnError(nil)", nil, "Safety/PrivilegedLauncher.swift"),
         ("NSUserAppleScriptTask(url: u)", nil, "Safety/PrivilegedLauncher.swift"),
         ("SBApplication(bundleIdentifier: \"com.apple.finder\")", nil, "MacontrolUI/Clean/CleanModel.swift"),
+        ("let session = URLSession(configuration: .ephemeral)", "MacontrolUI/Shell/UpdateModel.swift", "AgentKit/AgentService.swift"),
         // Other ways to launch.
         ("_ = try Process.run(URL(fileURLWithPath: \"/usr/bin/true\"), arguments: [])", nil, "MacontrolUI/Clean/CleanModel.swift"),
         ("let p: Process = .init()", nil, "Cleaner/Cleaner.swift"),

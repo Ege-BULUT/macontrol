@@ -14,13 +14,16 @@ public struct RootView: View {
     public var body: some View {
         NavigationSplitView {
             List(SidebarItem.allCases, selection: Binding($model.selection)) { item in
-                Label(item.title, systemImage: item.systemImage).tag(item)
+                Label(item.title, systemImage: item.systemImage)
                     .badge(item == .agent ? model.agent.waitingCount : 0)
+                    // Last: a badge around it hides the tag from the list, and then a click selects nothing.
+                    .tag(item)
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
             .safeAreaInset(edge: .bottom) {
-                if model.access.isLimited {
-                    SidebarAccessNote(access: model.access)
+                VStack(spacing: 0) {
+                    if model.access.isLimited { SidebarAccessNote(access: model.access) }
+                    if let update = model.updates.available { UpdateNote(updates: model.updates, update: update, isBusy: model.isWorking) }
                 }
             }
         } detail: {
@@ -46,6 +49,7 @@ public struct RootView: View {
             if case .success(let url) = result { model.choose(url) }
         }
         .task { await model.agent.follow() }
+        .task { await model.updates.follow() }
         .onOpenURL { model.open($0) }
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

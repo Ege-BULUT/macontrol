@@ -14,7 +14,11 @@ prepareConsole()
 PrivilegedLauncher.scrubEnvironment()
 #endif
 
+#if os(Windows)
+let version = UpdateModel.ownVersion ?? "dev"
+#else
 let version = Bundle.enclosingApp.flatMap(Bundle.init(url:))?.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+#endif
 var words = Array(CommandLine.arguments.dropFirst())
 let wantsJSON = words.contains("--json")
 words.removeAll { $0 == "--json" }

@@ -257,11 +257,15 @@ class CopiesTest {
         repeat(200) {
             file("Download/a.jpg")
             var isLate = false
+            var other: Thread? = null
             val late = Trash(Protected(listOf(storage)), temporary.root.toPath().resolve("late.jsonl")) {
                 if (isLate) {
                     isLate = false
                     goes.toFile().appendText("new")
-                    Thread { while (Files.exists(goes)) Unit; try { Files.createFile(goes) } catch (_: java.io.IOException) {} }.apply { isDaemon = true }.start()
+                    other = Thread {
+                        while (Files.exists(goes)) if (Thread.interrupted()) return@Thread
+                        try { Files.createFile(goes) } catch (_: java.io.IOException) {}
+                    }.apply { isDaemon = true; start() }
                     Thread.sleep(5)
                 }
                 java.time.Instant.now()
@@ -269,8 +273,12 @@ class CopiesTest {
             val item = TrashItem(goes, Stamp.of(goes)!!, Contents.of(goes))
             isLate = true
             val outcome = late.remove(listOf(item), isPermanent = true).outcomes.single()
-            // The app was too slow this time.
-            if (outcome.state == State.NOT_MOVED) return@repeat
+            // The app was too slow this time. It ends here, or it would take the file's place in a later round.
+            if (outcome.state == State.NOT_MOVED) {
+                other?.interrupt()
+                other?.join()
+                return@repeat
+            }
             assertEquals("Something changed at the last moment. It is in the Trash, and History can put it back", outcome.message)
             assertEquals(Entry.State.IN_TRASH, late.history().first().state)
             Files.delete(goes)

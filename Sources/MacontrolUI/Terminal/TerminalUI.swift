@@ -98,6 +98,7 @@ final class TerminalUI {
     /// Duplicates: the folder being typed, and whether Return found none there.
     var folder = "", isFolderMissing = false
     var showsHelp = false
+    var showsUpdates = false
     /// The Agent plan the user is asked about, as it was when the question opened.
     var approving: AgentSession?
     private var dialogOffset = 0
@@ -315,6 +316,7 @@ final class TerminalUI {
         switch (model.selection, key) {
         case (.overview, .character("h")), (.diskMap, .character("h")): model.scan(.home)
         case (.overview, .character("d")), (.diskMap, .character("d")): model.scan(.startupDisk)
+        case (.overview, .character("U")): showsUpdates = model.updates.canCheck
         case (.overview, .character("x")), (.diskMap, .character("x")): model.stopScan()
         case (.diskMap, .right): cursorRow?.enter?()
         case (.diskMap, .character("v")): showNextMapStyle()
@@ -665,7 +667,7 @@ final class TerminalUI {
             ("l", "Agent: show the item on the Disk Map"), ("/", hasApps ? "Filter Clean and Uninstall" : "Filter Clean"),
             ("o", "Reveal in \(Here.fileManager)"), ("r", "Scan again"), ("f", "Duplicates: compare another folder" + (hasApps ? ". Uninstall: which apps" : "")), ("q", "Quit"),
             ("Mouse", "Click to choose and open, right click to tick, wheel to scroll or fly"),
-        ] + (hasApps ? [("s", "Uninstall: the order of the apps")] : [])
+        ] + (model.updates.canCheck ? [("U", "Overview: look for a new version, or stop looking")] : []) + (hasApps ? [("s", "Uninstall: the order of the apps")] : [])
         return TerminalDialog(
             title: "Keys", rows: keys.map { TerminalRow(text: $0.0.padding(toLength: 9, withPad: " ", startingAt: 0) + $0.1) }, onClose: { [weak self] in self?.showsHelp = false }
         )

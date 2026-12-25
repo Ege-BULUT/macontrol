@@ -41,6 +41,8 @@ public enum SnapshotRenderer {
         + SidebarItem.allCases.map { screen($0, suffix: "-small", size: RootView.minimumSize) }
         + [
             Shot(name: "overview-limited", view: AnyView(RootView(model: .demo(fullDiskAccess: .denied))), size: windowSize),
+            Shot(name: "overview-update", view: AnyView(RootView(model: .demo(fullDiskAccess: .denied, updates: .demo()))), size: windowSize),
+            Shot(name: "settings", view: AnyView(SettingsView(access: .demo(), agent: .demo(), updates: .demo())), size: nil),
             screen(.diskMap, map: .treemap, suffix: "-treemap", size: windowSize),
             screen(.diskMap, map: .cosmos, suffix: "-cosmos", size: windowSize),
             spotlight,

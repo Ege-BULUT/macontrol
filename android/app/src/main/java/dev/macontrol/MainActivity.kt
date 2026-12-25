@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
     fun askForFiles() = open(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, me), Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
     fun askForUsage() = open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, me), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
     fun showInfo(id: String) = open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", id, null)))
+    fun browse(address: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
     fun clearCaches() = open(Intent(StorageManager.ACTION_CLEAR_APP_CACHE)) { model.scan() }
 
     /** Android asks the user; `then` runs when its dialog is closed, whatever the answer. */

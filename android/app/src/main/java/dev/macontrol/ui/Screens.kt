@@ -60,6 +60,7 @@ fun Waiting(model: Model, text: String) {
 fun OverviewScreen(model: Model, map: MapState, actions: Actions) = Column(
     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 18.dp), Arrangement.spacedBy(14.dp),
 ) {
+    UpdateCard(model, actions)
     val plan = model.plan
     if (plan?.state == Plan.State.WAITING) Card(Modifier.clickable { actions.go(Page.AGENT) }) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -131,6 +132,7 @@ fun OverviewScreen(model: Model, map: MapState, actions: Actions) = Column(
             Icon(Icons.forward, null, Modifier.size(18.dp), colors.quiet)
         }
     }
+    UpdateSettings(model)
 }
 
 // Clean

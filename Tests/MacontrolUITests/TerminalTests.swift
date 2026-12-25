@@ -54,6 +54,33 @@ import TestSupport
         #expect(ui.model.clean.isChecked(item) != before)
     }
 
+    /// The only way to an update in the terminal: a question with a `y`, and Return is not it.
+    @Test func anUpdateIsInstalledOnlyAfterYes() async throws {
+        let ui = TerminalUI(model: .demo(updates: .demo()))
+        #expect(frame(ui, name: "overview-update").contains("New: 0.5.0"))
+        press(ui, "U")
+        #expect(frame(ui, name: "update-question").contains("Update to macontrol 0.5.0?"))
+        ui.press(.enter)
+        frame(ui)
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(!ui.model.updates.isInstalled)
+        press(ui, "s")
+        #expect(!ui.model.updates.isOn && frame(ui).contains("Look once a day"))
+        press(ui, "y")
+        for _ in 0..<100 where !ui.model.updates.isInstalled { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(ui.model.updates.isInstalled)
+    }
+
+    /// `mctl tui` on a Mac: the app looks for updates there, so nothing here offers one.
+    @Test func withoutUpdatesThereIsNoKeyForThem() {
+        let ui = TerminalUI(model: .demo())
+        frame(ui)
+        press(ui, "U")
+        #expect(!ui.showsUpdates && !frame(ui).contains("Updates"))
+        press(ui, "?")
+        #expect(!frame(ui, 160, 60).contains("new version"))
+    }
+
     /// Fails if Return confirms, or if the question can be skipped.
     @Test func movingAlwaysAsksAndReturnIsNotYes() async {
         let ui = TerminalUI(model: .demo(selection: .clean))

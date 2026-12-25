@@ -104,7 +104,7 @@ let package = Package(
                 "Memory/MemoryScreen.swift", "Memory/OpenApps.swift", "Startup/StartupScreen.swift",
                 "Onboarding/OnboardingBanner.swift", "Onboarding/OnboardingSheet.swift", "Overview/OverviewCards.swift", "Overview/OverviewScreen.swift",
                 "Shell/AppCommands.swift", "Shell/AppIconView.swift", "Shell/HardcoreViews.swift", "Shell/RootView.swift", "Shell/ScanToolbar.swift",
-                "Shell/SettingsView.swift", "Shell/Theme.swift", "Snapshot",
+                "Shell/SettingsView.swift", "Shell/Theme.swift", "Shell/UpdateNote.swift", "Snapshot",
                 // Apps: finding what they leave behind works from bundles.
                 "Debloat", "Uninstall", "Terminal/TerminalApps.swift", "Terminal/TerminalDevice.swift"
             ),

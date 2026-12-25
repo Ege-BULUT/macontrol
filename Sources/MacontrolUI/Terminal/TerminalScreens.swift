@@ -11,7 +11,7 @@ extension TerminalUI {
         func key(_ character: Character, _ words: String) -> (String, String, TerminalKey) { (String(character), words, .character(character)) }
         let space = ("Space", "Tick", TerminalKey.character(" ")), open = ("Return", "Open", TerminalKey.enter)
         return switch model.selection {
-        case .overview: [open, key("h", "Scan Home"), key("d", "Scan startup disk")]
+        case .overview: [open, key("h", "Scan Home"), key("d", "Scan startup disk")] + (model.updates.canCheck ? [key("U", "Updates")] : [])
         case .diskMap where model.diskMap.tree == nil || model.diskMap.isScanning: []
         case .diskMap: (model.diskMap.spotlight == nil ? [] : [("Esc", "Close the note", .escape)])
             + [open, ("←", "Up", .left), key("v", "View"), ("Space", "Discard Pile", .character(" ")), key("m", "Move to \(Here.trash)…")]
@@ -136,6 +136,9 @@ extension TerminalUI {
                 model.agent.open(plan.id)
                 self?.show(.agent)
             })
+        }
+        if let update = model.updates.available {
+            list.append(Suggestion(id: "update", title: "New: \(update.version)", words: "A new macontrol is out.", action: "Update") { [weak self] in self?.showsUpdates = true })
         }
         return list
     }
