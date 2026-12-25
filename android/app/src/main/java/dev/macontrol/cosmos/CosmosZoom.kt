@@ -1,6 +1,5 @@
 package dev.macontrol.cosmos
 
-import dev.macontrol.core.ScanTree
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
@@ -64,33 +63,5 @@ class CosmosZoom(val outer: CosmosPicture, val inner: CosmosPicture, node: Int) 
             }
         }
         return pixels
-    }
-}
-
-/** Things that went to the Trash burn out where they stood; then the rest moves together. */
-class CosmosFall private constructor(private val before: CosmosPicture, private val after: CosmosPicture, private val gone: Set<Int>) {
-    companion object {
-        const val SECONDS = 1.1
-
-        /** Null when nothing in the picture is gone. */
-        fun between(before: CosmosPicture, after: CosmosPicture, tree: ScanTree): CosmosFall? {
-            if (before.width != after.width || before.height != after.height) return null
-            val gone = before.things.indices.filter { before.things[it].node >= 0 && tree.isRemoved(before.things[it].node) }.toSet()
-            return if (gone.isEmpty()) null else CosmosFall(before, after, gone)
-        }
-    }
-
-    /** The pixels at a share of the time. */
-    fun frame(share: Double): IntArray {
-        val next = Pixel.smooth(0.62, 1.0, share)
-        val glow = Pixel.smooth(0.0, 0.25, share) * 0.6
-        return IntArray(before.colors.size) { index ->
-            var color = before.colors[index]
-            if (!before.backdrop[index] && before.owners[index].toInt() in gone) {
-                val burn = (share - Pixel.random(index % before.width, index / before.width, 9) * 0.45 - 0.12) / 0.2
-                color = if (burn < 0) Pixel.mix(color, 0xff8a4a, glow) else if (burn < 1) Pixel.mix(0xffc27a, 0x2a1310, burn) else Pixel.mix(color, 0x0a0c14, 0.8)
-            }
-            if (next > 0) Pixel.mix(color, after.colors[index], next) else color
-        }
     }
 }

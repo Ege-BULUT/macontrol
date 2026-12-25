@@ -62,7 +62,11 @@ fun MapScreen(model: Model, map: MapState, actions: Actions, isWide: Boolean) = 
     LaunchedEffect(map.focus) { list.scrollToItem(0) }
     // In half a screen the list beside the map would have no room for its names.
     val isBeside = isWide && maxWidth >= 500.dp
-    val picture = @Composable { modifier: Modifier -> MapView(tree, model.revision, map, model.pile, modifier) { model.toggleInPile(it) } }
+    // A thing leaves Cosmos when half of the map can be seen again: not under the sheet, not scrolled away.
+    fun isCovered() = model.removal != null || !isBeside && list.layoutInfo.run {
+        visibleItemsInfo.none { it.key == "map" && minOf(it.offset + it.size, viewportEndOffset) - maxOf(it.offset, viewportStartOffset) >= it.size / 2 }
+    }
+    val picture = @Composable { modifier: Modifier -> MapView(tree, model.revision, map, model.pile, modifier, ::isCovered) { model.toggleInPile(it) } }
     val contents = @Composable { modifier: Modifier ->
         LazyColumn(modifier, list) {
             if (isWide) item("header") { Header(tree, map) }

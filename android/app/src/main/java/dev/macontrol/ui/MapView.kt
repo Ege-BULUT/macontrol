@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,10 +77,13 @@ import dev.macontrol.map.MapPalette
 import dev.macontrol.map.MapStyle
 import dev.macontrol.map.MapTrip
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.random.Random
 
 /** What is picked on the map: a node, or (`node` -1) the smaller items of `parent`. */
 data class Pick(val node: Int, val parent: Int) {
@@ -94,7 +98,9 @@ class MapState(style: MapStyle) {
     var pick by mutableStateOf<Pick?>(null)
     internal var layout by mutableStateOf<MapLayout?>(null)
     internal var flight by mutableStateOf<Flight?>(null)
-    internal var fall by mutableStateOf<Pair<CosmosFall, Double>?>(null)
+    /** What the map shows while something leaves it. */
+    internal var scene by mutableStateOf<IntArray?>(null)
+    internal var isSkipped = false
 
     /** The layout of the folder the map shows, or is flying to. */
     internal val goal get() = flight?.layouts?.get(focus) ?: layout?.takeIf { it.key.focus == focus }
@@ -128,7 +134,7 @@ private class Pixels(val width: Int, val height: Int) {
  * folder. Holding a finger on anything puts it in the Discard Pile. Every way in or out of a folder is flown.
  */
 @Composable
-fun MapView(tree: ScanTree, revision: Int, state: MapState, pile: List<Int>, modifier: Modifier = Modifier, onHold: (Int) -> Unit) = BoxWithConstraints(modifier) {
+fun MapView(tree: ScanTree, revision: Int, state: MapState, pile: List<Int>, modifier: Modifier = Modifier, isCovered: () -> Boolean = { false }, onHold: (Int) -> Unit) = BoxWithConstraints(modifier) {
     val density = LocalDensity.current
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -142,16 +148,26 @@ fun MapView(tree: ScanTree, revision: Int, state: MapState, pile: List<Int>, mod
         if (now == null || before == null || !before.key.isSameView(key) || isStill || now.inner == key.focus && now.way >= 1) {
             val layout = withContext(Dispatchers.Default) { MapLayout.build(tree, key) }
             state.flight = null
-            val fall = if (isStill || before?.picture == null || before.key.copy(version = revision) != key) null else layout.picture?.let { CosmosFall.between(before.picture, it, tree) }
+            val fall = if (isStill || before?.picture == null || before.key.copy(version = revision) != key) null else layout.picture?.let { withContext(Dispatchers.Default) { CosmosFall.between(before.picture, it, tree, Random.nextInt(65_536)) } }
             if (fall != null) {
-                val start = withFrameNanos { it }
-                while (true) {
-                    val seconds = withFrameNanos { it - start } / 1e9
-                    if (seconds >= CosmosFall.SECONDS) break
-                    state.fall = fall to seconds / CosmosFall.SECONDS
+                // The sheet that asked still covers the map. The act begins when it is gone.
+                state.scene = before!!.picture!!.colors
+                state.isSkipped = false
+                var seconds = 0.0
+                try {
+                    snapshotFlow(isCovered).first { !it }
+                    delay(300)
+                    val start = withFrameNanos { it }
+                    while (!state.isSkipped && seconds < fall.seconds) {
+                        seconds = withFrameNanos { it - start } / 1e9
+                        state.scene = withContext(Dispatchers.Default) { fall.frame(seconds) }
+                    }
+                } finally {
+                    // Scrolled away or on to another folder in the middle of it: it does not begin again.
+                    if (seconds > 0) state.layout = layout
+                    state.scene = null
                 }
             }
-            state.fall = null
             state.layout = layout
             return@LaunchedEffect
         }
@@ -186,7 +202,7 @@ fun MapView(tree: ScanTree, revision: Int, state: MapState, pile: List<Int>, mod
         detectTapGestures(
             onLongPress = { at ->
                 // On the way to another folder `layout` is still the old one: what is under the finger is not what it says.
-                if (state.flight != null || state.fall != null || layout.key.focus != state.focus) return@detectTapGestures
+                if (state.flight != null || state.scene != null || layout.key.focus != state.focus) return@detectTapGestures
                 val element = element(at) ?: return@detectTapGestures
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 state.pick = Pick(element)
@@ -194,6 +210,7 @@ fun MapView(tree: ScanTree, revision: Int, state: MapState, pile: List<Int>, mod
             },
         ) { at ->
             if (state.flight != null) return@detectTapGestures
+            if (state.scene != null) { state.isSkipped = true; return@detectTapGestures }
             if (layout.isInCenter(at.x / density.density.toDouble(), at.y / density.density.toDouble())) {
                 if (state.focus != 0) state.open(tree.parent(state.focus))
                 return@detectTapGestures
@@ -204,7 +221,9 @@ fun MapView(tree: ScanTree, revision: Int, state: MapState, pile: List<Int>, mod
         }
     }
     val name = tree.name(state.focus)
-    val described = Modifier.fillMaxSize().semantics { contentDescription = "Map of $name, ${sizeText(tree.size(state.focus))}. Everything in it is listed below." }
+    // Made out here: inside the block, Compose would keep the size from before a removal.
+    val description = "Map of $name, ${sizeText(tree.size(state.focus))}. Everything in it is listed below."
+    val described = Modifier.fillMaxSize().semantics { contentDescription = description }
 
     if (state.style == MapStyle.COSMOS) {
         val clipped = described.clip(RoundedCornerShape(10.dp)).then(taps)
@@ -215,14 +234,14 @@ fun MapView(tree: ScanTree, revision: Int, state: MapState, pile: List<Int>, mod
         val moving = remember(picture.width, picture.height) { Pixels(picture.width, picture.height) }
         val still = remember(picture) { Pixels(picture.width, picture.height).set(picture.colors) }
         val marks = remember(picture, state.pick, pile) { marks(picture, layout, state.pick, pile)?.let { Pixels(picture.width, picture.height).set(it, isOverlay = true) } }
-        val fall = state.fall
+        val scene = state.scene
         Canvas(clipped) {
             when {
                 flight != null -> {
                     val pixels = flight.still?.picture?.colors ?: zoom?.frame(flight.position.way)
                     if (pixels != null && pixels.size == picture.colors.size) draw(moving.set(pixels))
                 }
-                fall != null -> draw(moving.set(fall.first.frame(fall.second)))
+                scene != null -> draw(moving.set(scene))
                 else -> {
                     draw(still)
                     marks?.let { draw(it) }

@@ -164,7 +164,7 @@ Setup and exact limits: [docs/AGENT-ACCESS.md](docs/AGENT-ACCESS.md). For agents
   <img src="docs/assets/screenshots/android-light.png" alt="macontrol on a phone: Overview, the Disk Map as Cosmos, Clean, and a plan by Claude Code waiting for an answer">
 </picture>
 
-The same sections, made for a phone: the three Disk Map views with their flights, Clean, Uninstall with leftovers, Debloat, History with undo, and plans from an agent on your computer.
+The same sections, made for a phone: the three Disk Map views with their flights and [last scenes](docs/assets/screenshots/android-scenes.png), Clean, Uninstall with leftovers, Debloat, History with undo, and plans from an agent on your computer.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/android-upkeep-dark.png">
