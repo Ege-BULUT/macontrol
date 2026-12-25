@@ -121,6 +121,44 @@ import WinSDK
         #expect(await box.trash.undo(batch: moved.batch).count == 1)
     }
 
+    /// Adds a stream beside the file's bytes, as Explorer and some other programs do.
+    private func addStream(_ name: String, to file: URL) throws {
+        let opened = (file.path + ":" + name).windowsPath.withCString(encodedAs: UTF16.self) { CreateFileW($0, 0x4000_0000, 0, nil, 2, 0x80, nil) }
+        let stream = try #require(opened)
+        try #require(stream != INVALID_HANDLE_VALUE, "\(WindowsError())")
+        defer { CloseHandle(stream) }
+        var count: DWORD = 0
+        WriteFile(stream, [1, 2, 3] as [UInt8], 3, &count, nil)
+        #expect(count == 3)
+    }
+
+    /// Without the look at streams: what lies beside the bytes goes with a file that counts as an exact copy. Without the
+    /// exception: nothing from the internet ever has a copy, because Windows marks each download with a stream.
+    @Test func aFileWithAnotherStreamIsNoCopy() async throws {
+        let box = try Sandbox(), one = try box.file("in/one.bin", size: 1_500_000), two = try box.file("in/two.bin", size: 1_500_000)
+        try addStream("Zone.Identifier", to: two)
+        #expect(try WindowsFile(two.path).streams()?.count == 2)
+        let files = try #require(try await ScanEngine().duplicates(in: box.home.appendingPathComponent("in")).groups.first).files
+        #expect(files.count == 2 && files.allSatisfy { $0.created != nil })
+        func move() async -> TrashReport { await box.trash.moveToTrash([TrashItem(url: two, expectedIdentity: FileIdentity(url: two), requiresCopy: one)]) }
+        let moved = await move()
+        #expect(moved.outcomes.first?.isMoved == true, "\(moved.outcomes)")
+        #expect(await box.trash.undo(batch: moved.batch).count == 1)
+
+        try addStream("note", to: two)
+        #expect(await move().outcomes.first?.isMoved == false && two.exists)
+        #expect(try await ScanEngine().duplicates(in: box.home.appendingPathComponent("in")).groups.isEmpty)
+    }
+
+    /// Without the way up: the window of VS Code can be ticked, and closing it ends the shells its helper started.
+    @Test func aTerminalIsFoundThroughItsHelper() {
+        let all = [
+            (1, 0, "explorer.exe"), (10, 1, "code.exe"), (11, 10, "code.exe"), (12, 11, "conhost.exe"), (20, 1, "conemu64.exe"), (21, 20, "conemuc64.exe"),
+            (30, 1, "notepad.exe"), (40, 1, "cmd.exe"), (41, 40, "conhost.exe"), (50, 99, "bash.exe"),
+        ].map { RunningProcess(id: $0.0, parent: $0.1, name: $0.2) }
+        #expect(OpenWindows.terminals(in: all) == [10, 11, 20, 40])
+    }
+
     /// Without the order: the copy goes while the other file is there, and then that one goes too, because the same batch asks
     /// for it. Without the look at the Recycle Bin: what lies in it counts as the copy that stays.
     @Test func theLastCopyStaysWhateverTheBatchSays() async throws {
