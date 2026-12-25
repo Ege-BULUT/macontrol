@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.macontrol.core.Area
 import dev.macontrol.core.ScanTree
 import dev.macontrol.core.sizeText
@@ -183,7 +186,7 @@ fun MapView(tree: ScanTree, revision: Int, state: MapState, pile: List<Int>, mod
         detectTapGestures(
             onLongPress = { at ->
                 // On the way to another folder `layout` is still the old one: what is under the finger is not what it says.
-                if (state.flight != null || state.fall != null) return@detectTapGestures
+                if (state.flight != null || state.fall != null || layout.key.focus != state.focus) return@detectTapGestures
                 val element = element(at) ?: return@detectTapGestures
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 state.pick = Pick(element)
@@ -248,7 +251,8 @@ fun MapView(tree: ScanTree, revision: Int, state: MapState, pile: List<Int>, mod
         Modifier.align(Alignment.Center).widthIn(max = (layout.radius * MapLayout.HOLE * 1.7).dp), Arrangement.spacedBy(1.dp), Alignment.CenterHorizontally,
     ) {
         Text(name, color = colors.text, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(sizeText(tree.size(state.focus)), color = colors.text, style = Type.heading, maxLines = 1)
+        // Smaller in a small map: cut off, it would be a number without its unit.
+        BasicText(sizeText(tree.size(state.focus)), style = Type.heading.copy(colors.text), maxLines = 1, autoSize = TextAutoSize.StepBased(6.sp, Type.heading.fontSize))
         if (state.focus != 0) Icon(Icons.up, null, Modifier.size(16.dp), colors.quiet)
     }
     if (layout.elements.isEmpty() && flight == null && state.style == MapStyle.TREEMAP) Text("Empty folder", Modifier.align(Alignment.Center), colors.quiet, style = Type.body)

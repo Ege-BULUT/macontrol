@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,24 +60,27 @@ fun MapScreen(model: Model, map: MapState, actions: Actions, isWide: Boolean) = 
     val slots = map.goal?.let { layout -> layout.topLevel.associate { layout.elements[it].node to layout.elements[it].branch } }.orEmpty()
     val list = rememberLazyListState()
     LaunchedEffect(map.focus) { list.scrollToItem(0) }
+    // In half a screen the list beside the map would have no room for its names.
+    val isBeside = isWide && maxWidth >= 500.dp
     val picture = @Composable { modifier: Modifier -> MapView(tree, model.revision, map, model.pile, modifier) { model.toggleInPile(it) } }
     val contents = @Composable { modifier: Modifier ->
         LazyColumn(modifier, list) {
-            if (isWide) item("header") { Header(tree, map) } else item("map") { picture(Modifier.fillMaxWidth().padding(horizontal = if (map.style == MapStyle.SUNBURST) 4.dp else 12.dp).height(high)) }
+            if (isWide) item("header") { Header(tree, map) }
+            if (!isBeside) item("map") { picture(Modifier.fillMaxWidth().padding(horizontal = if (map.style == MapStyle.SUNBURST) 4.dp else 12.dp).height(high)) }
             item("picked") { Picked(model, tree, map, actions) }
             item("contents") { SectionTitle("Contents", countText(children.size)) }
             items(children, { it }) { child -> ContentRow(model, tree, map, child, slots[child] ?: -1) }
             if (tree.has(map.focus, Flag.UNREADABLE)) item("closed") { Note("Android does not let any app look in here.", Icons.lock, modifier = Modifier.padding(horizontal = EDGE, vertical = 12.dp)) }
         }
     }
-    if (isWide) Row {
+    if (isBeside) Row {
         picture(Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp, bottom = 12.dp))
         Column(Modifier.weight(1f)) {
             contents(Modifier.weight(1f))
             if (model.pile.isNotEmpty()) PileBar(model, tree)
         }
     } else Column {
-        Header(tree, map)
+        if (!isWide) Header(tree, map)
         contents(Modifier.weight(1f))
         if (model.pile.isNotEmpty()) PileBar(model, tree)
     }
@@ -191,6 +195,7 @@ private fun PileBar(model: Model, tree: ScanTree) = BoxWithConstraints(
             }
             if (!isNarrow) Buttons()
         }
-        if (isNarrow) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.spacedBy(12.dp, Alignment.End), Alignment.CenterVertically) { Buttons() }
+        // One below the other where even the two have no room, beside the map of a phone in split screen.
+        if (isNarrow) FlowRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.spacedBy(12.dp, Alignment.End)) { Buttons() }
     }
 }
