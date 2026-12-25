@@ -153,7 +153,7 @@ private struct MemorySheet: View {
                     Button("Cancel", role: .cancel) { model.review = nil }.keyboardShortcut(.cancelAction).disabled(current.isWorking)
                     Button("Quit") { Task { await model.confirmReview() } }.buttonStyle(.borderedProminent).disabled(current.isWorking)
                 } else {
-                    Button("Done") { model.review = nil }.keyboardShortcut(.defaultAction)
+                    DoneButton { model.review = nil }
                 }
             }
             .controlSize(.large)

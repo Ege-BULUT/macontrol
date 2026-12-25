@@ -210,8 +210,7 @@ struct ReviewSheet: View {
             .frame(height: min(CGFloat(outcomes.count) * 44 + 12, 240))
             HStack {
                 Spacer()
-                Button("Done") { model.review = nil }
-                    .keyboardShortcut(.defaultAction)
+                DoneButton { model.review = nil }
                     .controlSize(.large)
             }
         }

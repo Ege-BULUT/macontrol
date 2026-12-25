@@ -18,7 +18,7 @@ Three new sections on every system: Duplicates, Startup and Memory. The Mac and 
 
 - Terminal: after a second scan in Clean, the footer went on "working out what this frees" for ever.
 - Terminal: a double click on "Remove from iCloud Drive on every device", in the Disk Map's question, could also answer it: "Move to Trash" appeared right under the pointer. The button now has its place from the start, and is off until the box is ticked.
-- Terminal: the second half of a double click on "Move to Trash" could press Stop, or close the result before anyone read it. `y` counts only once the question was drawn, and in a window too small to show anything no key but `q` does something.
+- The second half of a double click on "Move to Trash" could close the result before anyone read it, and in the terminal and on Android press Stop. In the terminal, `y` counts only once the question was drawn, and in a window too small to show anything no key but `q` does something.
 - The result of a removal with thousands of items no longer freezes the window.
 - Terminal: when nothing moved, the result no longer says to empty the Trash.
 - Clean, after a permanent deletion: the note on space that snapshots still hold went away while the result was still open.
