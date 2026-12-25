@@ -65,7 +65,7 @@ import TestSupport
         try await Task.sleep(for: .milliseconds(20))
         #expect(!ui.model.updates.isInstalled)
         press(ui, "s")
-        #expect(!ui.model.updates.isOn && frame(ui).contains("Look once a day"))
+        #expect(!ui.model.updates.isOn && frame(ui).contains("Look at every start"))
         press(ui, "y")
         for _ in 0..<100 where !ui.model.updates.isInstalled { try await Task.sleep(for: .milliseconds(10)) }
         #expect(ui.model.updates.isInstalled)

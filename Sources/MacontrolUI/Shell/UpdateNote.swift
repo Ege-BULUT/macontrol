@@ -42,7 +42,7 @@ struct UpdateSection: View {
 
     var body: some View {
         Section("Updates") {
-            Toggle("Look for a new version once a day", isOn: $updates.isOn).disabled(!updates.canCheck)
+            Toggle("Look for a new version when macontrol opens", isOn: $updates.isOn).disabled(!updates.canCheck)
             LabeledContent(state) {
                 Button("Look Now") { Task { await updates.check() } }.disabled(!updates.canCheck || updates.isChecking || updates.isInstalling)
             }

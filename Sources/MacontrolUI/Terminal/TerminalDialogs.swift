@@ -25,9 +25,9 @@ extension TerminalUI {
             ?? "This is macontrol \(updates.current?.description ?? "")."
         return TerminalDialog(
             title: update.map { "Update to macontrol \($0.version)?" } ?? "Updates",
-            lines: [state, updates.isOn ? "Once a day macontrol reads the list of its releases on GitHub. Nothing about you or this \(Here.computer) is sent." : "macontrol does not look for new versions on its own."],
+            lines: [state, updates.isOn ? "When it starts, and once a day after that, macontrol reads the list of its releases on GitHub. Nothing about you or this \(Here.computer) is sent." : "macontrol does not look for new versions on its own."],
             warning: updates.problem, rows: [], confirm: update == nil ? "Look now" : "Update", isWorking: updates.isChecking || updates.isInstalling,
-            option: .init(key: "s", words: updates.isOn ? "Stop looking once a day" : "Look once a day") { updates.isOn.toggle() },
+            option: .init(key: "s", words: updates.isOn ? "Stop looking at every start" : "Look at every start") { updates.isOn.toggle() },
             onConfirm: { Task { if update == nil { await updates.check() } else { await updates.install() } } },
             onClose: { [weak self] in self?.showsUpdates = false }
         )

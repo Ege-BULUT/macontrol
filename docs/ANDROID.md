@@ -64,7 +64,7 @@ These hold for you, for an agent's plan and in hardcore mode. All of it is in [`
 | Internet, ask to install apps | The daily look for a new version, and handing it to Android | |
 | See installed apps, ask to uninstall | Uninstall, Debloat, and knowing which folders belong to a removed app | |
 
-Nothing the app reads leaves the phone. Once a day it asks GitHub for the public list of its releases, and the request says nothing about you or the phone. Only `Updates.kt` uses the network, and a test keeps it that way. A new version is downloaded when you press Update; Android compares its signature with the installed app's and asks you before it installs. The switch is at the foot of the Overview.
+Nothing the app reads leaves the phone. When you open it, and once a day while it stays open, it asks GitHub for the public list of its releases, and the request says nothing about you or the phone. Only `Updates.kt` uses the network, and a test keeps it that way. A new version is downloaded when you press Update; Android compares its signature with the installed app's and asks you before it installs. The switch is at the foot of the Overview.
 
 ## Agents
 

@@ -50,7 +50,7 @@ import Testing
     }
 
     /// The notice outlives a restart without asking again, and goes once the new version runs.
-    @Test func itAsksOnceADay() async throws {
+    @Test func itIsDueOnceADay() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let updates = model()
         #expect(updates.isDue(Date()))
@@ -60,6 +60,19 @@ import Testing
         #expect(again.isDue(Date().addingTimeInterval(UpdateModel.interval + 1)))
         #expect(again.isDue(Date().addingTimeInterval(-3600)), "the clock was set back")
         #expect(model("0.4.0").available == nil)
+    }
+
+    /// However short ago the last look was. Coming back to the window is no start.
+    @Test func everyStartLooksOnce() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        await model().check()
+        let updates = model()
+        for _ in 0..<2 {
+            let following = Task { await updates.follow() }
+            try await Task.sleep(for: .milliseconds(50))
+            following.cancel()
+        }
+        #expect(outside.asked == 2)
     }
 
     /// Off means that no request leaves the Mac, not that the answer is hidden.

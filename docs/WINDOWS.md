@@ -19,7 +19,7 @@ Everything goes to the Recycle Bin. Nothing is ever deleted for good.
 
 Download the Windows zip from the [releases](https://github.com/Ege-BULUT/macontrol/releases), unpack it, keep its files together, and run `mctl tui` from that folder in Windows Terminal. It needs 64-bit Windows 10 (1809) or later. `mctl.exe` is not signed, so SmartScreen may ask on the first run. The zip brings the Swift and Visual C++ libraries it needs.
 
-Once a day `mctl tui` reads the public list of macontrol's releases on GitHub. When a new version is out, the Overview says so: press `U`, then `y`. It is installed only if it is signed with macontrol's key. The files it replaces stay in the folder `previous` beside `mctl.exe` until the next update, which moves that folder to the Recycle Bin. `U` also has the switch that turns the daily look off. The commands and the MCP server never use the network.
+When it starts, and once a day after that, `mctl tui` reads the public list of macontrol's releases on GitHub. When a new version is out, the Overview says so: press `U`, then `y`. It is installed only if it is signed with macontrol's key. The files it replaces stay in the folder `previous` beside `mctl.exe` until the next update, which moves that folder to the Recycle Bin. `U` also has the switch that turns that off. The commands and the MCP server never use the network.
 
 macontrol keeps its plans, rules file and undo journal in `%LOCALAPPDATA%\Macontrol`.
 

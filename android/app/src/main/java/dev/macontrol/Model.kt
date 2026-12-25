@@ -446,6 +446,7 @@ class Model(private val app: Application) {
     /** The person closed the app. On some phones it stays in memory, but hardcore mode must not. */
     fun closed() {
         isHardcore = false
+        updates.closed()
         stopComparing()
         show(null)
     }
