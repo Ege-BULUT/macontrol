@@ -63,6 +63,7 @@ struct TerminalDialog {
     /// False until the option is ticked. The button is there before that, so that it does not appear under the pointer.
     var canConfirm = true
     var isWorking = false
+    var stage: String { title + (isWorking ? "…" : "") }
     var option: Option?
     /// For work that can take long.
     var onStop: (() -> Void)?
@@ -99,7 +100,9 @@ final class TerminalUI {
     /// The Agent plan the user is asked about, as it was when the question opened.
     var approving: AgentSession?
     private var dialogOffset = 0
-    private var dialogOpened: (title: String, time: Double)?
+    /// The dialog's question as it was drawn last, and since when. Work and its result are other ones in the same place.
+    private var dialogShown: (stage: String, time: Double)?
+    private var isTooSmall = false
     /// The last frame's lines, which keys act on: what the user saw.
     var lists: [String: [TerminalRow]] = [:]
     /// The first line shown of each list, and the cursor it was scrolled to.
@@ -193,6 +196,8 @@ final class TerminalUI {
     func press(_ key: TerminalKey) {
         if key == .control("c") { isDone = true; return }
         if case .mouse(let mouse) = key { return point(mouse) }
+        // Nobody answers a question that does not show.
+        if isTooSmall { isDone = key == .character("q"); return }
         if showsHelp { showsHelp = false; return }
         if let dialog { return press(key, in: dialog) }
         if isFiltering { return type(key) }
@@ -253,8 +258,9 @@ final class TerminalUI {
         case .pageDown: dialogOffset += pageSize
         case .character(let character) where character == dialog.option?.key: dialog.option?.press()
         case .character("x") where dialog.isWorking: dialog.onStop?()
-        // Never Return: it is the key people press without reading.
-        case .character("y") where dialog.confirm != nil && dialog.canConfirm && !dialog.isWorking: dialog.onConfirm()
+        // Never Return: it is the key people press without reading. And not before the question was drawn: keys typed ahead
+        // were meant for something else.
+        case .character("y") where dialog.confirm != nil && dialog.canConfirm && !dialog.isWorking && dialogShown?.stage == dialog.stage: dialog.onConfirm()
         case .escape, .character("n"), .character("q"): close(dialog)
         case .enter where dialog.confirm == nil: close(dialog)
         default: break
@@ -277,6 +283,7 @@ final class TerminalUI {
         }
         switch key {
         case .character(let character): edit { $0.append(character) }
+        case .paste(let text): edit { $0 += model.selection == .duplicates ? Self.unquoted(text) : text }
         case .backspace: edit { if !$0.isEmpty { $0.removeLast() } }
         case .escape: edit { $0 = "" }; isFiltering = false
         case .enter where model.selection == .duplicates: compareTypedFolder()
@@ -400,7 +407,8 @@ final class TerminalUI {
     func render(columns: Int, rows: Int) -> TerminalCanvas {
         var canvas = TerminalCanvas(columns: columns, rows: rows)
         targets = []
-        guard columns >= Self.minimumSize.columns, rows >= Self.minimumSize.rows else {
+        isTooSmall = columns < Self.minimumSize.columns || rows < Self.minimumSize.rows
+        guard !isTooSmall else {
             canvas.put("macontrol needs \(Self.minimumSize.columns)x\(Self.minimumSize.rows); this window is \(columns)x\(rows).", x: 0, y: 0)
             return canvas
         }
@@ -413,7 +421,7 @@ final class TerminalUI {
         } else if let dialog {
             draw(dialog, on: &canvas)
         } else {
-            dialogOpened = nil
+            dialogShown = nil
         }
         hovered = pointer.flatMap { pointer in targets.last { $0.click != nil && $0.area.contains(pointer.x, pointer.y) }?.id }
         return canvas
@@ -616,21 +624,23 @@ final class TerminalUI {
         }
         addTarget(box, "dialog", wheel: { [weak self] _, step in self.map { $0.dialogOffset = max(0, $0.dialogOffset + step * 2) } })
 
-        if dialogOpened?.title != dialog.title { dialogOpened = (dialog.title, MapClock.now) }
+        if dialogShown?.stage != dialog.stage { dialogShown = (dialog.stage, MapClock.now) }
+        // The second half of a double click is no answer, and no Stop or Close on what came up in the same place.
+        func onceSeen(_ act: @escaping () -> Void) -> () -> Void {
+            { [weak self] in if let shown = self?.dialogShown, MapClock.now - shown.time > 0.4 { act() } }
+        }
         let y = box.bottom - 4
         guard !dialog.isWorking else {
             canvas.put("Working…", x: box.x + 4, y: y + 1, style: .bold)
-            if let stop = dialog.onStop { button("x  Stop", "stop", x: box.x + 15, y: y, width: 13, height: 3, on: &canvas, action: stop) }
+            if let stop = dialog.onStop { button("x  Stop", "stop", x: box.x + 15, y: y, width: 13, height: 3, on: &canvas, action: onceSeen(stop)) }
             return
         }
         var x = box.x + 3
         if let confirm = dialog.confirm {
-            x += 1 + button("y  \(confirm)", "confirm", x: x, y: y, width: TerminalCanvas.width(of: confirm) + 9, height: 3, isMain: true, isEnabled: dialog.canConfirm, on: &canvas) { [weak self] in
-                // The second half of a double click on the button that asked is not an answer.
-                if let opened = self?.dialogOpened, MapClock.now - opened.time > 0.4 { dialog.onConfirm() }
-            }
+            x += 1 + button("y  \(confirm)", "confirm", x: x, y: y, width: TerminalCanvas.width(of: confirm) + 9, height: 3, isMain: true, isEnabled: dialog.canConfirm, on: &canvas, action: onceSeen(dialog.onConfirm))
         }
-        x += 1 + button(dialog.confirm == nil ? "Return  Close" : "Esc  Cancel", "close", x: x, y: y, width: 17, height: 3, on: &canvas) { [weak self] in self?.close(dialog) }
+        let close = { [weak self] in self?.close(dialog) ?? () }
+        x += 1 + button(dialog.confirm == nil ? "Return  Close" : "Esc  Cancel", "close", x: x, y: y, width: 17, height: 3, on: &canvas, action: dialog.confirm == nil ? onceSeen(close) : close)
         if let option = dialog.option {
             let words = "\(option.key)  \(option.words)", room = box.right - x - 3
             if room > 12 { button(TerminalCanvas.fit(words, to: room - 2), "option", x: x, y: y + 1, on: &canvas, action: option.press) }

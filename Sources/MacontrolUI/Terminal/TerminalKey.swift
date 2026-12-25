@@ -7,6 +7,8 @@ nonisolated enum TerminalKey: Hashable, Sendable {
     /// ⌃ and a letter.
     case control(Character)
     case mouse(TerminalMouse)
+    /// Text for a field that is being typed in. Nowhere else does it do anything: a clipboard must not be able to press "y".
+    case paste(String)
 }
 
 /// What the pointer did, and the cell it is over.
@@ -17,9 +19,10 @@ nonisolated struct TerminalMouse: Hashable, Sendable {
     var y: Int
 }
 
-/// Turns what the terminal sends into keys. Pasted text is dropped: a clipboard must not be able to press "y".
+/// Turns what the terminal sends into keys.
 nonisolated struct TerminalKeyReader: Sendable {
     private var isPasting = false
+    private var pasted: [UInt8] = []
     /// The start of a sequence whose rest has not arrived. Read as keys, "ESC[<0;10;5" and "m" would press m.
     private var rest: [UInt8] = []
 
@@ -46,11 +49,18 @@ nonisolated struct TerminalKeyReader: Sendable {
                 }
                 let sequence = String(decoding: bytes[bytes.index(bytes.startIndex, offsetBy: 2)...end], as: UTF8.self)
                 bytes = bytes[(end + 1)...]
-                if sequence == "200~" { isPasting = true } else if sequence == "201~" { isPasting = false } else if !isPasting, let key = Self.sequences[sequence] ?? Self.mouse(sequence) { keys.append(key) }
+                if sequence == "200~" { (isPasting, pasted) = (true, []) } else if sequence == "201~" {
+                    if isPasting { keys.append(.paste(String(decoding: pasted, as: UTF8.self))) }
+                    isPasting = false
+                } else if !isPasting, let key = Self.sequences[sequence] ?? Self.mouse(sequence) { keys.append(key) }
                 continue
             }
             bytes.removeFirst()
-            if isPasting { continue }
+            if isPasting {
+                // No path and no name is longer, and a control character is no part of one.
+                if byte >= 0x20, byte != 0x7F, pasted.count < 4096 { pasted.append(byte) }
+                continue
+            }
             switch byte {
             case 0x1B: keys.append(.escape)
             case 0x0D, 0x0A: keys.append(.enter)

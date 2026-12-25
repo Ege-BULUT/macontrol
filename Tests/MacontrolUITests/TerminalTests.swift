@@ -167,10 +167,95 @@ import TestSupport
         #expect(model.isScanning && !ui.isFiltering)
         await model.finishScan()
         #expect(model.groups.map { $0.files.map(\.url.lastPathComponent).sorted() } == [["d.bin", "e.bin"]])
+        // A file is no folder. What is dropped on a terminal is written for a shell.
+        press(ui, "f")
+        ui.press(.paste("'\(tmp.url.path)/rq/d.bin'"))
+        ui.press(.enter)
+        #expect(ui.folder.hasSuffix("/rq/d.bin") && frame(ui).contains("There is no such folder."))
+        #expect(TerminalUI.unquoted("/My\\ Files\\ \\(1\\) ") == "/My Files (1)")
+        ui.press(.escape)
         // Escape leaves everything as it was.
         press(ui, "f/")
         ui.press(.escape)
         #expect(!ui.isFiltering && !model.isScanning && model.groups.count == 1)
+    }
+
+    /// Without the prompt: the path that follows "f" is read as keys once the scan is over. "a" ticks all, "m" asks, "y" answers.
+    @Test func aPathTypedWhileItScansIsNoAnswer() async throws {
+        let tmp = try TemporaryDirectory(), ui = try duplicates(in: tmp) { $0 }, model = ui.model.duplicates
+        #expect(model.isScanning)
+        press(ui, "f~/Fa")
+        #expect(frame(ui).contains("Folder: ~/Fa▏"))
+        await model.finishScan()
+        frame(ui)
+        press(ui, "mily")
+        #expect(ui.folder == "~/Family" && model.selection.isEmpty && model.review == nil)
+        // A button beside the prompt would type its letter.
+        let empty = TerminalUI(model: ui.model)
+        ui.model.duplicates.scan(.folder(try tmp.directory("nothing")))
+        await model.finishScan()
+        frame(empty)
+        #expect(empty.targets.contains { $0.id == "message-f" })
+        press(empty, "f")
+        frame(empty)
+        #expect(!empty.targets.contains { $0.id.hasPrefix("message-") })
+    }
+
+    /// Without the look at what was drawn: keys typed ahead, or into a window that shows nothing, tick, ask and answer.
+    @Test func onlyAQuestionThatShowsIsAnswered() async throws {
+        let tmp = try TemporaryDirectory(), ui = try duplicates(in: tmp) { _ in throw CocoaError(.fileWriteNoPermission) }, model = ui.model.duplicates
+        await model.finishScan()
+        frame(ui, 40, 12)
+        press(ui, "am")
+        #expect(model.selection.isEmpty && model.review == nil)
+        frame(ui)
+        press(ui, "amy")
+        await Task {}.value
+        #expect(model.review?.isWorking == false && model.review?.report == nil)
+        frame(ui)
+        frame(ui, 71, 18)
+        press(ui, "y")
+        await Task {}.value
+        #expect(model.review?.isWorking == false && model.review?.report == nil)
+        frame(ui)
+        press(ui, "y")
+        #expect(await until { model.review?.report != nil })
+        frame(ui, 40, 12)
+        press(ui, "q")
+        #expect(ui.isDone)
+    }
+
+    /// Without the wait: the second half of a double click on "Move to Trash" stops the work, or closes its result unread.
+    @Test(arguments: [(80, 24), (120, 36)]) func aDoubleClickOnTheAnswerIsOneAnswer(columns: Int, rows: Int) async throws {
+        let tmp = try TemporaryDirectory(), trash = try tmp.directory("Trash"), goOn = DispatchSemaphore(value: 0)
+        let ui = try duplicates(in: tmp) { url in
+            goOn.wait()
+            let place = trash.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.moveItem(at: url, to: place)
+            return place
+        }
+        let model = ui.model.duplicates
+        await model.finishScan()
+        press(ui, "am")
+        frame(ui, columns, rows)
+        try await Task.sleep(for: .milliseconds(420))
+        let box = try #require(ui.targets.last { $0.id == "confirm" }?.area)
+        ui.press(mouse(.click, box.x + 16, box.y + 1))
+        #expect(await until { model.review?.isWorking == true })
+        frame(ui, columns, rows)
+        let stop = try #require(ui.targets.last { $0.id == "stop" }?.area)
+        #expect(stop.contains(box.x + 16, box.y + 1))
+        ui.press(mouse(.click, box.x + 16, box.y + 1))
+        #expect(model.review?.isStopped == false)
+        goOn.signal()
+        goOn.signal()
+        #expect(await until { model.review?.report != nil })
+        frame(ui, columns, rows)
+        try click(ui, "close")
+        #expect(model.review?.report?.outcomes.map(\.isTrashed) == [true, true])
+        try await Task.sleep(for: .milliseconds(420))
+        try click(ui, "close")
+        #expect(model.review == nil)
     }
 
     /// Without it: every screen asks the kernel about every process, every three seconds.
@@ -236,11 +321,18 @@ import TestSupport
         }
     }
 
-    /// Fails if pasted bytes reach `press`: a clipboard could say "m", then "y".
+    /// Fails if pasted bytes reach `press` as keys: a clipboard could say "m", then "y".
     @Test func pastesPressNothing() {
         var reader = TerminalKeyReader()
-        #expect(reader.keys(from: Array("\u{1B}[200~my".utf8)).isEmpty)
-        #expect(reader.keys(from: Array("y\r\u{1B}[201~q".utf8)) == [.character("q")])
+        #expect(reader.keys(from: Array("\u{1B}[200~m".utf8) + [0xC3]).isEmpty)
+        #expect(reader.keys(from: [0xA9] + Array("y\r\u{1B}[201~q".utf8)) == [.paste("méy"), .character("q")])
+        let ui = TerminalUI(model: .demo(selection: .clean)), before = ui.model.clean.selection
+        frame(ui)
+        ui.press(.paste("amyq"))
+        #expect(ui.model.clean.review == nil && ui.model.clean.selection == before && !ui.isDone)
+        press(ui, "/")
+        ui.press(.paste("amy"))
+        #expect(ui.model.clean.query == "amy")
         #expect(reader.keys(from: Array("\u{1B}[A\u{1B}OB\u{1B}é\u{3}".utf8)) == [.up, .down, .escape, .character("é"), .control("c")])
     }
 

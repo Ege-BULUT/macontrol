@@ -11,8 +11,10 @@ extension TerminalUI {
         var area = given
         let model = model.duplicates
         guard !model.groups.isEmpty else {
+            // A click on a button is its key, which would be typed.
+            if isFiltering { return message(model.headline, folderLine.joined(separator: " "), buttons: [], area, &canvas) }
             if model.isScanning { return message(model.headline, model.subheadline, buttons: [("Stop", "x")], area, &canvas) }
-            return message(model.headline, isFiltering ? folderLine.joined(separator: " ") : model.subheadline, buttons: [(model.hasScanned ? "Compare again" : "Compare files in Home", "r"), ("Another folder…", "f")], area, &canvas)
+            return message(model.headline, model.subheadline, buttons: [(model.hasScanned ? "Compare again" : "Compare files in Home", "r"), ("Another folder…", "f")], area, &canvas)
         }
         if let card = sideCard(&area, &canvas) {
             let chosen = model.estimate.bytes ?? model.chosen.reduce(0) { $0 + $1.allocated }
@@ -44,7 +46,8 @@ extension TerminalUI {
         let model = model.duplicates
         switch key {
         case .character("h"): if !model.isScanning { model.scan(.home) }
-        case .character("f"): if !model.isScanning { (isFiltering, folder, isFolderMissing) = (true, "", false) }
+        // Also while it scans: the letters of the path would be keys otherwise, and "a", "m" and "y" move files.
+        case .character("f"): (isFiltering, folder, isFolderMissing) = (true, "", false)
         case .character("x"): model.stop()
         case .character("a"): model.chooseAll(!model.hasAllChosen)
         case .character("m"): model.beginReview()
@@ -54,6 +57,17 @@ extension TerminalUI {
 
     /// The folder being typed after `f`.
     private var folderLine: [String] { isFiltering ? ["Folder: \(folder)▏"] + (isFolderMissing ? ["There is no such folder."] : []) : [] }
+
+    /// A folder dropped on a terminal arrives as a shell would want it: `/My\ Files `, or in quotes.
+    static func unquoted(_ pasted: String) -> String {
+        let path = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+        if path.count > 1, let quote = path.first, quote == "'" || quote == "\"", path.last == quote { return String(path.dropFirst().dropLast()) }
+        #if os(Windows)
+        return path
+        #else
+        return path.replacing(/\\(.)/) { String($0.output.1) }
+        #endif
+    }
 
     func compareTypedFolder() {
         let url = Here.url(typed: folder)

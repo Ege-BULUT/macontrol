@@ -6,7 +6,7 @@ import ScanEngine
 extension DuplicatesModel {
     var headline: String {
         if isScanning { return "Looking for copies in \(scope.title)…" }
-        if groups.isEmpty { return hasScanned ? "No copies in \(scope.title)" : "Find files you have twice" }
+        if groups.isEmpty { return hasScanned ? "No copies \(unreadNote == nil ? "" : "found ")in \(scope.title)" : "Find files you have twice" }
         return "Up to \(extraBytes.formattedBytes) in copies"
     }
 

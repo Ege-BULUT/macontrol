@@ -206,6 +206,22 @@ import TestSupport
         model.review?.run.wantsRestorePoint = true
         await model.confirmReview()
         #expect(points == 1 && moves.withLock { $0 } == 0)
+        // Stop belonged to the attempt that failed. Without its end: "Delete Permanently" deletes nothing.
+        model.stopReview()
+        await model.confirmWithoutRestorePoint()
+        #expect(model.review?.report?.deletedURLs.count == 2)
+    }
+
+    /// Without the word: "No copies" about a folder nobody could look into.
+    @Test func whatCouldNotBeReadChangesTheHeadline() async throws {
+        let tmp = try TemporaryDirectory(), closed = try tmp.directory("closed"), model = DuplicatesModel(engine: ScanEngine(), trash: nil)
+        for (mode, headline) in [(mode_t(0o700), "No copies in closed"), (0, "No copies found in closed")] {
+            chmod(closed.path, mode)
+            model.scan(.folder(closed))
+            await model.finishScan()
+            #expect(model.headline == headline, "\(model.subheadline)")
+        }
+        chmod(closed.path, 0o700)
     }
 
     /// Without the wiring: these files go to the Trash although hardcore mode is on, or the map still shows them.
