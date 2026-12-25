@@ -98,7 +98,7 @@ extension DiskMapModel {
             if let trashService {
                 await trashService.remove(requests, mode: run.mode, cloudConfirmed: review.cloudConfirmed, restorePoint: run.restorePoint)
             } else {
-                TrashReport(batch: UUID(), outcomes: requests.map { .refused($0.url, .notImplemented) })
+                support.withoutTrash(requests.map(\.url), run.mode)
             }
         }
         // Applied before `review` is touched: the sheet may be gone by now, and the report must land anyway.

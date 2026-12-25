@@ -7,7 +7,7 @@ import Safety
 // helper, never inherit BASH_ENV, DYLD_* and the like (DESIGN-debloat section 3.3 step 2).
 PrivilegedLauncher.scrubEnvironment()
 
-// Hidden modes, both exit when done:
+// Hidden modes. `Macontrol --demo` opens the app on sample data (MacontrolApp.swift). These two exit when done:
 //   Macontrol --snapshot <dir>       renders every screen with demo data, light and dark
 //   Macontrol --render-icon <dir>    writes the app icon as an .iconset for iconutil
 let arguments = CommandLine.arguments

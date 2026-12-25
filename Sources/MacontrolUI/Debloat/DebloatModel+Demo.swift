@@ -10,10 +10,10 @@ extension DebloatModel {
         demo(hardcore: HardcoreMode())
     }
 
-    static func demo(hardcore: HardcoreMode, loaded: Bool = true, empty: Bool = false) -> DebloatModel {
+    static func demo(hardcore: HardcoreMode, loaded: Bool = true, empty: Bool = false, support: RemovalSupport = .demo) -> DebloatModel {
         let model = DebloatModel(
             uninstaller: nil, hardcore: hardcore, engine: nil, runtimeTool: SimRuntimeTool { _, _, _ in (1, Data()) },
-            developerDirectory: { "/Applications/Xcode.app/Contents/Developer" }, canUseAdministrator: true
+            developerDirectory: { "/Applications/Xcode.app/Contents/Developer" }, canUseAdministrator: true, demo: support
         )
         guard loaded else { return model }
         let rows = empty ? [] : DemoDebloat.rows

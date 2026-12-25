@@ -133,7 +133,8 @@ public final class DebloatModel {
         profiles: AppleProfiles = .bundled,
         developerDirectory: @escaping () -> String? = DebloatModel.xcodeSelectLink,
         uninstallJobs: (([UninstallJob], DeletionMode) async -> UninstallBatchReport)? = nil,
-        canUseAdministrator: Bool? = nil
+        canUseAdministrator: Bool? = nil,
+        demo: RemovalSupport = .demo
     ) {
         self.uninstaller = uninstaller
         self.hardcore = hardcore
@@ -146,7 +147,7 @@ public final class DebloatModel {
             guard let uninstaller else {
                 // Demo data: nothing real to remove.
                 let urls = jobs.flatMap { [$0.plan.app.url] + $0.leftovers.sorted { $0.path < $1.path } }
-                return UninstallBatchReport(report: TrashReport(batch: UUID(), outcomes: urls.map { .refused($0, .notImplemented) }), skipped: [:])
+                return UninstallBatchReport(report: demo.withoutTrash(urls, mode), skipped: [:])
             }
             return await uninstaller.uninstall(jobs, mode: mode)
         }

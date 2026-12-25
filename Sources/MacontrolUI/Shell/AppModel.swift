@@ -247,8 +247,18 @@ public final class AppModel {
         )
     }
 
+    /// The whole app on sample data, for `Macontrol --demo`: everything can be pressed and nothing real is touched,
+    /// because no model here has a service.
+    public static func sandbox() -> AppModel {
+        let model = demo(selection: .diskMap, pretends: true)
+        model.diskMap.style = .cosmos
+        return model
+    }
+
     /// Fixed sample data for snapshots and previews. Touches no real files.
-    public static func demo(selection: SidebarItem = .overview, fullDiskAccess: FullDiskAccess = .granted, updates: UpdateModel = .none()) -> AppModel {
+    public static func demo(selection: SidebarItem = .overview, fullDiskAccess: FullDiskAccess = .granted, updates: UpdateModel = .none(), pretends: Bool = false) -> AppModel {
+        var support = RemovalSupport.demo
+        support.pretends = pretends
         let hardcore = HardcoreMode()
         let model = AppModel(
             selection: selection,
@@ -263,10 +273,14 @@ public final class AppModel {
             history: .demo(),
             volumeReadAt: Date(timeIntervalSince1970: 1_790_000_000),
             hardcore: hardcore,
-            debloat: .demo(hardcore: hardcore),
+            debloat: .demo(hardcore: hardcore, support: support),
             updates: updates
         )
         model.scope = .home
+        model.diskMap.support = support
+        model.clean.support = support
+        model.duplicates.support = support
+        model.uninstall.support = support
         return model
     }
     #endif
