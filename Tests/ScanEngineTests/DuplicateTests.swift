@@ -206,4 +206,19 @@ import TestSupport
         restore()
         #expect(policy() == before)
     }
+
+    /// Without it: the file in the bin of a network disk sorts first, is suggested as the one that stays, and the real one goes.
+    @Test(arguments: ["#recycle", "@Recycle", "$RECYCLE.BIN/S-1-5-21"]) func leavesOutTheBinOfAnotherSystem(bin: String) async throws {
+        try file("\(bin)/photo.jpg")
+        try file("Photos/photo.jpg")
+        #expect(try await ScanEngine().duplicates(in: tmp.url, minimumSize: 1000).groups.isEmpty)
+    }
+
+    /// Without it: every file under `~/Dropbox`, which is a link, is refused with "it changed since the scan".
+    @Test func namesFilesByTheirRealPath() async throws {
+        try file("real/a.dat")
+        try file("real/b.dat")
+        let link = try tmp.symlink("link", to: tmp.url.appendingPathComponent("real").path)
+        #expect(try await names(ScanEngine().duplicates(in: link, minimumSize: 1000)).map(Set.init) == [["real/a.dat", "real/b.dat"]])
+    }
 }

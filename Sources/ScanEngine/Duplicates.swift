@@ -74,7 +74,14 @@ extension ScanEngine {
         in folder: URL, minimumSize: UInt64 = ScanEngine.smallestDuplicate,
         progress: @escaping @Sendable (DuplicateProgress) -> Void = { _ in }
     ) async throws -> DuplicateScan {
-        var tree: ScanTree?
+        var folder = folder, tree: ScanTree?
+        #if os(macOS)
+        // `~/Dropbox` is a link. Safety takes nothing that is named through one.
+        if let real = realpath(folder.path, nil) {
+            folder = URL(fileURLWithPath: String(cString: real))
+            free(real)
+        }
+        #endif
         for try await event in scan(folder) {
             switch event {
             case .progress(let state): progress(.listing(files: state.filesVisited))
@@ -137,7 +144,7 @@ extension ScanEngine {
                 let flags = tree.flags(of: child)
                 if flags.contains(.directory) {
                     let name = tree.name(of: child)
-                    guard flags.isDisjoint(with: [.package, .mountPoint, .systemProtected]), !name.hasPrefix("."), !programFolders.contains(name.lowercased()),
+                    guard flags.isDisjoint(with: [.package, .mountPoint, .systemProtected]), !name.hasPrefix("."), !Here.isTrash(folder: name), !programFolders.contains(name.lowercased()),
                           !packages.contains(name.nameExtension),
                           !programs.contains(tree.identity(of: child)) else { continue }
                     folders.append(child)

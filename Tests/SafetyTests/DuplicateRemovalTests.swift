@@ -187,4 +187,26 @@ import TestSupport
         #expect(report.outcomes.first?.trashedTo == nil)
         #expect(FileManager.default.fileExists(atPath: only.path))
     }
+
+    /// Without it: the copy in the bin of a network disk, or of a USB disk that was in a computer with Linux, counts as the one
+    /// that stays, and the next emptying takes the last one.
+    @Test(arguments: ["#recycle", "@Recycle", ".recycle", ".Trash-1000/files", "$RECYCLE.BIN/S-1"]) func aCopyInAnotherSystemsBinDoesNotStay(bin: String) async throws {
+        let only = try file("photo.jpg"), binned = try file("\(bin)/photo.jpg")
+        #expect(await fixture.service().moveToTrash([item(only, copyOf: binned)]).outcomes == [.noCopyLeft(item(only, copyOf: binned), binned)])
+        #expect(FileManager.default.fileExists(atPath: only.path))
+    }
+
+    /// Without it: the file that was to stay goes while the copy moves, as when both are one file on a share that is mounted
+    /// twice, and the only one left is in the Trash.
+    @Test func putsTheCopyBackWhenTheOtherOneIsGone() async throws {
+        let one = try file("one.jpg"), two = try file("two.jpg"), fixture = fixture
+        let service = TrashService(journalURL: fixture.journal, backend: TrashBackend { url in
+            let place = fixture.trash.appendingPathComponent("one.jpg")
+            try FileManager.default.moveItem(at: url, to: place)
+            try FileManager.default.removeItem(at: two)
+            return place
+        }, home: fixture.home)
+        #expect(await service.moveToTrash([item(one, copyOf: two)]).outcomes == [.refused(one, .identityChanged)])
+        #expect(FileManager.default.fileExists(atPath: one.path))
+    }
 }

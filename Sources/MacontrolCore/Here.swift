@@ -52,6 +52,14 @@ public enum Here {
     public static var root: URL { URL(fileURLWithPath: "/") }
     #endif
 
+    /// The folder where macOS, Windows or Linux keeps what was thrown away, or a network disk does (Synology, QNAP, Samba).
+    /// What lies in it goes for good at the next emptying.
+    public static func isTrash(folder name: some StringProtocol) -> Bool {
+        let name = name.lowercased()
+        // ".Trash", ".Trashes", and ".Trash-1000" on a disk that was in a computer with Linux.
+        return name.hasPrefix(".trash") || [".recycle", "#recycle", "@recycle", "$recycle.bin"].contains(name)
+    }
+
     /// Whether `path` starts at the top of a disk: "/Users/me", and "C:/Users/me" on Windows.
     public static func isAbsolute(_ path: String) -> Bool {
         #if os(Windows)

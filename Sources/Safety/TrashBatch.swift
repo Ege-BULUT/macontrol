@@ -26,6 +26,8 @@ struct TrashBatch {
     private var journalError: String?
     /// Another macontrol did not let go of the lock on the journal.
     private var isTurnMissed = false
+    /// The file that stays for the copy now being moved.
+    private var staying: (file: URL, identity: FileIdentity)?
     /// Every item's `keep`, canonical and lowercased: an unchecked path stays whichever item covers it (F-0026).
     private var keep: Set<String> = []
 
@@ -161,10 +163,12 @@ struct TrashBatch {
         // compares them while both are still there, and both go.
         guard takeTurn() else { return [Task.isCancelled ? .stopped(item) : .noTurn(item)] }
         defer { flock(journal.fileDescriptor, LOCK_UN) }
-        guard let stays = try? ProtectedPaths.canonicalPath(of: copy), !TrashItem.isInTrash(stays),
-              FileBytes.areCopies(URL(fileURLWithPath: path), URL(fileURLWithPath: stays), identity: identity) else {
+        guard let stays = (try? ProtectedPaths.canonicalPath(of: copy)).map(URL.init(fileURLWithPath:)), !TrashItem.isInTrash(stays.path),
+              let found = FileIdentity(url: stays), FileBytes.areCopies(URL(fileURLWithPath: path), stays, identity: identity) else {
             return [Task.isCancelled ? .stopped(item) : .noCopyLeft(item, copy)]
         }
+        staying = (stays, found)
+        defer { staying = nil }
         return move(item, canonical: path, identity: identity)
     }
 
@@ -293,7 +297,9 @@ struct TrashBatch {
         } catch {
             return .failed(shown, message: Self.message(for: error, moving: path))
         }
-        guard FileIdentity(url: destination) == identity, Self.linkFreeIdentity(of: folder) == before else {
+        // The copy that stays can go meanwhile, or be this very file on a share that is mounted twice.
+        let isLast = staying.map { FileIdentity(url: $0.file) != $0.identity } ?? false
+        guard FileIdentity(url: destination) == identity, Self.linkFreeIdentity(of: folder) == before, !isLast else {
             return putBack(destination, movedFrom: path, shownAs: shown, checked: identity)
         }
         let key = path.lowercased()

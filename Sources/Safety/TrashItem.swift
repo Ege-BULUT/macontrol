@@ -38,7 +38,7 @@ extension TrashItem {
     /// A file in a Trash keeps its bytes only until the next emptying, so it is never the copy that stays. `path` is the
     /// real one, with links resolved.
     public static func isInTrash(_ path: String) -> Bool {
-        path.lowercased().split(separator: "/").contains { [".trash", ".trashes", "$recycle.bin"].contains($0) }
+        path.split(separator: "/").contains { Here.isTrash(folder: $0) }
     }
 }
 
