@@ -106,7 +106,8 @@ struct TrashSheet: View {
     }
 
     private func rowViews(_ rows: [TrashSheetRow]) -> some View {
-        ForEach(rows) { row in
+        let outcomes = outcomes
+        return ForEach(rows) { row in
             TrashSheetRowView(
                 row: row, outcome: outcomes[row.url], notMoved: notMoved[row.url], isDone: report != nil, mode: mode,
                 trashOnly: run.trashOnly[row.url], note: report?.notes[row.url]
@@ -152,17 +153,17 @@ struct TrashSheet: View {
             return "Items stay in the Trash and still use their space. Put them back from History until you empty the Trash."
         }
         // Compared with what the deleted rows could free, not the whole sheet: refused items free nothing.
-        let deletedBytes = rows.filter { report.deletedURLs.contains($0.url) }.reduce(0) { $0 + $1.bytes }
-        return PermanentText.result(deletedAny: !report.deletedURLs.isEmpty, freed: run.freed, estimate: min(freesUpTo ?? deletedBytes, deletedBytes))
+        let deleted = report.deletedURLs, deletedBytes = rows.filter { deleted.contains($0.url) }.reduce(0) { $0 + $1.bytes }
+        return PermanentText.result(deletedAny: !deleted.isEmpty, freed: run.freed, estimate: min(freesUpTo ?? deletedBytes, deletedBytes))
     }
 
     @ViewBuilder
     private var headerIcon: some View {
         if let report {
             // Done means every row went where the sheet said: deleted, or to the Trash for trash-only rows.
-            let done = rows.allSatisfy { row in
-                isPermanent && !isTrashOnly(row) ? report.deletedURLs.contains(row.url) : report.removedURLs.contains(row.url)
-            }
+            // Both sets are made from the whole report, so once and not for every row.
+            let deleted = report.deletedURLs, removed = report.removedURLs
+            let done = rows.allSatisfy { row in isPermanent && !isTrashOnly(row) ? deleted.contains(row.url) : removed.contains(row.url) }
             Image(systemName: done ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 .foregroundStyle(done ? .green : .orange)
         } else if isPermanent {
