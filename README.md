@@ -12,7 +12,7 @@ Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](Package.swift)
 [![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-6E56CF)](#install)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2EA043)](LICENSE)
-[![Release: v0.3.1 preview](https://img.shields.io/badge/release-v0.3.1%20preview-F59E0B)](CHANGELOG.md)
+[![Release: v0.4.0 preview](https://img.shields.io/badge/release-v0.4.0%20preview-F59E0B)](CHANGELOG.md)
 
 **[Download](https://macontrol.vercel.app)** · [Features](#features) · [Safety](#safety) · [Docs](https://macontrol.vercel.app/docs/) · [Build from source](#build-from-source)
 
@@ -26,7 +26,7 @@ Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 </picture>
 
 > [!NOTE]
-> **0.3.1 is a preview.** It runs on Apple Silicon Macs with macOS 14 or later and is not notarized. Whatever it removes goes to the Trash, unless you turn on hardcore mode. The administrator helper is tested only as a normal user so far: its first real run with an administrator password is still to come ([Known limits](#known-limits-in-031)).
+> **0.4.0 is a preview.** It runs on Apple Silicon Macs with macOS 14 or later and is not notarized. Whatever it removes goes to the Trash, unless you turn on hardcore mode. The administrator helper is tested only as a normal user so far: its first real run with an administrator password is still to come ([Known limits](#known-limits-in-040)).
 
 ## Why macontrol
 
@@ -164,7 +164,7 @@ Setup and exact limits: [docs/AGENT-ACCESS.md](docs/AGENT-ACCESS.md). For agents
   <img src="docs/assets/screenshots/android-light.png" alt="macontrol on a phone: Overview, the Disk Map as Cosmos, Clean, and a plan by Claude Code waiting for an answer">
 </picture>
 
-The same sections, made for a phone: the three Disk Map views with their flights, Clean, Uninstall with leftovers, Debloat, History with undo, and plans from an agent on your computer. It asks for no internet permission.
+The same sections, made for a phone: the three Disk Map views with their flights, Clean, Uninstall with leftovers, Debloat, History with undo, and plans from an agent on your computer.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/android-upkeep-dark.png">
@@ -175,7 +175,7 @@ Duplicates, Startup and Memory are there too.
 
 Android sets some limits: no app may look inside another app's private storage or remove what came with the phone. What works instead is in [docs/ANDROID.md](docs/ANDROID.md).
 
-**[Download for Android](https://github.com/Ege-BULUT/macontrol/releases/download/android-v0.4.0/macontrol-android-0.4.0.apk)** (0.4.0 preview, Android 11 or later) · [How to install it](https://macontrol.vercel.app/docs/android.html)
+**[Download for Android](https://github.com/Ege-BULUT/macontrol/releases/download/android-v0.5.0/macontrol-android-0.5.0.apk)** (0.5.0 preview, Android 11 or later) · [How to install it](https://macontrol.vercel.app/docs/android.html)
 
 ### Hardcore mode
 
@@ -279,7 +279,7 @@ macontrol is built to be boring about your files:
 
 ## Install
 
-1. Download **Macontrol-0.3.1.zip** from [macontrol.vercel.app](https://macontrol.vercel.app) and unzip it in Finder.
+1. Download **Macontrol-0.4.0.zip** from [macontrol.vercel.app](https://macontrol.vercel.app) and unzip it in Finder.
 2. Move **Macontrol.app** to Applications.
 3. Open it. macOS blocks the first launch because the app is not notarized: open **System Settings › Privacy & Security** and click **Open Anyway**. You do this once. On macOS 14 you can also Control-click the app and choose Open.
 4. Allow **Full Disk Access** when asked. macontrol walks you through it and continues by itself once access is on.
@@ -287,6 +287,21 @@ macontrol is built to be boring about your files:
 Without Full Disk Access the app still works. Mail, Messages, Safari, cookies and the Trash then show as "not scanned" instead of as smaller numbers.
 
 From 0.2.0 on, every release is signed with the same macontrol certificate, so macOS should keep the Full Disk Access grant through updates. Coming from 0.1.x, which was signed ad hoc, you allow it once more.
+
+### Updates
+
+From 0.4.0 on, macontrol tells you when a new version is out: at the foot of the sidebar on a Mac, on the Overview on Android and in `mctl.exe`. Press the button and it downloads the release, checks that it is signed with macontrol's own key, and installs it. On Android, Android asks you once more.
+
+To know, it reads the public list of releases on GitHub once a day. The request says nothing about you or your computer, macontrol itself makes no other, and a switch in Settings turns it off. No command and no agent can start an update.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/update-dark.png">
+    <img src="docs/assets/screenshots/update-light.png" width="720" alt="The foot of the sidebar says that a new version is out, with the button Update and Reopen">
+  </picture>
+</p>
+
+### Full Disk Access
 
 <p align="center">
   <picture>
@@ -297,7 +312,7 @@ From 0.2.0 on, every release is signed with the same macontrol certificate, so m
 
 **Requirements:** an Apple Silicon Mac with macOS 14 Sonoma or later.
 
-### Known limits in 0.3.1
+### Known limits in 0.4.0
 
 - The administrator helper has not run as root yet. Its checks and both removal modes are tested as a normal user on temporary folders. The first real run, with an administrator password on a real Mac, is the next verification step (T-0078 on the [project board](https://macontrol.vercel.app/board/)).
 - Only Debloat's Xcode profile has been checked against a real install. The other Apple app profiles start with their content unticked.
@@ -343,7 +358,8 @@ How the pieces fit together, and why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 - [ ] A live map that fills in while the scan runs
 - [ ] Removing macOS's own apps from inside macontrol, once the expert guide's steps and their undo have been tested on macOS 14, 15 and 26
 - [ ] Intel and universal builds
-- [ ] Notarized builds with in-app updates
+- [x] macontrol updates itself (0.4.0, Android 0.5.0)
+- [ ] Notarized builds
 
 ## Acknowledgements
 

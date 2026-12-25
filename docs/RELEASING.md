@@ -92,6 +92,7 @@ codesign -d -r- build/Macontrol.app     # designated => identifier "dev.macontro
    ditto -c -k --norsrc --noextattr --keepParent build/Macontrol.app dist/Macontrol-0.2.0.zip
    gh run download --name windows --dir dist/windows "$(gh run list --workflow windows.yml --commit "$(git rev-parse HEAD)" --json databaseId --jq '.[0].databaseId')"
    find dist/windows -name '*.zip' -exec mv {} dist/ \;
+   scripts/sign-windows.sh dist/mctl-0.2.0-windows-x86_64.zip
    (cd dist && for zip in *-0.2.0*.zip; do shasum -a 256 "$zip" > "$zip.sha256"; done)
    ```
 
@@ -100,8 +101,12 @@ codesign -d -r- build/Macontrol.app     # designated => identifier "dev.macontro
    ```bash
    git tag v0.2.0 && git push origin v0.2.0
    awk '/^## 0.2.0,/ { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md > dist/notes.md
-   gh release create v0.2.0 dist/*-0.2.0*.zip dist/*-0.2.0*.zip.sha256 --verify-tag --title "Macontrol 0.2.0" --notes-file dist/notes.md
+   gh release create v0.2.0 dist/*-0.2.0*.zip dist/*-0.2.0*.zip.sha256 dist/*-0.2.0*.zip.sig --verify-tag --title "Macontrol 0.2.0" --notes-file dist/notes.md
    ```
+
+   From 0.4.0 on, every copy of macontrol reads this list once a day and offers what it finds: publish with all
+   files at once, under exactly these names. `sign-windows.sh` needs `macontrol-signing.p12`; if step 3 above removed it,
+   put it back from the backup for the release. Without the `.sig`, `mctl.exe` refuses the update.
 
    A tag with a suffix (`v0.2.0-beta.1`) is a pre-release (`--prerelease`), and the site never serves it.
 
@@ -130,7 +135,7 @@ scripts/deploy-site.sh
 ```
 
 `scripts/board-sync.sh` runs it too, after every board change. It serves the newest release of
-one line, `SITE_RELEASE` in the script (`0.3` now), whose tag has no suffix. A tag with a suffix
+one line, `SITE_RELEASE` in the script (`0.4` now), whose tag has no suffix. A tag with a suffix
 (`v0.2.0-beta.1`) is a candidate and is never served. It writes the version, size, date and SHA-256
 into the pages, redirects `/downloads/latest.zip` to the versioned file, and deploys
 macontrol.vercel.app. The screenshots and the changelog come from the served tag (`git archive`),

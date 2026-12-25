@@ -2,6 +2,37 @@
 
 What changed in each release. Releases before 1.0 are previews.
 
+## 0.4.0, 25 December 2026, preview
+
+macontrol updates itself, on a Mac and on Windows. Install this version by hand once more; the next one comes on its own.
+
+### New
+
+- When a new version is out, the Mac app says so at the foot of its sidebar. "Update and Reopen" downloads it, checks that it is signed with the certificate of the running app and is the version the release names, swaps the app and opens it again. If anything does not match, nothing changes.
+- `mctl.exe`: the same on the Overview, under `U`, after a `y`. The files it replaces stay in a folder `previous` beside it.
+- macontrol used no network until now. It now reads the public list of its releases on GitHub once a day. The request names macontrol and nothing else. A switch in Settings (`U` in `mctl.exe`) turns it off, and nothing is downloaded before you press the button. No command and no agent can start an update.
+- `mctl.exe` knows its own version (`mctl version`).
+
+### How it was tested
+
+- A signed test build that called itself 0.2.9 found 0.3.0 on GitHub, downloaded it and put it in its place in Applications, on one Mac. The result was the published 0.3.0 with a valid signature. The step from this version to the next one can only be seen when there is a next one.
+- Packages with a false signature, changed contents or an older version under a new name are refused, on a Mac and on Windows Server 2025.
+
+### Known limits
+
+- The same as in 0.3.0. Updating `mctl.exe` has been tested by programs on Windows Server 2025, not by a person on Windows 10 or 11.
+
+## Android 0.5.0, 25 December 2026, preview
+
+### New
+
+- The Overview says when a new version is out. "Update" downloads it and hands it to Android, which takes it only with the signature of the installed app and asks you before it installs. The first time, Android also asks whether macontrol may install apps.
+- For this the app now has the internet permission. It reads the public list of its releases on GitHub once a day, and the request says nothing about you or the phone. A test fails if any other part of the app uses the network. The switch is at the foot of the Overview.
+
+### How it was tested
+
+- On an emulator with Android 16, a signed build that called itself 0.3.9 found 0.4.0 on GitHub and updated itself to it. Saying no in Android's question changes nothing.
+
 ## 0.3.1, 25 December 2026, preview
 
 ### Fixed
