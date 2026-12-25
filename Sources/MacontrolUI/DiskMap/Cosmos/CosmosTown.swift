@@ -392,7 +392,7 @@ nonisolated extension CosmosPainter {
         }
         drawBlock(middle.x, middle.y, 1, node, owner: nil)
         for (index, thing) in things(in: node).enumerated() {
-            let plot = plots[index], columns = max(0, plot.x)..<max(0, min(width, plot.x + plot.width))
+            let plot = plots[index], from = max(0, min(width, plot.x)), columns = from..<max(from, min(width, plot.x + plot.width))
             for column in columns { owners[ground * width + column] = Int16(index) }
             // The size stands above whatever is on the roof.
             var top = max(0, ground - plot.height)

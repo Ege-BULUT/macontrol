@@ -206,6 +206,7 @@ final class TerminalUI {
         if isTooSmall { isDone = key == .character("q"); return }
         if showsHelp { showsHelp = false; return }
         if let dialog { return press(key, in: dialog) }
+        if model.selection == .diskMap, model.diskMap.skipFall() { return }
         if isFiltering { return type(key) }
         switch key {
         case .character("q"): isDone = true

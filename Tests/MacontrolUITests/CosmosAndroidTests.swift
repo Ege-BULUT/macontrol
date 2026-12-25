@@ -7,7 +7,7 @@ import Testing
 /// a change to one that the other did not get fails here or in `CosmosTest.kt`.
 ///
 /// After a change on purpose: `MACONTROL_WRITE_COSMOS=1 swift test --filter CosmosAndroidTests`, then port the change.
-struct CosmosAndroidTests {
+nonisolated struct CosmosAndroidTests {
     private static let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("android/app/src/test/resources")
 

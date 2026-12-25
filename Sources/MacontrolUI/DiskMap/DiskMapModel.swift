@@ -49,7 +49,10 @@ public final class DiskMapModel {
     var forwardStack: [Int] = []
 
     var pile = DiscardPile()
-    var review: ReviewState?
+    var review: ReviewState? {
+        // The map stood behind the sheet. Now it can show what went.
+        didSet { if review == nil, fall?.isHeld == true { startFall() } }
+    }
     /// Items this session moved to the Trash. Their bytes are "In Trash", never "freed" (F-0042).
     var trashed: [TrashedItem] = []
     /// The app's one switch; `AppModel` hands every screen the same instance. There is no administrator launcher
@@ -293,23 +296,49 @@ public final class DiskMapModel {
             next = MapFlight(trip: trip(), layouts: layouts)
         }
         if isAnimated, let tree, let old, old.key.focus == key.focus, old.key.treeVersion != key.treeVersion {
-            fall = CosmosFall(before: old, after: result, in: tree, start: MapClock.now)
+            fall = CosmosFall(before: old, after: result, in: tree, start: .infinity)
+            // Making it takes a moment, which is not part of the act.
+            if review == nil { fall?.start = MapClock.now }
         } else if old?.key != key {
             fall = nil
         }
         flight = next
         layout = result
-        let ends = [next.map { $0.trip.start + $0.trip.duration }, fall.map { $0.start + CosmosFall.duration }].compactMap { $0 }.max()
-        guard let ends else { return }
+        endFallInTime()
+        guard let ends = next.map({ $0.trip.start + $0.trip.duration }) else { return }
         Task {
             try? await Task.sleep(for: .seconds(max(0, ends - MapClock.now)))
             if flight?.trip.start == next?.trip.start { flight = nil }
-            if let fall, fall.start + CosmosFall.duration <= MapClock.now { self.fall = nil }
         }
     }
 
+    /// The sheet is gone in a moment; then the act begins.
+    private func startFall() {
+        fall?.start = MapClock.now + 0.3
+        endFallInTime()
+    }
+
+    private func endFallInTime() {
+        guard let end = fall?.end, end.isFinite else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(max(0, end - MapClock.now)))
+            if fall?.end == end { fall = nil }
+        }
+    }
+
+    var isFalling: Bool { fall.map { !$0.isHeld && MapClock.now < $0.end } ?? false }
+
+    /// A click or a key ends the act, for people who have more to do.
+    ///
+    /// True when there was one: then the click or key has done its work.
+    @discardableResult func skipFall() -> Bool {
+        guard isFalling else { return false }
+        fall = nil
+        return true
+    }
+
     /// Nothing else can be clicked on the way.
-    var isMoving: Bool { flight?.frame(at: MapClock.now) != nil || fall.map { MapClock.now < $0.start + CosmosFall.duration } ?? false }
+    var isMoving: Bool { flight?.frame(at: MapClock.now) != nil || isFalling }
 
     private func makeLayout(_ key: LayoutKey) async -> MapLayout? {
         if let cached = layoutCache[key] { return cached }
