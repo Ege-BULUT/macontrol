@@ -56,6 +56,26 @@ nonisolated struct CosmosTests {
         }
     }
 
+    /// The bug it catches: a window is rarely a whole number of picture pixels wide, and the pointer on the strip that is
+    /// left at its right or lower edge, or just outside, ended the app.
+    @Test func thePointerCanBeAnywhere() throws {
+        let tree = ScanTree.demo()
+        for size: (width: Int, height: Int, pixel: Int) in [(1_075, 613, 8), (1_079, 615, 8), (883, 483, 4), (90, 90, 8)] {
+            for folder in 0..<tree.count where tree.isExpandable(folder) {
+                let layout = try Self.layout(tree, folder, size)
+                for x in stride(from: -60, through: size.width + 60, by: 5) {
+                    for y in [-60, -1, 0, size.height / 2, size.height - 1, size.height, size.height + 9, size.height + 60] {
+                        let thing = layout.element(at: CGPoint(x: x, y: y))
+                        #expect(thing.map(layout.elements.indices.contains) ?? true)
+                    }
+                }
+                for y in -60...size.height + 60 { _ = layout.element(at: CGPoint(x: size.width, y: y)) }
+                let picture = try #require(layout.picture)
+                #expect(picture.thing(x: picture.width + 4, y: picture.height / 2) == nil)
+            }
+        }
+    }
+
     /// The same folder is the same place every time.
     @Test func aPictureNeverChanges() throws {
         let tree = ScanTree.demo()
