@@ -14,7 +14,7 @@ Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 [![License: MIT](https://img.shields.io/badge/license-MIT-2EA043)](LICENSE)
 [![Release: v0.5.1 preview](https://img.shields.io/badge/release-v0.5.1%20preview-F59E0B)](CHANGELOG.md)
 
-**[Download](https://macontrol.vercel.app)** · [Try it in your browser](https://macontrol.vercel.app/demo/) · [Features](#features) · [Safety](#safety) · [Docs](https://macontrol.vercel.app/docs/) · [Build from source](#build-from-source)
+**[Download](https://macontrol.vercel.app)** · [Try it in your browser](https://macontrol.vercel.app/demo/) · [Cosmos mode](#bonus-cosmos-mode) · [Features](#features) · [Safety](#safety) · [Docs](https://macontrol.vercel.app/docs/) · [Build from source](#build-from-source)
 
 </div>
 
@@ -38,6 +38,27 @@ Most disk tools either show you where the space went or offer to clean it up. ma
 - **Trust the numbers.** Hard links count once, folders it cannot read say "not scanned" instead of 0 B, and Clean and the Disk Map tell you how much emptying the Trash will actually free before anything moves.
 - **Change your mind.** By default every removal goes to the Trash and into a journal, and History puts a whole batch back in one click. Permanent deletion is there when you want it, behind hardcore mode.
 
+## BONUS: Cosmos mode
+
+**Your disk as a universe you can fly through.** Folders are galaxies, planets, cities and rooms, as deep as your folders go. And when you throw something away, it gets a proper ending.
+
+<a href="https://macontrol.vercel.app/demo/"><img src="docs/assets/cosmos.gif" width="840" height="480" alt="Cosmos mode: a flight from galaxies to a planet, a neighbourhood and a room, where a hydraulic press crushes a box. Back among the galaxies, a cat pushes one off the screen"></a>
+
+**[Fly through a demo disk in your browser](https://macontrol.vercel.app/demo/)**, without touching any of your files.
+
+| What you remove | How it goes |
+|-|-|
+| A box | A hydraulic press |
+| A room | Movers |
+| A building | A wrecking crew |
+| A city or a country | A laser |
+| A planet | A fleet |
+| A star | A machine moon |
+| A star system | A visitor |
+| A galaxy | A cat pushes it off the screen |
+
+It is still a real disk map: every place shows its name and size, and what you remove goes to the Trash like everywhere else. Find it in the Disk Map on Mac and Android, and in the terminal on Mac and Windows. A click skips a scene.
+
 ## Features
 
 ### Disk Map
@@ -52,7 +73,7 @@ Most disk tools either show you where the space went or offer to clean it up. ma
   <img src="docs/assets/screenshots/disk-map-cosmos-light.png" alt="The Disk Map as Cosmos: Library, Pictures, Movies, projects, Downloads and Music as galaxies of different sizes, each with its name and size">
 </picture>
 
-- **Sunburst, treemap or Cosmos** over the same scan. Cosmos draws folders as places, from galaxies down to rooms, and flies between them. What you move to the Trash there gets [a last scene](docs/assets/screenshots/disk-map-scenes.png) in its own size. Scan your home folder, the startup disk, or any folder with ⌘O.
+- **Sunburst, treemap or Cosmos** over the same scan. [Cosmos mode](#bonus-cosmos-mode) draws folders as places, from galaxies down to rooms. Scan your home folder, the startup disk, or any folder with ⌘O.
 - **Proportional to bytes.** Area and angle follow size on disk. Items too small to draw are grouped into one "N smaller items" entry that lists them, so nothing silently disappears.
 - **Explore.** Drill into folders, go back and forward, follow the breadcrumb up. The inspector shows size on disk, logical size and share of the folder and of the scan, with Reveal in Finder and Quick Look.
 - **Discard Pile.** Stage items (they turn hatched on the map), then review them together before anything moves.

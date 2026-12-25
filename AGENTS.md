@@ -46,6 +46,6 @@ The Android app: `cd android && ./gradlew :app:testDebugUnitTest :app:assembleDe
 - A visible change needs a line in `CHANGELOG.md`, and light and dark snapshots in the pull request.
 - A new screen or key goes in both the window and the terminal UI. Shared wording lives on the models.
 - Cosmos is drawn twice, in Swift and in Kotlin, and must look the same. After a change to one, change the other and run `CosmosAndroidTests` with `MACONTROL_WRITE_COSMOS=1`, then `CosmosTest`.
-- The demo on the site (`site/demo`) runs the Kotlin map code. After a change to it, run `scripts/demo/build.sh` and `node scripts/demo/check.mjs`, and commit `site/demo/engine.js`.
+- The demo on the site (`site/demo`) runs the Kotlin map code. After a change to it, run `scripts/demo/build.sh` and `node scripts/demo/check.mjs`, and commit `site/demo/engine.js`. If Cosmos looks different after it, run `scripts/demo/movie.sh` too: it films Cosmos for the site and the README.
 - To try the Mac app without touching a file, start it with `--demo`.
 - Commits: one step each, each builds, imperative subject.

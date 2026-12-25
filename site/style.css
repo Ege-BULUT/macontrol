@@ -170,6 +170,18 @@ section { padding: clamp(56px, 8vw, 104px) 0; }
 .sec-head h2 { font-size: clamp(30px, 3.6vw, 44px); font-weight: 700; letter-spacing: -0.02em; }
 .sec-head p { font-size: 19px; color: var(--text-2); margin: 14px 0 0; }
 
+/* Cosmos mode: the film's own night sky, in light mode too */
+.cosmos { background: #07080f; color: #f5f5f7; --text-2: #b4b5c0; --link: #7db8ff; --line: rgba(235, 235, 245, 0.18); }
+.cosmos h2 span { color: #f2d04b; }
+.cosmos video { display: block; width: 100%; height: auto; aspect-ratio: 7 / 4; border-radius: 12px; background: #07080f; }
+.cosmos .get { margin-top: 24px; }
+.goodbyes { margin-top: clamp(40px, 6vw, 64px); }
+.goodbyes h3 { font-size: 22px; }
+.goodbyes ul { list-style: none; margin: 18px 0 24px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 32px; font-size: 15px; color: var(--text-2); }
+.goodbyes li { padding: 12px 0; border-top: 1px solid var(--line); }
+.goodbyes b { color: #f5f5f7; font-weight: 600; }
+.goodbyes p { max-width: 46em; font-size: 15px; color: var(--text-2); }
+
 /* Features: text beside its screenshot, sides alternating */
 .feature { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: clamp(28px, 5vw, 64px); align-items: center; }
 .feature + .feature { margin-top: clamp(64px, 9vw, 120px); }
