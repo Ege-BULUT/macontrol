@@ -80,7 +80,7 @@ struct ReviewSheet: View {
                         .disabled(review.phase == .moving)
                     // Destructive, like TrashSheet, and never the default button: Return drills into the map,
                     // so a keyboard user must not be one Return away from the Trash (T-0058).
-                    Button(run.isPermanent ? PermanentText.confirm : "Move to Trash", role: .destructive) {
+                    AnswerButton(title: run.isPermanent ? PermanentText.confirm : "Move to Trash", role: .destructive) {
                         Task { await model.confirmReview() }
                     }
                     .buttonStyle(.borderedProminent)
@@ -210,8 +210,7 @@ struct ReviewSheet: View {
             .frame(height: min(CGFloat(outcomes.count) * 44 + 12, 240))
             HStack {
                 Spacer()
-                Button("Done") { model.review = nil }
-                    .keyboardShortcut(.defaultAction)
+                AnswerButton(title: "Done") { model.review = nil }.keyboardShortcut(.defaultAction)
                     .controlSize(.large)
             }
         }

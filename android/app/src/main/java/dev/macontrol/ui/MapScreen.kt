@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,11 +31,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.macontrol.Model
+import dev.macontrol.apps.app
 import dev.macontrol.core.Flag
 import dev.macontrol.core.ScanTree
 import dev.macontrol.core.countText
@@ -57,24 +60,27 @@ fun MapScreen(model: Model, map: MapState, actions: Actions, isWide: Boolean) = 
     val slots = map.goal?.let { layout -> layout.topLevel.associate { layout.elements[it].node to layout.elements[it].branch } }.orEmpty()
     val list = rememberLazyListState()
     LaunchedEffect(map.focus) { list.scrollToItem(0) }
+    // In half a screen the list beside the map would have no room for its names.
+    val isBeside = isWide && maxWidth >= 500.dp
     val picture = @Composable { modifier: Modifier -> MapView(tree, model.revision, map, model.pile, modifier) { model.toggleInPile(it) } }
     val contents = @Composable { modifier: Modifier ->
         LazyColumn(modifier, list) {
-            if (isWide) item("header") { Header(tree, map) } else item("map") { picture(Modifier.fillMaxWidth().padding(horizontal = if (map.style == MapStyle.SUNBURST) 4.dp else 12.dp).height(high)) }
+            if (isWide) item("header") { Header(tree, map) }
+            if (!isBeside) item("map") { picture(Modifier.fillMaxWidth().padding(horizontal = if (map.style == MapStyle.SUNBURST) 4.dp else 12.dp).height(high)) }
             item("picked") { Picked(model, tree, map, actions) }
             item("contents") { SectionTitle("Contents", countText(children.size)) }
             items(children, { it }) { child -> ContentRow(model, tree, map, child, slots[child] ?: -1) }
             if (tree.has(map.focus, Flag.UNREADABLE)) item("closed") { Note("Android does not let any app look in here.", Icons.lock, modifier = Modifier.padding(horizontal = EDGE, vertical = 12.dp)) }
         }
     }
-    if (isWide) Row {
+    if (isBeside) Row {
         picture(Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp, bottom = 12.dp))
         Column(Modifier.weight(1f)) {
             contents(Modifier.weight(1f))
             if (model.pile.isNotEmpty()) PileBar(model, tree)
         }
     } else Column {
-        Header(tree, map)
+        if (!isWide) Header(tree, map)
         contents(Modifier.weight(1f))
         if (model.pile.isNotEmpty()) PileBar(model, tree)
     }
@@ -139,7 +145,7 @@ private fun Picked(model: Model, tree: ScanTree, map: MapState, actions: Actions
         Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
             if (tree.isExpandable(node)) SideButton("Open") { map.open(node) } else if (tree.isFile(node)) SideButton("View") { actions.view(tree.filePath(node)) }
             if (refusal == null) MainButton(if (node in model.pile) "Take Out of Pile" else "Add to Discard Pile", Modifier.weight(1f)) { model.toggleInPile(node) }
-            val app = if (tree.isFile(node)) null else tree.path(node).getOrNull(2)?.let { app -> model.installed.orEmpty().firstOrNull { it.name == tree.name(app) } }
+            val app = if (tree.isFile(node)) null else tree.app(node, model.installed.orEmpty())
             if (app != null) MainButton("Show App", Modifier.weight(1f)) { actions.showApp(app.id) }
         }
     }
@@ -170,14 +176,26 @@ private fun ContentRow(model: Model, tree: ScanTree, map: MapState, node: Int, s
 fun icon(tree: ScanTree, node: Int) = if (tree.has(node, Flag.REPORTED)) Icons.apps else if (tree.has(node, Flag.FOLDER)) Icons.folder else Icons.file
 
 @Composable
-private fun PileBar(model: Model, tree: ScanTree) = Row(
-    Modifier.fillMaxWidth().background(colors.bar).padding(start = EDGE, end = 10.dp).heightIn(min = 64.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+private fun PileBar(model: Model, tree: ScanTree) = BoxWithConstraints(
+    Modifier.fillMaxWidth().background(colors.bar).padding(start = EDGE, end = 10.dp).heightIn(min = 64.dp), Alignment.CenterStart,
 ) {
-    Icon(Icons.trash, null, Modifier.size(24.dp), colors.accent)
-    Column(Modifier.weight(1f)) {
-        Text("Discard Pile", color = colors.text, style = Type.strong)
-        Quiet("${countText(model.pile.size)} · ${sizeText(model.pile.sumOf(tree::size))}", isOneLine = true)
+    @Composable
+    fun Buttons() {
+        LinkButton("Clear") { model.pile = emptyList() }
+        MainButton("Review…", isDanger = model.isHardcore) { model.show(model.removal(model.pile)) }
     }
-    LinkButton("Clear") { model.pile = emptyList() }
-    MainButton("Review…", isDanger = model.isHardcore) { model.show(model.removal(model.pile)) }
+    // In half a screen, or with large text, the buttons would be squeezed until their words are gone.
+    val isNarrow = maxWidth < 330.dp * LocalDensity.current.fontScale
+    Column {
+        Row(Modifier.padding(top = if (isNarrow) 8.dp else 0.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Icon(Icons.trash, null, Modifier.size(24.dp), colors.accent)
+            Column(Modifier.weight(1f)) {
+                Text("Discard Pile", color = colors.text, style = Type.strong)
+                Quiet("${countText(model.pile.size)} · ${sizeText(model.pile.sumOf(tree::size))}", isOneLine = true)
+            }
+            if (!isNarrow) Buttons()
+        }
+        // One below the other where even the two have no room, beside the map of a phone in split screen.
+        if (isNarrow) FlowRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.spacedBy(12.dp, Alignment.End)) { Buttons() }
+    }
 }

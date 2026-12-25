@@ -40,10 +40,12 @@ public struct SessionStore: Sendable {
 
     /// Changes a session in place. With `revision`, only if it is still the one the caller looked at.
     @discardableResult
-    public func update(_ id: String, revision: Int? = nil, _ change: (inout AgentSession) throws -> Void) throws -> AgentSession {
+    /// `seen`: the plan as a person saw it. A program that writes the file itself need not raise the revision, so the
+    /// items count too.
+    public func update(_ id: String, seen: AgentSession? = nil, _ change: (inout AgentSession) throws -> Void) throws -> AgentSession {
         try locked {
             var session = try load(id)
-            if let revision, revision != session.revision { throw AgentError.changed }
+            if let seen, seen.revision != session.revision || seen.items != session.items { throw AgentError.changed }
             try change(&session)
             session.revision += 1
             session.updated = Date()

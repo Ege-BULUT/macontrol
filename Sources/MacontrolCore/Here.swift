@@ -2,6 +2,16 @@ import Foundation
 
 /// What this system calls things, in the sentences people read, and where macontrol keeps its own files on it.
 public enum Here {
+    /// A path as a person types it, with "~" for home.
+    public static func url(typed path: String) -> URL {
+        #if os(Windows)
+        let isInHome = path == "~" || path.hasPrefix("~/") || path.hasPrefix("~\\")
+        return URL(fileURLWithPath: isInHome ? FileManager.default.homeDirectoryForCurrentUser.path + path.dropFirst() : path).standardized
+        #else
+        return URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardized
+        #endif
+    }
+
     #if os(Windows)
     public static let trash = "Recycle Bin"
     public static let fileManager = "File Explorer"
@@ -42,6 +52,14 @@ public enum Here {
     public static var root: URL { URL(fileURLWithPath: "/") }
     #endif
 
+    /// The folder where macOS, Windows or Linux keeps what was thrown away, or a network disk does (Synology, QNAP, Samba).
+    /// What lies in it goes for good at the next emptying.
+    public static func isTrash(folder name: some StringProtocol) -> Bool {
+        let name = name.lowercased()
+        // ".Trash", ".Trashes", and ".Trash-1000" on a disk that was in a computer with Linux.
+        return name.hasPrefix(".trash") || [".recycle", "#recycle", "@recycle", "$recycle.bin"].contains(name)
+    }
+
     /// Whether `path` starts at the top of a disk: "/Users/me", and "C:/Users/me" on Windows.
     public static func isAbsolute(_ path: String) -> Bool {
         #if os(Windows)
@@ -55,6 +73,9 @@ public enum Here {
 extension String {
     /// The last part of a path, and the rest, for paths that are kept as text.
     public var lastPathPart: String { split(separator: "/").last.map(String.init) ?? self }
+
+    /// What follows a name's last dot, in small letters: "app". Empty without a dot.
+    public var nameExtension: String { lastIndex(of: ".").map { self[index(after: $0)...].lowercased() } ?? "" }
 
     public var parentPath: String {
         guard let slash = lastIndex(of: "/") else { return "" }

@@ -57,13 +57,16 @@ public struct AgentSession: Codable, Sendable, Identifiable, Hashable {
         public var status: Status
         /// Why it was not moved.
         public var message: String?
+        /// The file with the same bytes that stays. Both are compared again right before this one moves.
+        public var copyOf: String?
 
         public var url: URL { URL(fileURLWithPath: path) }
         public var name: String { url.lastPathComponent }
 
         public init(
             path: String, identity: FileIdentity?, bytes: UInt64, rule: String?, ruleTitle: String?, safety: SafetyLevel,
-            checked: Bool, card: ReasonCard, hold: String? = nil, isBlocked: Bool = false, status: Status = .pending, message: String? = nil
+            checked: Bool, card: ReasonCard, hold: String? = nil, isBlocked: Bool = false, status: Status = .pending, message: String? = nil,
+            copyOf: String? = nil
         ) {
             self.path = path
             self.identity = identity
@@ -77,6 +80,7 @@ public struct AgentSession: Codable, Sendable, Identifiable, Hashable {
             self.isBlocked = isBlocked
             self.status = status
             self.message = message
+            self.copyOf = copyOf
         }
     }
 

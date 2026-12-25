@@ -146,15 +146,27 @@ public actor TrashService {
         TrashJournal(url: journalURL).entries()
     }
 
+    /// Out of the Trash to `original`, and never over anything there. 0, or why not.
+    static func renameBack(_ trashed: String, _ original: String) -> Int32 {
+        // RENAME_EXCL makes "only if the original path is free" atomic: nothing is ever replaced.
+        // RENAME_NOFOLLOW_ANY: a link put in place of a folder on the way cannot send it elsewhere.
+        let code = renamex_np(trashed, original, UInt32(RENAME_EXCL | RENAME_NOFOLLOW_ANY)) == 0 ? 0 : errno
+        guard code == ENOTSUP else { return code }
+        // ExFAT and FAT disks have no RENAME_EXCL. Looking first leaves a moment in which something could take the
+        // place, which is the best those disks allow.
+        var info = stat()
+        return lstat(original, &info) == 0 ? EEXIST
+            : errno != ENOENT ? errno
+            : renamex_np(trashed, original, UInt32(RENAME_NOFOLLOW_ANY)) == 0 ? 0 : errno
+    }
+
     private func restore(_ entry: JournalEntry, recordingTo journal: FileHandle) -> RestoreOutcome {
         let original = URL(fileURLWithPath: entry.originalPath)
         guard let trashedPath = entry.trashedPath, FileIdentity(url: URL(fileURLWithPath: trashedPath)) == entry.identity else {
             return .failed(original, message: "It is no longer in the Trash.")
         }
-        // RENAME_EXCL makes "only if the original path is free" atomic: nothing is ever replaced.
-        // RENAME_NOFOLLOW_ANY: a link put in place of a folder on the way cannot send it elsewhere.
-        guard renamex_np(trashedPath, entry.originalPath, UInt32(RENAME_EXCL | RENAME_NOFOLLOW_ANY)) == 0 else {
-            let code = errno
+        let code = Self.renameBack(trashedPath, entry.originalPath)
+        guard code == 0 else {
             let message = switch code {
             case EEXIST: "Something else is at its original location now."
             case ENOENT: "The folder it came from no longer exists."

@@ -1,6 +1,6 @@
 ---
 name: macontrol
-description: Find what fills a Mac's, Windows PC's or Android phone's storage and free space safely with macontrol. Use when the user is out of disk space, asks what takes up space or what grew, wants caches, build data, node_modules, old agent versions, worktrees or an app's leftovers cleaned, or when a build, install or download fails with "No space left on device".
+description: Find what fills a Mac's, Windows PC's or Android phone's storage and free space safely with macontrol. Use when the user is out of disk space, asks what takes up space or what grew, wants caches, build data, node_modules, old agent versions, worktrees, duplicate files or an app's leftovers cleaned, asks what uses the memory or what starts with the computer, or when a build, install or download fails with "No space left on device".
 ---
 
 # macontrol
@@ -25,6 +25,7 @@ mctl status                      # free space
 mctl clean                       # caches, logs, build data, old agent versions
 mctl projects ~/projects         # node_modules, target, .build, venvs, worktrees
 mctl scan ~ --depth 2            # anything else that is big
+mctl duplicates ~/Downloads      # files with the same bytes; reads them, so it can take a while
 mctl grew                        # what changed since the last look
 
 mctl plan --title "Room for the Xcode update" --agent "Claude Code" --safe \
@@ -42,6 +43,8 @@ Add `--json` to any command. `mctl help <command>` explains one.
 - **Point at one thing:** `mctl spotlight <path> --note "..."` lights it up on the Disk Map. For an app, it opens Uninstall: you can't uninstall, the user can.
 - **The user is away:** `mctl ask <session>` asks on their phone, if their rules allow it.
 - **Undo:** `mctl undo <session>`.
+- **Copies:** put all but one file of a group in a plan, each with `--copy-of <the file that stays>`: macontrol compares the two again right before it moves the copy. Ask the user which one they use. A file in a cache can't be the one that stays.
+- **"Why is it slow?":** `mctl memory` shows what holds the memory, `mctl startup` what starts on its own. Both only look. The user quits apps and switches startup items in the app.
 
 A worktree or project folder can hold uncommitted work. Run `git status` in it before you put it in a plan, and say in the reason what you found.
 

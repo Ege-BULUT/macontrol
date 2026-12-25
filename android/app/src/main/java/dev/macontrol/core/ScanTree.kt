@@ -94,7 +94,8 @@ class ScanTree(val rootPath: String, rootName: String = rootPath.trimEnd('/').su
 
     /** Largest first; ties by name so the order is stable. */
     fun sortedChildren(node: Int): List<Int> =
-        children(node).sortedWith { a, b -> if (bytes[a] != bytes[b]) bytes[b].compareTo(bytes[a]) else names[a].compareTo(names[b]) }
+        // Each size is read once: an agent asks on a thread of its own, and a removal can change them under the sort.
+        children(node).map { it to bytes[it] }.sortedWith(compareBy({ -it.second }, { names[it.first] })).map { it.first }
 
     fun isExpandable(node: Int) = has(node, Flag.FOLDER) && !has(node, Flag.PACKAGE)
 
@@ -126,6 +127,12 @@ class ScanTree(val rootPath: String, rootName: String = rootPath.trimEnd('/').su
         var node = 0
         for (part in path.removePrefix(root).split('/').filter { it.isNotEmpty() }) node = children(node).firstOrNull { names[it] == part } ?: return null
         return node
+    }
+
+    /** `find` for many files at once: goes through each of their folders one time only. Not the "Apps" that Android reports, beside a folder of that name. */
+    fun findAll(paths: List<String>): List<Int> = paths.groupBy { it.substringBeforeLast('/') }.flatMap { (folder, inside) ->
+        val wanted = inside.mapTo(HashSet()) { it.substringAfterLast('/') }
+        find(folder)?.let { children(it).filter { child -> names[child] in wanted && !has(child, Flag.REPORTED) } }.orEmpty()
     }
 
     /** Takes a node out of the sizes around it. */

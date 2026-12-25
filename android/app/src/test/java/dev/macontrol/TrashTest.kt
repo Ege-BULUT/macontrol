@@ -210,6 +210,50 @@ class TrashTest {
         assertEquals(Entry.State.GONE, both.history().last().state)
     }
 
+    /** The bug it catches: Android ends the app while it empties the Trash, and Undo puts half a folder back as if it were all. */
+    @Test fun halfOfAFolderIsNotOfferedAsIfItWereWhole() {
+        val stuck = file("Trip/day 2/b.jpg").parent
+        file("Trip/day 1/a.jpg")
+        val other = file("Old/c.txt")
+        trash.remove(listOf(item(stuck.parent), item(other)))
+        val trashed = trash.history().first { it.path == stuck.parent }.trashed.resolve("day 2")
+        assertTrue(trashed.toFile().setWritable(false))
+        try { assertFalse(trash.empty()) } finally { trashed.toFile().setWritable(true) }
+        assertEquals(listOf(Entry.State.DELETED, Entry.State.PARTLY_DELETED), trash.history().map { it.state })
+        assertTrue(trash.undo(trash.history()).isEmpty())
+        assertTrue(trash.empty())
+        assertTrue(trash.history().all { it.state == Entry.State.DELETED })
+    }
+
+    /** The bug it catches: on a full phone the note that a folder is being emptied finds no room, and Undo offers half of it after all. */
+    @Test fun emptyingMakesRoomForItsNotes() {
+        trash.remove(listOf(item(file("Old/a.txt").parent)))
+        val reserve = journal.resolveSibling("reserve")
+        assertTrue(Files.exists(reserve))
+        assertTrue(trash.empty())
+        assertFalse(Files.exists(reserve))
+        trash.history()
+        assertTrue(Files.exists(reserve))
+    }
+
+    /** The bug it catches: a memory card is taken out while the Trash is emptied, and History calls what is still on it deleted. */
+    @Test fun aCardTakenOutWhileEmptyingLosesNothing() {
+        val card = Files.createDirectory(storage.parent.resolve("card"))
+        val both = Trash(Protected(listOf(storage, card)), journal)
+        val photo = write(card.resolve("a.jpg"), "x")
+        val many = List(2000) { file("Many/$it.txt") }.first().parent
+        both.remove(listOf(item(photo), item(many)))
+        val trashed = both.history().first { it.path == many }.trashed
+        val emptying = thread { both.empty() }
+        while (trashed.toFile().list()!!.size == 2000) Thread.onSpinWait()
+        Files.move(card, storage.parent.resolve("pocket"))
+        emptying.join()
+        Files.move(storage.parent.resolve("pocket"), card)
+        val entry = both.history().first { it.path == photo }
+        assertEquals(Entry.State.IN_TRASH, entry.state)
+        assertEquals(State.TRASHED, both.undo(listOf(entry)).single().state)
+    }
+
     @Test fun whatIsInTheTrashCantGoThereAgain() {
         val file = file("Old/a.txt")
         trash.remove(listOf(item(file)))

@@ -25,11 +25,11 @@ final class TrashFixture: @unchecked Sendable {
         for mount in mounts { try? Self.hdiutil("detach", "-force", mount.path) }
     }
 
-    /// Mounts a fresh 20 MB disk image at `relative`, inside the test's folder, until the fixture goes.
-    func attachDiskImage(_ fileSystem: String, at relative: String) throws -> URL {
+    /// Mounts a fresh disk image at `relative`, inside the test's folder, until the fixture goes.
+    func attachDiskImage(_ fileSystem: String, at relative: String, megabytes: Int = 20) throws -> URL {
         let mount = try tmp.directory(relative)
         let image = tmp.url.appendingPathComponent("\(UUID().uuidString).dmg").path
-        try Self.hdiutil("create", "-quiet", "-size", "20m", "-fs", fileSystem, image)
+        try Self.hdiutil("create", "-quiet", "-size", "\(megabytes)m", "-fs", fileSystem, image)
         try Self.hdiutil("attach", "-quiet", "-nobrowse", "-mountpoint", mount.path, image)
         lock.withLock { mounts.append(mount) }
         return mount

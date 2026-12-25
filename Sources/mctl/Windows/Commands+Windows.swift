@@ -1,5 +1,7 @@
 import AgentKit
+import Cleaner
 import Foundation
+import MacontrolCore
 import WinSDK
 
 extension Commands {
@@ -8,6 +10,7 @@ extension Commands {
 
     /// macontrol does not run opencom on Windows yet.
     static let canAskOnPhone = false
+    static var startupSwitch: StartupSwitch { RegistryStartup().asSwitch }
 
     static func openInApp(_ session: AgentSession, inBackground: Bool) async throws {
         throw AgentError.usage("On Windows macontrol has no window of its own. The user can run: mctl tui \(session.id)")

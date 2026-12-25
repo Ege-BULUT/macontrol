@@ -34,11 +34,5 @@ struct CleanReviewSheet: View {
     }
 
     /// The engine's clone-aware figure; in hardcore mode the estimate already leaves out what still goes to the Trash.
-    private var freesUpTo: UInt64? {
-        switch model.estimate {
-        case .freesNow(let estimate): estimate.freesNow
-        case .atMost(let bytes): bytes
-        case .working: nil
-        }
-    }
+    private var freesUpTo: UInt64? { model.estimate.bytes }
 }

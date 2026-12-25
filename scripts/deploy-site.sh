@@ -28,8 +28,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 REPO="Ege-BULUT/macontrol"
-SITE_RELEASE="0.2"
-ANDROID_RELEASE="0.3.0"    # the page links android-v<this> on GitHub: change it once that release exists
+SITE_RELEASE="0.3"
+ANDROID_RELEASE="0.4.0"    # the page links android-v<this> on GitHub: change it once that release exists
 BOARD="${BOARD:-$(git rev-parse --path-format=absolute --git-common-dir)/../.board}"
 OUT="$ROOT/dist/site"
 

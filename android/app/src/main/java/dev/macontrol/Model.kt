@@ -14,18 +14,26 @@ import androidx.compose.runtime.setValue
 import dev.macontrol.agent.Plan
 import dev.macontrol.apps.App
 import dev.macontrol.apps.Apps
+import dev.macontrol.apps.Recent
+import dev.macontrol.apps.Starter
 import dev.macontrol.apps.addApps
+import dev.macontrol.apps.recent
+import dev.macontrol.apps.starters
 import dev.macontrol.clean.Catalog
 import dev.macontrol.clean.Junk
 import dev.macontrol.clean.Safety
 import dev.macontrol.core.Contents
+import dev.macontrol.core.Copies
+import dev.macontrol.core.CopyFinder
 import dev.macontrol.core.ScanTree
 import dev.macontrol.core.Scanner
 import dev.macontrol.safety.Entry
+import dev.macontrol.safety.Outcome
 import dev.macontrol.safety.Protected
 import dev.macontrol.safety.Report
 import dev.macontrol.safety.Trash
 import dev.macontrol.safety.TrashItem
+import dev.macontrol.safety.toRemove
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +45,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.Paths
 
@@ -53,9 +63,15 @@ class Progress(val files: Int, val bytes: Long)
 class Removal(val items: List<TrashItem>, val isPermanent: Boolean, /** The plan it carries out. */ val plan: Plan? = null) {
     val bytes = items.sumOf { it.bytes }
     var isWorking by mutableStateOf(false)
+    /** How many of the items are done. */
+    var done by mutableStateOf(0)
+    /** The person wants no more of them to go. */
+    @Volatile var isStopped = false
     var report by mutableStateOf<Report?>(null)
     /** Space that came back, measured. */
     var freed = 0L
+
+    fun carryOut(trash: Trash, onProgress: (Int) -> Unit) = trash.remove(items, isPermanent, plan?.agent, { isStopped }, onProgress)
 }
 
 /** Everything the screens show. Lives as long as the app, and is changed on the main thread only. */
@@ -94,6 +110,17 @@ class Model(private val app: Application) {
         private set
     var ticked by mutableStateOf(emptySet<Int>())
     var pile by mutableStateOf(emptyList<Int>())
+    /** Null until someone looks for them: comparing files takes a while. */
+    var copies by mutableStateOf<Copies?>(null)
+        private set
+    /** How far the search for copies is, in bytes. */
+    var comparing by mutableStateOf<Pair<Long, Long>?>(null)
+        private set
+    var tickedCopies by mutableStateOf(emptySet<Int>())
+    var starters by mutableStateOf<List<Starter>?>(null)
+        private set
+    var recent by mutableStateOf<List<Recent>?>(null)
+        private set
     var history by mutableStateOf(emptyList<Entry>())
         private set
     var trashSize by mutableStateOf(0L)
@@ -114,6 +141,7 @@ class Model(private val app: Application) {
         private set
 
     private var job: Job? = null
+    private var copyJob: Job? = null
     val trash get() = Trash(Protected(volumes.map { it.path }), app.filesDir.toPath().resolve("journal.jsonl"))
 
     init {
@@ -136,6 +164,12 @@ class Model(private val app: Application) {
         if (volumes.none { it.path == volume?.path }) volume = volumes.firstOrNull { it.isPrimary } ?: volumes.firstOrNull()
         measure()
         reloadHistory()
+        // Android's page of an app may have stopped it.
+        scope.launch {
+            val (starting, opened) = withContext(Dispatchers.IO) { apps.starters() to apps.recent() }
+            starters = starting
+            recent = opened
+        }
         val isScanning = progress != null
         if (volume?.path != shown || (!could || tree == null) && !isScanning || canReadUsage != measured) scan()
     }
@@ -166,6 +200,10 @@ class Model(private val app: Application) {
         if (!canReadFiles) return
         job?.cancel()
         progress = Progress(0, 0)
+        // They are numbers in the tree that goes now.
+        stopComparing()
+        copies = null
+        tickedCopies = emptySet()
         problem = null
         // Started once `job` is set: up to its first wait it runs right here.
         val next = scope.launch(start = CoroutineStart.LAZY) {
@@ -210,6 +248,33 @@ class Model(private val app: Application) {
         tree
     }
 
+    /** Reads files, so it starts only when asked to. */
+    fun findCopies() {
+        val tree = tree ?: return
+        if (progress != null) return
+        stopComparing()
+        copies = null
+        tickedCopies = emptySet()
+        comparing = 0L to 0L
+        copyJob = scope.launch {
+            val search = coroutineContext[Job]!!
+            val found = withContext(Dispatchers.IO) { CopyFinder(tree) { !search.isActive }.find { done, of -> scope.launch { if (search.isActive && comparing != null) comparing = done to of } } }
+            // Something may have gone to the Trash meanwhile.
+            copies = found.left()
+            comparing = null
+        }
+    }
+
+    fun stopComparing() {
+        copyJob?.cancel()
+        comparing = null
+    }
+
+    fun removalOfCopies(): Removal? {
+        val items = copies?.toRemove(tickedCopies).orEmpty()
+        return if (items.isEmpty()) null else Removal(items, isHardcore)
+    }
+
     private fun catalog() = Catalog(known)
 
     /** The phone's own storage, also while a memory card is shown. */
@@ -252,17 +317,35 @@ class Model(private val app: Application) {
 
     /** The person pressed the button on the sheet. The only way anything is removed. */
     fun confirm(removal: Removal) {
-        if (removal.isWorking || removal.report != null) return
+        // Two fingers can press both buttons before the sheet is gone. After Cancel, the other one means nothing.
+        if (removal !== this.removal || removal.isWorking || removal.report != null) return
         removal.isWorking = true
         scope.launch {
             measure()
             val before = free
-            val report = withContext(Dispatchers.IO) { trash.remove(removal.items, removal.isPermanent, removal.plan?.agent) }
-            tree?.let { tree ->
-                for (outcome in report.moved) tree.find(outcome.path.toString())?.let(tree::remove)
+            val report = withContext(Dispatchers.IO) { 
+                var shown = 0L
+                removal.carryOut(trash) { done ->
+                    val now = System.nanoTime()
+                    if (now - shown > 100_000_000) { shown = now; scope.launch { removal.done = done } }
+                }
+            }
+            val known = tree
+            known?.let { tree ->
+                val gone = withContext(Dispatchers.IO) {
+                    // Also what others took away, the item itself or the copy that was to stay: nothing may go on showing it.
+                    val away = removal.items.filterIndexed { index, _ -> report.outcomes[index].state == Outcome.State.NOT_MOVED }.flatMap { listOfNotNull(it.path, it.copy) }.filter { Files.notExists(it, NOFOLLOW_LINKS) }
+                    tree.findAll((report.moved.map { it.path } + away).map { it.toString() })
+                }
+                // A scan that ended meanwhile: the lists are of its tree now, and the scan below replaces them again.
+                if (this@Model.tree !== tree) return@let
+                gone.forEach(tree::remove)
                 junk = junk.filter { !tree.isRemoved(it.node) }
                 ticked = ticked.filterTo(HashSet()) { !tree.isRemoved(it) }
                 pile = pile.filter { !tree.isRemoved(it) }
+                copies = copies?.left()
+                // Only what can still go: a group may have lost the file that was to stay.
+                tickedCopies = copies?.chosen(tickedCopies).orEmpty().mapTo(HashSet()) { it.first }
                 revision = tree.version
             }
             removal.plan?.let { save(it.done(report.outcomes)) }
@@ -272,13 +355,13 @@ class Model(private val app: Application) {
             removal.isWorking = false
             reloadHistory()
             // A scan under way may have counted what is gone now.
-            if (progress != null) scan()
+            if (progress != null || tree !== known) scan()
         }
     }
 
     fun reloadHistory() {
         scope.launch {
-            val (entries, size) = withContext(Dispatchers.IO) { trash.history() to trash.size() }
+            val (entries, size) = withContext(Dispatchers.IO) { trash.history().onEach { it.shown } to trash.size() }
             history = entries
             trashSize = size
         }
@@ -360,6 +443,7 @@ class Model(private val app: Application) {
     /** The person closed the app. On some phones it stays in memory, but hardcore mode must not. */
     fun closed() {
         isHardcore = false
+        stopComparing()
         show(null)
     }
 }

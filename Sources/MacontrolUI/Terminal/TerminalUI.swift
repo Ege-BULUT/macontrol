@@ -2,6 +2,7 @@ import AgentKit
 import Cleaner
 import Foundation
 import MacontrolCore
+import ScanEngine
 
 /// One line of a list. The cursor stops on lines with an `id`.
 struct TerminalRow {
@@ -60,8 +61,13 @@ struct TerminalDialog {
     var rows: [TerminalRow]
     /// The word beside `y`; nil when there is nothing left to confirm.
     var confirm: String?
+    /// False until the option is ticked. The button is there before that, so that it does not appear under the pointer.
+    var canConfirm = true
     var isWorking = false
+    var stage: String { title + (isWorking ? "…" : "") }
     var option: Option?
+    /// For work that can take long.
+    var onStop: (() -> Void)?
     var onConfirm: () -> Void = {}
     var onClose: () -> Void
 }
@@ -89,11 +95,15 @@ final class TerminalUI {
     /// Uninstall's right side, Debloat has none.
     var isInDetail = false
     var isFiltering = false
+    /// Duplicates: the folder being typed, and whether Return found none there.
+    var folder = "", isFolderMissing = false
     var showsHelp = false
     /// The Agent plan the user is asked about, as it was when the question opened.
     var approving: AgentSession?
     private var dialogOffset = 0
-    private var dialogOpened: (title: String, time: Double)?
+    /// The dialog's question as it was drawn last, and since when. Work and its result are other ones in the same place.
+    private var dialogShown: (stage: String, time: Double)?
+    private var isTooSmall = false
     /// The last frame's lines, which keys act on: what the user saw.
     var lists: [String: [TerminalRow]] = [:]
     /// The first line shown of each list, and the cursor it was scrolled to.
@@ -107,9 +117,15 @@ final class TerminalUI {
     private var mapSize = (columns: 0, rows: 0)
     private var seenMapSelection: MapItem?
     private var seenMapFocus = -1
-    private var lastTick = 0.0
+    private var lastTick = -1.0
     private var visited: SidebarItem?
     private var estimate: (key: CleanModel.EstimateKey, task: Task<Void, Never>)?
+    private var copiesEstimate: (key: DuplicatesModel.EstimateKey, task: Task<Void, Never>)?
+    /// Duplicates' lines, which are many and change only with these.
+    var copyRows: (groups: [DuplicateGroup], selection: Set<URL>, rows: [TerminalRow]) = ([], [], [])
+    private var memoryRead = -Double.infinity
+    /// Where the cursor was in Memory's list, for when its app ends.
+    var memoryPlace = 0
     var planTask: (app: URL?, task: Task<Void, Never>)?
     private let reducesMotion: Bool
 
@@ -135,9 +151,18 @@ final class TerminalUI {
         if now - lastTick > 0.25 {
             if Int(now) != Int(lastTick) { model.agent.reload() }
             lastTick = now
-            if model.selection == .clean, let key = model.clean.estimateKey, key != estimate?.key {
+            // The key is nil while files are read: what comes after has the same key, and not the same estimate.
+            if model.selection == .clean, model.clean.estimateKey != estimate?.key {
                 estimate?.task.cancel()
-                estimate = (key, Task { await model.clean.refreshEstimate() })
+                estimate = model.clean.estimateKey.map { ($0, Task { await model.clean.refreshEstimate() }) }
+            }
+            if model.selection == .duplicates, model.duplicates.estimateKey != copiesEstimate?.key {
+                copiesEstimate?.task.cancel()
+                copiesEstimate = model.duplicates.estimateKey.map { ($0, Task { await model.duplicates.refreshEstimate() }) }
+            }
+            if model.selection == .memory, now - memoryRead > 3 {
+                memoryRead = now
+                Task { await model.memory.refresh() }
             }
             if model.selection == .uninstall { loadPlanIfNeeded() }
         }
@@ -160,8 +185,10 @@ final class TerminalUI {
     private func visit(_ screen: SidebarItem) {
         switch screen {
         case .overview: model.refreshVolume()
-        case .diskMap, .agent: break
+        case .diskMap, .agent, .duplicates: break
         case .clean: Task { await model.clean.scanIfNeeded() }
+        case .startup: Task { await model.startup.reload() }
+        case .memory: Task { await model.memory.refresh() }
         case .uninstall, .debloat: Task { await loadApps(again: false) }
         case .history: Task { await model.history.reload() }
         }
@@ -171,15 +198,19 @@ final class TerminalUI {
 
     func press(_ key: TerminalKey) {
         if key == .control("c") { isDone = true; return }
+        // Keys can arrive together, with no frame between them: the next question is a new one, even with the same words.
+        if dialog == nil { dialogShown = nil }
         if case .mouse(let mouse) = key { return point(mouse) }
+        // Nobody answers a question that does not show.
+        if isTooSmall { isDone = key == .character("q"); return }
         if showsHelp { showsHelp = false; return }
         if let dialog { return press(key, in: dialog) }
         if isFiltering { return type(key) }
         switch key {
         case .character("q"): isDone = true
         case .character("?"): showsHelp = true
-        case .character(let digit) where "1"..."9" ~= digit:
-            if let screen = SidebarItem.allCases.dropFirst(digit.wholeNumberValue! - 1).first { show(screen) }
+        case .character(let digit) where "0"..."9" ~= digit:
+            if let screen = SidebarItem.allCases.first(where: { $0.digit == digit }) { show(screen) }
         case .up, .character("k"): move(-1)
         case .down, .character("j"): move(1)
         case .pageUp: move(-pageSize)
@@ -231,8 +262,10 @@ final class TerminalUI {
         case .pageUp: dialogOffset = max(0, dialogOffset - pageSize)
         case .pageDown: dialogOffset += pageSize
         case .character(let character) where character == dialog.option?.key: dialog.option?.press()
-        // Never Return: it is the key people press without reading.
-        case .character("y") where dialog.confirm != nil && !dialog.isWorking: dialog.onConfirm()
+        case .character("x") where dialog.isWorking: dialog.onStop?()
+        // Never Return: it is the key people press without reading. And not before the question was drawn: keys typed ahead
+        // were meant for something else.
+        case .character("y") where dialog.confirm != nil && dialog.canConfirm && !dialog.isWorking && dialogShown?.stage == dialog.stage: dialog.onConfirm()
         case .escape, .character("n"), .character("q"): close(dialog)
         case .enter where dialog.confirm == nil: close(dialog)
         default: break
@@ -247,13 +280,20 @@ final class TerminalUI {
 
     private func type(_ key: TerminalKey) {
         func edit(_ change: (inout String) -> Void) {
-            if model.selection == .clean { change(&model.clean.query) } else { editAppFilter(change) }
+            switch model.selection {
+            case .clean: change(&model.clean.query)
+            case .duplicates: change(&folder); isFolderMissing = false
+            default: editAppFilter(change)
+            }
         }
         switch key {
         case .character(let character): edit { $0.append(character) }
+        case .paste(let text): edit { $0 += model.selection == .duplicates ? Self.unquoted(text) : text }
         case .backspace: edit { if !$0.isEmpty { $0.removeLast() } }
         case .escape: edit { $0 = "" }; isFiltering = false
-        case .enter, .up, .down: isFiltering = false
+        case .enter where model.selection == .duplicates: compareTypedFolder()
+        // The rest of a typed path must not become keys.
+        case .enter, .up, .down: isFiltering = model.selection == .duplicates
         default: break
         }
     }
@@ -262,6 +302,9 @@ final class TerminalUI {
         switch model.selection {
         case .overview, .diskMap: model.rescan()
         case .clean: Task { await model.clean.scan() }
+        case .duplicates: if !model.duplicates.isScanning { model.duplicates.scan() }
+        case .startup: Task { await model.startup.reload() }
+        case .memory: Task { await model.memory.refresh() }
         case .uninstall, .debloat: Task { await loadApps(again: true) }
         case .history: Task { await model.history.reload() }
         case .agent: model.agent.reload()
@@ -285,6 +328,8 @@ final class TerminalUI {
                 model.clean.setAll(!group.cleanable.allSatisfy(model.clean.isChecked), in: group)
             }
         case (.clean, .character("m")): model.clean.beginReview()
+        case (.duplicates, _): pressInDuplicates(key)
+        case (.memory, .character("m")): model.memory.beginReview()
         case (.history, .character("u")):
             if let id = cursorRow?.id.flatMap(UUID.init(uuidString:)), model.history.batches.first(where: { $0.id == id })?.canUndo == true {
                 Task { await model.history.undo(id) }
@@ -368,7 +413,8 @@ final class TerminalUI {
     func render(columns: Int, rows: Int) -> TerminalCanvas {
         var canvas = TerminalCanvas(columns: columns, rows: rows)
         targets = []
-        guard columns >= Self.minimumSize.columns, rows >= Self.minimumSize.rows else {
+        isTooSmall = columns < Self.minimumSize.columns || rows < Self.minimumSize.rows
+        guard !isTooSmall else {
             canvas.put("macontrol needs \(Self.minimumSize.columns)x\(Self.minimumSize.rows); this window is \(columns)x\(rows).", x: 0, y: 0)
             return canvas
         }
@@ -381,7 +427,7 @@ final class TerminalUI {
         } else if let dialog {
             draw(dialog, on: &canvas)
         } else {
-            dialogOpened = nil
+            dialogShown = nil
         }
         hovered = pointer.flatMap { pointer in targets.last { $0.click != nil && $0.area.contains(pointer.x, pointer.y) }?.id }
         return canvas
@@ -403,19 +449,19 @@ final class TerminalUI {
             canvas.put("macontrol", x: 2, y: 1, style: .bold)
         }
         // Two lines for each screen where there is room, so the chosen one gets a box around it.
-        let step = canvas.rows >= 24 ? 2 : 1, first = isWide && isTall ? 6 : 3
+        let first = isWide && isTall ? 6 : 3, count = SidebarItem.allCases.count, step = canvas.rows >= first + count * 2 + 5 ? 2 : 1
         for (index, item) in SidebarItem.allCases.enumerated() {
             let isShown = item == model.selection, id = "screen-\(index)", y = first + index * step
             let box = step == 2 ? Area(x: 1, y: y - 1, width: width - 2, height: 3) : Area(x: 1, y: y, width: width - 2, height: 1)
             if isShown || isHot(id) { canvas.card(box, isShown ? Orbit.accent : Orbit.row) }
             addTarget(Area(x: 1, y: y, width: width - 2, height: step), id, click: { [weak self] _ in self?.show(item) })
-            canvas.put("\(index + 1)", x: 3, y: y, style: isShown ? TerminalStyle(foreground: Orbit.ink) : .dim)
+            canvas.put(String(item.digit), x: 3, y: y, style: isShown ? TerminalStyle(foreground: Orbit.ink) : .dim)
             canvas.put(item.title, x: 6, y: y, style: isShown ? TerminalStyle(foreground: Orbit.ink, isBold: true) : .plain)
             if item == .agent, model.agent.waitingCount > 0 {
                 canvas.pill("\(model.agent.waitingCount)", x: width - 5, y: y, style: TerminalStyle(foreground: isShown ? Orbit.text : Orbit.ink, isBold: true), color: isShown ? 0x06305c : Orbit.caution)
             }
         }
-        if let volume = model.volume, canvas.rows - 5 > first + 7 * step {
+        if let volume = model.volume, canvas.rows - 5 > first + count * step {
             let y = canvas.rows - 4, used = 1 - Double(min(volume.available, volume.capacity)) / Double(max(volume.capacity, 1))
             let taken = canvas.put(volume.available.formattedBytes, x: 2, y: y, style: .bold)
             canvas.put("free", x: 3 + taken, y: y, width: width - taken - 4, style: .dim)
@@ -427,7 +473,7 @@ final class TerminalUI {
 
     /// What the keys do here. A click on one is the key.
     private func keyLine(x: Int, _ canvas: inout TerminalCanvas) {
-        let hints: [(String, String, TerminalKey)] = isFiltering ? [("Return", "Done", .enter), ("Esc", "Clear", .escape)] : keys + [("?", "Keys", .character("?")), ("q", "Quit", .character("q"))]
+        let hints: [(String, String, TerminalKey)] = isFiltering ? [("Return", model.selection == .duplicates ? "Compare" : "Done", .enter), ("Esc", model.selection == .duplicates ? "Cancel" : "Clear", .escape)] : keys + [("?", "Keys", .character("?")), ("q", "Quit", .character("q"))]
         var x = x
         let y = canvas.rows - 1
         for (name, words, key) in hints {
@@ -517,9 +563,10 @@ final class TerminalUI {
         if row.id != nil || row.group != nil {
             let markEnd = mark != nil && row.id != nil ? x + 2 : x
             let target = row.id != nil ? row : lists[name]?.first { $0.id == row.group } ?? row
-            addTarget(line, id, click: { [weak self] mouse in self?.click(target, in: name, isOnMark: mouse.x < markEnd) }, secondClick: { [weak self] _ in
+            addTarget(line, id, click: { [weak self] mouse in self?.click(target, in: name, isOnMark: target.mark != .none && mouse.x < markEnd) }, secondClick: { [weak self] _ in
                 self?.setCursor(target.id, in: name)
-                target.space?()
+                // A row with a switch of its own is not ticked, so this must not switch it.
+                if target.button == nil { target.space?() }
             })
             if row.share != nil, hasLine { targets[targets.count - 1].area.height = 2 }
         }
@@ -583,20 +630,23 @@ final class TerminalUI {
         }
         addTarget(box, "dialog", wheel: { [weak self] _, step in self.map { $0.dialogOffset = max(0, $0.dialogOffset + step * 2) } })
 
-        if dialogOpened?.title != dialog.title { dialogOpened = (dialog.title, MapClock.now) }
+        if dialogShown?.stage != dialog.stage { dialogShown = (dialog.stage, MapClock.now) }
+        // The second half of a double click is no answer, and no Stop or Close on what came up in the same place.
+        func onceSeen(_ act: @escaping () -> Void) -> () -> Void {
+            { [weak self] in if let shown = self?.dialogShown, MapClock.now - shown.time > 0.4 { act() } }
+        }
         let y = box.bottom - 4
         guard !dialog.isWorking else {
             canvas.put("Working…", x: box.x + 4, y: y + 1, style: .bold)
+            if let stop = dialog.onStop { button("x  Stop", "stop", x: box.x + 15, y: y, width: 13, height: 3, on: &canvas, action: onceSeen(stop)) }
             return
         }
         var x = box.x + 3
         if let confirm = dialog.confirm {
-            x += 1 + button("y  \(confirm)", "confirm", x: x, y: y, width: TerminalCanvas.width(of: confirm) + 9, height: 3, isMain: true, on: &canvas) { [weak self] in
-                // The second half of a double click on the button that asked is not an answer.
-                if let opened = self?.dialogOpened, MapClock.now - opened.time > 0.4 { dialog.onConfirm() }
-            }
+            x += 1 + button("y  \(confirm)", "confirm", x: x, y: y, width: TerminalCanvas.width(of: confirm) + 9, height: 3, isMain: true, isEnabled: dialog.canConfirm, on: &canvas, action: onceSeen(dialog.onConfirm))
         }
-        x += 1 + button(dialog.confirm == nil ? "Return  Close" : "Esc  Cancel", "close", x: x, y: y, width: 17, height: 3, on: &canvas) { [weak self] in self?.close(dialog) }
+        let close = { [weak self] in self?.close(dialog) ?? () }
+        x += 1 + button(dialog.confirm == nil ? "Return  Close" : "Esc  Cancel", "close", x: x, y: y, width: 17, height: 3, on: &canvas, action: dialog.confirm == nil ? onceSeen(close) : close)
         if let option = dialog.option {
             let words = "\(option.key)  \(option.words)", room = box.right - x - 3
             if room > 12 { button(TerminalCanvas.fit(words, to: room - 2), "option", x: x, y: y + 1, on: &canvas, action: option.press) }
@@ -608,13 +658,14 @@ final class TerminalUI {
     private var help: TerminalDialog {
         let hasApps = SidebarItem.allCases.contains(.uninstall)
         let keys = [
-            ("1-\(SidebarItem.allCases.count)", "Switch screens"), ("↑ ↓ j k", "Move"), ("Space", "Tick or untick; on the Disk Map, add to the Discard Pile"), ("Return", "Open"),
+            (SidebarItem.allCases.count < 10 ? "1-\(SidebarItem.allCases.count)" : "1-9 0", "Switch screens"), ("↑ ↓ j k", "Move"),
+            ("Space", "Tick or untick; on the Disk Map, add to the Discard Pile; in Startup, on or off"), ("Return", "Open"),
             ("← →", "Out of and into a folder or a list"), ("v", "Disk Map: Sunburst, Treemap or Cosmos"), ("m", "Move \(hasApps ? "to the \(Here.trash) or uninstall what is ticked" : "what is ticked to the \(Here.trash)"); asks first"),
             ("u", "Put a History entry back"), ("d", "Agent: decline the plan. Disk Map: scan the startup disk"), ("h", "Scan your home folder"),
             ("l", "Agent: show the item on the Disk Map"), ("/", hasApps ? "Filter Clean and Uninstall" : "Filter Clean"),
-            ("o", "Reveal in \(Here.fileManager)"), ("r", "Scan again"), ("q", "Quit"),
+            ("o", "Reveal in \(Here.fileManager)"), ("r", "Scan again"), ("f", "Duplicates: compare another folder" + (hasApps ? ". Uninstall: which apps" : "")), ("q", "Quit"),
             ("Mouse", "Click to choose and open, right click to tick, wheel to scroll or fly"),
-        ] + (hasApps ? [("f s", "Uninstall: which apps, and their order")] : [])
+        ] + (hasApps ? [("s", "Uninstall: the order of the apps")] : [])
         return TerminalDialog(
             title: "Keys", rows: keys.map { TerminalRow(text: $0.0.padding(toLength: 9, withPad: " ", startingAt: 0) + $0.1) }, onClose: { [weak self] in self?.showsHelp = false }
         )

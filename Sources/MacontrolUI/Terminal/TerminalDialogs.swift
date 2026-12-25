@@ -9,6 +9,8 @@ extension TerminalUI {
     var dialog: TerminalDialog? {
         if let approving { return dialog(for: approving) }
         if let review = model.clean.review { return dialog(for: review) }
+        if let review = model.duplicates.review { return dialog(for: review) }
+        if let review = model.memory.review { return dialog(for: review) }
         if let dialog = appDialog { return dialog }
         if let review = model.diskMap.review { return dialog(for: review) }
         return nil
@@ -41,17 +43,22 @@ extension TerminalUI {
             rows: session.chosen.map { Self.row($0.url, $0.bytes) }, confirm: "Move to \(Here.trash)",
             onConfirm: { [weak self] in
                 self?.approving = nil
-                Task { await agent.approve(seen: session.revision) }
+                Task { await agent.approve(seen: session) }
             },
             onClose: { [weak self] in self?.approving = nil }
         )
+    }
+
+    /// What is left to do. Nothing, when nothing moved.
+    static func afterwards(_ report: TrashReport) -> [String] {
+        report.trashedURLs.isEmpty ? ["Nothing was moved to the \(Here.trash)."] : ["Empty the \(Here.trash) in \(Here.fileManager) to free the space."]
     }
 
     private func dialog(for review: CleanReview) -> TerminalDialog {
         let clean = model.clean
         let rows = review.items.map { TrashSheetRow(url: $0.url, bytes: $0.measurement.allocated) }
         return TerminalDialog(
-            title: review.report == nil ? Self.title(review.items.count) : "Done", lines: [review.report == nil ? clean.reviewMessage : "Empty the \(Here.trash) in \(Here.fileManager) to free the space."],
+            title: review.report == nil ? Self.title(review.items.count) : "Done", lines: review.report.map(Self.afterwards) ?? [clean.reviewMessage],
             warning: review.report == nil ? review.warning : nil, rows: Self.rows(rows, report: review.report, notMoved: review.notMoved),
             confirm: review.report == nil ? "Move to \(Here.trash)" : nil, isWorking: review.isWorking,
             onConfirm: { Task { await clean.confirmReview() } }, onClose: { clean.review = nil }
@@ -83,7 +90,7 @@ extension TerminalUI {
         return TerminalDialog(
             title: Self.title(review.items.count), lines: ["Put them back from History until you empty the \(Here.trash).", frees],
             warning: cloud == 0 ? nil : "\(DiskMapText.itemCount(cloud)) in \(Here.cloudDrive): they go from every device.", rows: review.items.map { Self.row($0.url, $0.bytes) },
-            confirm: review.canConfirm || review.phase == .moving ? "Move to \(Here.trash)" : nil, isWorking: review.phase == .moving,
+            confirm: "Move to \(Here.trash)", canConfirm: review.canConfirm, isWorking: review.phase == .moving,
             option: cloud == 0 ? nil : option,
             onConfirm: { Task { await map.confirmReview() } }, onClose: { map.review = nil }
         )

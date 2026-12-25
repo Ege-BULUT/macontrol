@@ -13,20 +13,51 @@ public struct TrashItem: Sendable, Hashable {
     /// Remove this item only if nothing exists at this path when its turn comes. An app's leftovers name the
     /// app's bundle here, so no leftover is touched while the app is installed (DESIGN-debloat section 2.1).
     public var requiresGone: URL?
+    /// Remove this item only while this other file holds exactly the same bytes, compared when the item's turn comes.
+    /// Every duplicate names the copy that stays, so no batch can take the last one.
+    public var requiresCopy: URL?
     /// The app this item belongs to, if any: the administrator helper lets an Apple-named item in /Library go only
     /// when its name starts with this identifier (T-0075).
     public var bundleIdentifier: String?
 
     public init(
         url: URL, expectedIdentity: FileIdentity?, keep: [URL] = [], allocated: UInt64 = 0, requiresGone: URL? = nil,
-        bundleIdentifier: String? = nil
+        requiresCopy: URL? = nil, bundleIdentifier: String? = nil
     ) {
         self.url = url
         self.expectedIdentity = expectedIdentity
         self.keep = keep
         self.allocated = allocated
         self.requiresGone = requiresGone
+        self.requiresCopy = requiresCopy
         self.bundleIdentifier = bundleIdentifier
+    }
+}
+
+extension TrashItem {
+    /// A file in a Trash keeps its bytes only until the next emptying, so it is never the copy that stays. `path` is the
+    /// real one, with links resolved.
+    public static func isInTrash(_ path: String) -> Bool {
+        path.split(separator: "/").contains { Here.isTrash(folder: $0) }
+    }
+}
+
+extension TrashOutcome {
+    /// Two macontrols that keep opposite files of one pair must take turns, and this one did not get its turn.
+    static func noTurn(_ item: TrashItem) -> TrashOutcome {
+        .failed(item.url, message: "Not moved, because another macontrol is moving copies. Try again in a moment.")
+    }
+
+    static func stopped(_ item: TrashItem) -> TrashOutcome { .failed(item.url, message: "Not moved, because you stopped it.") }
+
+    /// `TrashItem.requiresCopy` did not hold when the item's turn came.
+    static func noCopyLeft(_ item: TrashItem, _ copy: URL) -> TrashOutcome {
+        #if os(Windows)
+        // Neither can be compared then: the bytes could change meanwhile.
+        .failed(item.url, message: "Not moved, because \(copy.path) is no longer an exact copy of it, or a program is writing to one of the two.")
+        #else
+        .failed(item.url, message: "Not moved, because \(copy.path) is no longer an exact copy of it.")
+        #endif
     }
 }
 

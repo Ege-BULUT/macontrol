@@ -124,7 +124,7 @@ public final class ScanEngine: Sendable {
     // MARK: Plumbing
 
     /// Runs blocking file-system work on a thread of its own, never on the cooperative pool.
-    private static func onOwnThread<T: Sendable>(_ work: @escaping @Sendable (Cancellation) throws -> T) async throws -> T {
+    static func onOwnThread<T: Sendable>(_ work: @escaping @Sendable (Cancellation) throws -> T) async throws -> T {
         let cancellation = Cancellation()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -140,7 +140,15 @@ public final class ScanEngine: Sendable {
 }
 
 #if os(macOS)
-private func prepareThread() { stopDatalessMaterialization() }
+func prepareThread() { stopDatalessMaterialization() }
+
+/// The same for a thread of a shared pool. The rest of the app may open such a file on purpose on it later, so call what
+/// this returns at the end.
+func prepareSharedThread() -> () -> Void {
+    let before = getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
+    prepareThread()
+    return { setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, before) }
+}
 
 extension ScanEngine {
     private static func measure(_ url: URL, options: ScanOptions, cancellation: Cancellation) throws -> ItemMeasurement {
@@ -204,7 +212,8 @@ extension ScanEngine {
 }
 #else
 /// Files kept online only are opened without fetching them, one by one (`WindowsFile`).
-private func prepareThread() {}
+func prepareThread() {}
+func prepareSharedThread() -> () -> Void { {} }
 #endif
 
 /// Carries a consumer's cancellation to a walk that may not exist yet.

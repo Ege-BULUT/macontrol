@@ -144,13 +144,14 @@ private fun icon(category: Category): ImageVector = when (category) {
 
 @Composable
 fun CleanScreen(model: Model, map: MapState, actions: Actions) = Column(Modifier.fillMaxSize()) {
+    Parts(Page.CLEAN, actions)
     val tree = model.tree
-    if (tree == null || model.progress != null) return@Column Waiting(model, "Scan to see what can be cleaned.")
+    if (tree == null || model.progress != null) return@Column Scrolling { Waiting(model, "Scan to see what can be cleaned.") }
     val caches = model.installed.orEmpty().sumOf { maxOf(0, it.cache) }
     val total = model.junk.filter { it.skipped == null && it.rule.safety != Safety.MANUAL }.sumOf { tree.size(it.node) }
     LazyColumn(Modifier.weight(1f)) {
         item("head") {
-            Column(Modifier.padding(horizontal = EDGE).padding(bottom = 14.dp)) {
+            Column(Modifier.padding(horizontal = EDGE).padding(top = 14.dp, bottom = 14.dp)) {
                 Text(if (total + caches == 0L) "Nothing to clean right now" else "${sizeText(total + caches)} can be cleaned", color = colors.text, style = Type.heading)
                 Quiet(if (model.junk.isEmpty()) "No thumbnails, installers, logs or leftovers were found." else if (model.junk.none { it.rule.safety == Safety.SAFE }) "None of it is certain to be junk, so nothing is ticked." else "Safe items are ticked; the rest wait for you.")
             }
@@ -244,14 +245,14 @@ fun HistoryScreen(model: Model) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("head") {
             Card {
-                val isEmpty = model.trashSize == 0L && model.history.none { it.state == Entry.State.IN_TRASH }
+                val isEmpty = model.trashSize == 0L && model.history.none { it.shown == Entry.State.IN_TRASH || it.shown == Entry.State.PARTLY_DELETED }
                 if (isEmpty) return@Card Text("macontrol's Trash is empty", color = colors.text, style = Type.heading)
                 Text(sizeText(model.trashSize), color = colors.text, style = Type.figure)
                 Quiet("in macontrol's Trash. The space comes back when you empty it. The files are in the folder \"macontrol Trash\" on this phone, and stay there if you uninstall macontrol.")
                 SideButton(if (model.isEmptying) "Emptying…" else "Empty Trash…", Modifier.padding(top = 12.dp), !model.isEmptying && !model.isUndoing) { isAsking = true }
             }
         }
-        if (problems.isNotEmpty()) item("problems") { Card { for (problem in problems) Note(problem, Icons.warning, colors.review) } }
+        if (problems.isNotEmpty()) item("problems") { Problems(problems) }
         items(model.history.groupBy { it.batch }.values.toList(), { it.first().batch }) { batch -> BatchCard(batch, !model.isEmptying && !model.isUndoing) { model.undo(batch) { problems = it } } }
     }
     if (isAsking) AlertDialog(
@@ -259,10 +260,12 @@ fun HistoryScreen(model: Model) {
         text = { Text("Deletes ${sizeText(model.trashSize)} for good. History can't put any of it back.", style = Type.body) },
         dismissButton = { SideButton("Cancel") { isAsking = false } },
         confirmButton = {
-            MainButton("Empty Trash", isDanger = true) {
+            MainButton("Empty Trash", isDanger = true, onClick = onceSeen {
+                // Pressed together with Cancel, by a second finger.
+                if (!isAsking) return@onceSeen
                 isAsking = false
                 model.emptyTrash { problems = if (it) emptyList() else listOf("Something in the Trash could not be deleted") }
-            }
+            })
         },
     )
 }
@@ -277,10 +280,19 @@ private fun words(entry: Entry, state: Entry.State) = when (state) {
     Entry.State.GONE -> if (entry.isPermanent) "Interrupted. Look if it is still where it was" else "No longer in the Trash"
 }
 
+/** A card is drawn whole, however long it is. */
+private const val SHOWN = 100
+
+@Composable
+fun Problems(problems: List<String>) = Card {
+    for (problem in problems.take(SHOWN)) Note(problem, Icons.warning, colors.review)
+    if (problems.size > SHOWN) Quiet("And ${problems.size - SHOWN} more")
+}
+
 @Composable
 private fun BatchCard(batch: List<Entry>, canUndo: Boolean, undo: () -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
-    val entries = batch.map { it to it.state }
+    val entries = batch.map { it to it.shown }
     val waiting = entries.filter { it.second == Entry.State.IN_TRASH }
     val first = batch.first()
     val status = when {
@@ -306,11 +318,12 @@ private fun BatchCard(batch: List<Entry>, canUndo: Boolean, undo: () -> Unit) {
             Icon(if (isOpen) Icons.down else Icons.forward, null, Modifier.size(16.dp), colors.quiet)
             Quiet(countText(batch.size))
         }
-        if (isOpen) for ((entry, state) in entries) Column(Modifier.padding(start = 22.dp, bottom = 10.dp)) {
+        if (isOpen) for ((entry, state) in entries.take(SHOWN)) Column(Modifier.padding(start = 22.dp, bottom = 10.dp)) {
             Text(entry.path.fileName.toString(), color = colors.text, style = Type.body)
             Quiet(entry.path.parent.toString())
             Quiet(sizeText(entry.bytes) + " · " + words(entry, state))
             entry.reason?.let { Quiet("The agent said: $it") }
         }
+        if (isOpen && entries.size > SHOWN) Quiet("And ${entries.size - SHOWN} more", Modifier.padding(start = 22.dp, bottom = 10.dp))
     }
 }

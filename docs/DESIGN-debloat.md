@@ -88,7 +88,7 @@ A sheet, 480 pt wide:
 > **Turn on hardcore mode?**
 > macontrol will delete permanently instead of moving to the Trash.
 > - Nothing goes to the Trash, and History can't put anything back.
-> - It stays on for Clean, Uninstall, Debloat and Disk Map until you turn it off or quit macontrol.
+> - It stays on for Clean, Duplicates, Uninstall, Debloat and Disk Map until you turn it off or quit macontrol.
 > - macontrol still never deletes macOS itself, your top-level folders (Documents, Desktop…), Photos libraries,
 >   locked files, or anything that changed since the scan. Files you select inside your folders are deleted for
 >   good. Items in iCloud Drive, and your notes, contacts, calendars and Safari data, still go to the Trash.

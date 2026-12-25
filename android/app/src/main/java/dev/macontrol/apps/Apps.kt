@@ -22,8 +22,8 @@ class App(
 }
 
 /** Reads what is installed. Removing is Android's own dialog. */
-class Apps(private val context: Context) {
-    private val packages = context.packageManager
+class Apps(internal val context: Context) {
+    internal val packages: PackageManager = context.packageManager
 
     val hasUsageAccess: Boolean
         get() = context.getSystemService(AppOpsManager::class.java)
@@ -63,7 +63,7 @@ class Apps(private val context: Context) {
  * folder in `Android/media` can be scanned, and Android counts it with the app's data, so it is taken off here.
  */
 fun ScanTree.addApps(apps: List<App>) {
-    val counted = apps.filter { it.size > 0 }
+    val counted = counted(apps)
     if (counted.isEmpty()) return
     fun child(node: Int, name: String) = children(node).firstOrNull { name(it).equals(name, true) }
     fun bytes(node: Int): Long = size(node) + children(node).sumOf { bytes(it) }
@@ -74,6 +74,14 @@ fun ScanTree.addApps(apps: List<App>) {
         val node = add(folder, app.name, 0, Flag.FOLDER or Flag.REPORTED)
         for ((name, size) in listOf("App" to app.code, "Data" to maxOf(0, app.data - scanned), "Cache" to app.cache)) if (size > 0) add(node, name, size, Flag.REPORTED)
     }
+}
+
+private fun counted(apps: List<App>) = apps.filter { it.size > 0 }
+
+/** The app that a piece of "Apps" stands for. By its place in `addApps`: two apps can have one name, and only one of them is meant. */
+fun ScanTree.app(node: Int, apps: List<App>): App? {
+    val place = path(node).getOrNull(2) ?: return null
+    return counted(apps).getOrNull(children(parent(place)).indexOf(place))
 }
 
 /** App names that are also names people and cameras give to folders: a camera app must not claim `DCIM/Camera`. */

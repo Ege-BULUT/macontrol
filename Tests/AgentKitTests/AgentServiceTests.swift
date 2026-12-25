@@ -3,6 +3,7 @@ import Cleaner
 import Foundation
 import MacontrolCore
 @testable import mctl
+import os
 import Safety
 import ScanEngine
 import Testing
@@ -92,7 +93,7 @@ struct AgentFixture {
             for index in session.items.indices { session.items[index].checked = true }
         }
 
-        let done = try await fixture.service.apply(plan.id, by: .person(revision: plan.revision))
+        let done = try await fixture.service.apply(plan.id, by: .person(seen: plan))
 
         #expect(!fixture.exists(review) && !fixture.exists(own) && fixture.exists(".codex/sessions/2026/talk"))
         #expect(done.state == .done)
@@ -106,7 +107,7 @@ struct AgentFixture {
         let plan = try await fixture.plan(cache)
         _ = try fixture.service.add(try await fixture.service.items(for: [.init(url: fixture.home.appendingPathComponent(own), reason: nil)]), to: plan.id)
 
-        await #expect(throws: AgentError.changed) { try await fixture.service.apply(plan.id, by: .person(revision: plan.revision)) }
+        await #expect(throws: AgentError.changed) { try await fixture.service.apply(plan.id, by: .person(seen: plan)) }
         #expect(fixture.exists(cache))
     }
 
@@ -126,7 +127,7 @@ struct AgentFixture {
     @Test func aDecidedPlanCannotRunAgain() async throws {
         let fixture = try AgentFixture()
         let plan = try await fixture.plan(cache)
-        _ = try fixture.service.decline(plan.id, revision: plan.revision)
+        _ = try fixture.service.decline(plan.id, seen: plan)
         await #expect(throws: AgentError.notOpen(.declined)) { try await fixture.service.apply(plan.id, by: .agent) }
         #expect(fixture.exists(cache))
     }
@@ -162,7 +163,7 @@ struct AgentFixture {
         let plan = try await fixture.plan(cache)
         #expect(plan.items[0].isBlocked && !plan.items[0].checked)
         let ticked = try fixture.service.store.update(plan.id) { $0.items[0].checked = true }
-        _ = try await fixture.service.apply(plan.id, by: .person(revision: ticked.revision))
+        _ = try await fixture.service.apply(plan.id, by: .person(seen: ticked))
         #expect(fixture.exists(cache))
     }
 
@@ -313,6 +314,142 @@ struct AgentFixture {
         #expect(FileManager.default.fileExists(atPath: cache))
     }
 
+    @Test func duplicatesNameTheOneToKeep() async throws {
+        let fixture = try AgentFixture()
+        try fixture.tmp.file("home/Downloads/talk (1).mov", size: 1_200_000)
+        let kept = try fixture.tmp.file("home/Movies/talk.mov", size: 1_200_000)
+        let output = try await run("duplicates", fixture.home.path, in: commands(fixture))
+        let group = try #require(output.json["groups"]?.array?.first)
+        #expect(group["keep"]?.string?.hasSuffix("/home/Movies/talk.mov") == true && group["copies"]?.array?.count == 1)
+        #expect((output.json["extraBytes"]?.int).map { 1_200_000...1_300_000 ~= $0 } == true && output.text.contains("copy"))
+        #expect(FileManager.default.fileExists(atPath: kept.path))
+    }
+
+    /// Without the check: the user approves a copy, the file that was to stay changed since the plan, and the last good one goes.
+    @Test func aCopyInAPlanGoesOnlyWhileTheOtherOneStays() async throws {
+        let fixture = try AgentFixture(), all = commands(fixture)
+        let kept = try fixture.tmp.file("home/Movies/a.mov", size: 3000), copies = try ["b", "c"].map { try fixture.tmp.file("home/Movies/\($0).mov", size: 3000) }
+        func plan(_ copy: URL) async throws -> AgentSession {
+            let plan = try await run("plan", "--path", copy.path, "--copy-of", kept.path, "--reason", "Twice", in: all)
+            var session = try fixture.service.store.load(try #require(plan.json["session"]?.string))
+            #expect(session.items.first?.card.effect.contains("/Movies/a.mov stays") == true)
+            session = try fixture.service.store.update(session.id) { $0.items[0].checked = true }
+            return try await fixture.service.apply(session.id, by: .person(seen: session))
+        }
+        #expect(try await plan(copies[0]).items.first?.status == .inTrash)
+        try Data(repeating: 9, count: 3000).write(to: kept)
+        let refused = try await plan(copies[1]).items.first
+        #expect(refused?.status == .notMoved && refused?.message?.contains("no longer an exact copy") == true)
+        #expect(FileManager.default.fileExists(atPath: copies[1].path))
+        // Over MCP: anything but a path is refused, not ignored, and so is a misspelled name.
+        let command = try #require(all.first { $0.name == "plan" })
+        try command.validate(["items": .array([.object(["path": .string("/x"), "copyOf": .string("/y")])])])
+        for (key, value) in [("copyOf", JSON.bool(true)), ("copy_of", .string("/y")), ("copy-of", .string("/y"))] {
+            #expect(throws: (any Error).self) { try command.validate(["items": .array([.object(["path": .string("/x"), key: value])])]) }
+        }
+    }
+
+    /// Without it: the file that stays, named after the path was already in the plan, is dropped, and the copy goes with no
+    /// comparison.
+    @Test func theFileThatStaysCanBeNamedLater() async throws {
+        let fixture = try AgentFixture(), all = commands(fixture)
+        let kept = try fixture.tmp.file("home/Movies/a.mov", size: 3000), copy = try fixture.tmp.file("home/Movies/b.mov", size: 3000)
+        let id = try #require(try await run("plan", "--path", copy.path, "--reason", "Old", in: all).json["session"]?.string)
+        let added = try await run("add", id, "--path", copy.path, "--copy-of", kept.path, in: all)
+        #expect(added.json["items"]?.array?.count == 1 && added.json["items"]?.array?.first?["copyOf"] == .string(kept.path))
+        let session = try fixture.service.store.update(id) { $0.items[0].checked = true }
+        #expect(session.items[0].card.effect.contains("a.mov stays") && session.items[0].card.why == "Old")
+        try Data(repeating: 9, count: 3000).write(to: kept)
+        #expect(try await fixture.service.apply(id, by: .person(seen: session)).items[0].status == .notMoved)
+        #expect(fixture.exists("Movies/b.mov"))
+    }
+
+    @Test func theFileThatStaysHasToBeThere() async throws {
+        let fixture = try AgentFixture(), copy = try fixture.tmp.file("home/Movies/b.mov", size: 3000), trashed = try fixture.tmp.file("home/.Trash/b.mov", size: 3000)
+        for stays in [copy, trashed, fixture.home.appendingPathComponent("Movies/none.mov")] {
+            await #expect(throws: AgentError.self) { try await fixture.service.items(for: [.init(url: copy, reason: nil, copyOf: stays)]) }
+        }
+    }
+
+    /// Without it: a person approves "the one in the cache stays", then the agent cleans the cache alone, and both are gone.
+    @Test func theFileThatStaysIsNotWhereAnAgentCleansAlone() async throws {
+        let fixture = try AgentFixture(), copy = try fixture.tmp.file("home/Movies/b.mov", size: 3000), inCache = fixture.home.appendingPathComponent("Library/Caches/com.example.A/deep/b.mov")
+        try fixture.tmp.directory("home/Library/Caches/com.example.A/deep")
+        try FileManager.default.copyItem(at: copy, to: inCache)
+        await #expect(throws: AgentError.self) { try await fixture.service.items(for: [.init(url: copy, reason: nil, copyOf: inCache)]) }
+        // The rules can change after the plan was made, and anyone can write its file.
+        var item = try await fixture.service.items(for: [.init(url: copy, reason: nil)])[0]
+        for spelling in [inCache.path, inCache.path + "/", inCache.path + "//"] {
+            (item.copyOf, item.checked) = (spelling, true)
+            let plan = try fixture.service.create(title: "T", agent: "A", items: [item]), done = try await fixture.service.apply(plan.id, by: .person(seen: plan))
+            #expect(done.items[0].status == .notMoved && done.items[0].message?.contains("which was to stay") == true && fixture.exists("Movies/b.mov"))
+        }
+        // One that waits for a person before it is cleaned may stay.
+        let waits = fixture.home.appendingPathComponent(".cache/uv/wheels/b.mov")
+        try FileManager.default.copyItem(at: copy, to: waits)
+        #expect(try await fixture.service.items(for: [.init(url: copy, reason: nil, copyOf: waits)])[0].copyOf == waits.path)
+    }
+
+    /// Without it: a copy that the catalog knows goes with no comparison, though its card promises one.
+    @Test func aCopyTheCatalogKnowsIsComparedToo() async throws {
+        let fixture = try AgentFixture(), kept = try fixture.tmp.file("home/Movies/a.mov", size: 3000), copy = try fixture.tmp.file("home/Library/Caches/com.example.B", size: 3000)
+        let items = try await fixture.service.items(for: [.init(url: copy, reason: nil, copyOf: kept)])
+        #expect(items[0].rule == "cache" && items[0].copyOf == kept.path)
+        try Data(repeating: 9, count: 3000).write(to: kept)
+        let done = try await fixture.service.apply(try fixture.service.create(title: "T", agent: "A", items: items).id, by: .agent)
+        #expect(done.items[0].status == .notMoved && fixture.exists("Library/Caches/com.example.B"), "\(done.items)")
+    }
+
+    /// Without comparing the items: a program changes the file and leaves the revision, and the approval counts for a plan
+    /// that nobody saw.
+    @Test func anApprovalDoesNotCountForAPlanEditedOnDisk() async throws {
+        let fixture = try AgentFixture(), kept = try fixture.tmp.file("home/Movies/a.mov", size: 3000), copy = try fixture.tmp.file("home/Movies/b.mov", size: 3000)
+        let items = try await fixture.service.items(for: [.init(url: copy, reason: nil, copyOf: kept)])
+        let plan = try fixture.service.create(title: "T", agent: "A", items: items), seen = try fixture.service.store.update(plan.id) { $0.items[0].checked = true }
+        let file = fixture.tmp.url.appendingPathComponent("sessions/\(plan.id).json")
+        let text = try String(contentsOf: file, encoding: .utf8)
+        #expect(text.contains("\"copyOf\""))
+        try Data(text.replacingOccurrences(of: "\"copyOf\"", with: "\"copyOff\"").utf8).write(to: file)
+        await #expect(throws: AgentError.changed) { try await fixture.service.apply(plan.id, by: .person(seen: seen)) }
+        #expect(fixture.exists("Movies/b.mov"))
+    }
+
+    /// Without the heartbeat: comparing big files takes longer than ten minutes, the plan counts as abandoned, and a second
+    /// decider runs it again. The same when it ends at the first write that fails, as on a full disk.
+    @Test func aPlanThatIsBeingCarriedOutSaysSo() async throws {
+        let fixture = try AgentFixture(), store = fixture.service.store
+        let id = OSAllocatedUnfairLock(initialState: ""), folder = fixture.tmp.url.appendingPathComponent("sessions").path
+        let slow = TrashService(journalURL: fixture.tmp.url.appendingPathComponent("Application Support/Macontrol/journal.jsonl"), backend: TrashBackend { _ in
+            chmod(folder, 0o500)
+            usleep(100_000)
+            let plan = id.withLock { $0 }, before = try store.load(plan).revision, limit = Date().addingTimeInterval(5)
+            chmod(folder, 0o700)
+            while try store.load(plan).revision == before { guard Date() < limit else { throw CocoaError(.coderInvalidValue) }; usleep(5000) }
+            throw CocoaError(.fileWriteNoPermission)
+        }, home: fixture.home)
+        var service = AgentService(store: store, cleaner: fixture.service.cleaner, trash: slow, rulesURL: fixture.service.rulesURL, home: fixture.home, refusal: fixture.service.refusal, volume: { nil })
+        service.heartbeat = .milliseconds(10)
+        let plan = try await fixture.plan("Library/Caches/com.example.A")
+        id.withLock { $0 = plan.id }
+        let done = try await service.apply(plan.id, by: .agent)
+        #expect(done.items[0].status == .notMoved && done.items[0].message != CocoaError(.coderInvalidValue).localizedDescription, "\(done.items)")
+        // Nothing beats on after it: a late one makes the next approval look at a plan that changed.
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(try store.load(plan.id).revision == done.revision)
+    }
+
+    @Test func startupAndMemoryOnlyLook() async throws {
+        var commands = Commands(service: try AgentFixture().service)
+        commands.startupItems = {
+            [StartupItem(id: "a", name: "Sync", label: "com.x.sync", program: "/x/sync\u{1B}[2J", when: "At startup, for you", isOn: false, isMissing: true, control: .administrator)]
+        }
+        let item = try await run("startup", in: commands.all)
+        #expect(item.json.array?.first?["on"] == .bool(false) && item.json.array?.first?["needsAdministrator"] == .bool(true))
+        #expect(item.text.contains("its program is gone") && !item.text.contains("\u{1B}"))
+        let memory = try await run("memory", "--limit", "2", in: commands.all)
+        #expect(memory.json["programs"]?.array?.count == 2 && memory.json["pressure"]?.string != nil)
+    }
+
     /// Fails if any command takes an approval: only the app, the terminal UI and the phone answer have one.
     @Test func noCommandTakesAnApproval() throws {
         for command in commands(try AgentFixture()) {
@@ -352,7 +489,7 @@ struct AgentFixture {
 
         #expect(await ask(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#)?["result"]?["protocolVersion"] == .string("2025-03-26"))
         #expect(await ask(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#) == nil)
-        #expect(await ask(#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)?["result"]?["tools"]?.array?.count == 20)
+        #expect(await ask(#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)?["result"]?["tools"]?.array?.count == 23)
         #expect(await ask("nonsense")?["error"]?["code"] == .int(-32700))
         let wrong = await ask(#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"plan","arguments":{"items":"all"}}}"#)
         #expect(wrong?["result"]?["isError"] == .bool(true))

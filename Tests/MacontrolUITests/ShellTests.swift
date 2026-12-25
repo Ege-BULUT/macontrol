@@ -5,8 +5,9 @@ import Testing
 import TestSupport
 
 @Suite struct ShellTests {
-    @Test func sectionShortcutsAreCommandOneToSeven() {
-        #expect(SidebarItem.allCases.map { String($0.shortcut.character) } == ["1", "2", "3", "4", "5", "6", "7"])
+    /// The first seven keep the keys they had in 0.2.
+    @Test func sectionShortcutsAreCommandOneToZero() {
+        #expect(String(SidebarItem.allCases.map(\.shortcut.character)) == "1234567890")
         #expect(SidebarItem.debloat.shortcut == "5" && SidebarItem.history.shortcut == "6" && SidebarItem.agent.shortcut == "7")
     }
 

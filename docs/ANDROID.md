@@ -14,8 +14,11 @@ Download `macontrol-android-<version>.apk` from the [releases](https://github.co
 |---|---|---|
 | Disk Map: Sunburst, Treemap, Cosmos, flights, Discard Pile | Yes | Yes, for your files and memory cards. Android closes each app's private storage to every other app |
 | Clean | Caches, logs, build data | Thumbnails, app installers, unfinished downloads, messaging media, logs, folders of removed apps. Caches inside apps go all at once, through Android's own dialog |
+| Duplicates | Your home folder or any folder | Your files, of 100 KB and more. Hidden files, folders with a Git repository, and apps' caches and databases are left out |
 | Uninstall | With leftovers | With leftovers. Android asks once more |
 | Debloat | Removes Apple's optional apps | Android lets no app remove what came with the phone. macontrol opens the page where you can disable it, and shows the `adb` command that removes it for you |
+| Startup | A switch for each item | A list of the apps that start with the phone. Android lets no app switch that, so macontrol opens the page where you can |
+| Memory | What each program holds, and a way to quit apps | How much is available, and the apps you opened in the last day. Android tells no app what another one holds, and since Android 14 lets none close another; Force stop on Android's page does |
 | History and undo, hardcore mode | Yes | Yes |
 | Agents | `mctl` and MCP | Over a USB cable, with `adb` |
 | Administrator removals, restore points, rules file, terminal | Yes | No |
@@ -25,6 +28,23 @@ Download `macontrol-android-<version>.apk` from the [releases](https://github.co
 Android has no Trash that every app shares. macontrol keeps its own: a folder named `macontrol Trash` at the top of the storage the item was on. Moving there is a rename, so it takes no time and no space, and Undo puts the item back where it was with its date. The space comes back when you empty it in History.
 
 If you uninstall macontrol, the folder and what is in it stay. Any file manager can open it.
+
+## Copies
+
+Duplicates compares files byte for byte, never by name. One file of a group always stays: the last one can't be ticked. Right before a copy moves, macontrol compares it once more with the one that stays, and leaves it where it is when they differ, when the other one is gone, or when it is in the Trash.
+
+Of several copies, macontrol suggests keeping one that the phone rings with (`Alarms`, `Ringtones`, `Notifications`), then one in the gallery or in Documents, then the older one.
+
+Some apps look for a file in their own folder: a chat shows a photo from there, a game or a music player its own data. If that is the copy you remove, the app can no longer find it.
+
+## Apps that start with the phone
+
+Tried on an emulator with Android 16, with two small test apps:
+
+- After **Force stop** on Android's page for the app, it did not start with the phone. That holds until you open the app again.
+- With its **background usage turned off**, it still started there. Another version of Android, or another phone, may hold it back.
+
+macontrol says which of the two an app is in. Some phone makers hold apps back on their own as well; macontrol can't see that. Messages and reminders from such an app may come late, or only when you open it.
 
 ## What it never moves
 

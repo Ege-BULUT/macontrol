@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Menu bar commands: ⌘1-⌘7 switch sections, ⌘R rescans, ⌘O scans a chosen folder.
+/// Menu bar commands: ⌘1-⌘9 and ⌘0 switch sections, ⌘R rescans, ⌘O scans a chosen folder.
 public struct AppCommands: Commands {
     let model: AppModel
 
@@ -31,8 +31,6 @@ public struct AppCommands: Commands {
 }
 
 extension SidebarItem {
-    /// ⌘1-⌘7, in sidebar order.
-    var shortcut: KeyEquivalent {
-        KeyEquivalent(Character(String(Self.allCases.firstIndex(of: self)! + 1)))
-    }
+    /// ⌘1-⌘9, then ⌘0, in sidebar order.
+    var shortcut: KeyEquivalent { KeyEquivalent(digit) }
 }

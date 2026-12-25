@@ -28,6 +28,10 @@ struct TrashSheet: View {
     var run = RemovalRun()
     /// The sheet's "Frees up to X", which the measured result is compared with. Nil: the rows' sizes.
     var freesUpTo: UInt64?
+    /// The box to tick when some items are in the cloud, and how many are.
+    var cloud: (count: Int, isConfirmed: Binding<Bool>)?
+    /// For work that can take long: a Stop button while it runs.
+    var onStop: (() -> Void)?
     /// "Delete Permanently" after the restore point failed.
     var onGoOnWithoutRestorePoint: () -> Void = {}
     let onConfirm: () -> Void
@@ -68,6 +72,15 @@ struct TrashSheet: View {
             if isPermanent, let restorePoint, report == nil {
                 RestorePointBox(isOn: restorePoint, run: run, isWorking: isWorking)
             }
+            if let cloud, cloud.count > 0, report == nil {
+                Divider()
+                Toggle("Remove \(DiskMapText.itemCount(cloud.count)) from \(Here.cloudDrive) on every device", isOn: cloud.isConfirmed)
+                    .toggleStyle(.checkbox)
+                    .disabled(isWorking)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+            }
             Divider()
             footer.padding(16)
         }
@@ -93,7 +106,8 @@ struct TrashSheet: View {
     }
 
     private func rowViews(_ rows: [TrashSheetRow]) -> some View {
-        ForEach(rows) { row in
+        let outcomes = outcomes
+        return ForEach(rows) { row in
             TrashSheetRowView(
                 row: row, outcome: outcomes[row.url], notMoved: notMoved[row.url], isDone: report != nil, mode: mode,
                 trashOnly: run.trashOnly[row.url], note: report?.notes[row.url]
@@ -139,17 +153,17 @@ struct TrashSheet: View {
             return "Items stay in the Trash and still use their space. Put them back from History until you empty the Trash."
         }
         // Compared with what the deleted rows could free, not the whole sheet: refused items free nothing.
-        let deletedBytes = rows.filter { report.deletedURLs.contains($0.url) }.reduce(0) { $0 + $1.bytes }
-        return PermanentText.result(deletedAny: !report.deletedURLs.isEmpty, freed: run.freed, estimate: min(freesUpTo ?? deletedBytes, deletedBytes))
+        let deleted = report.deletedURLs, deletedBytes = rows.filter { deleted.contains($0.url) }.reduce(0) { $0 + $1.bytes }
+        return PermanentText.result(deletedAny: !deleted.isEmpty, freed: run.freed, estimate: min(freesUpTo ?? deletedBytes, deletedBytes))
     }
 
     @ViewBuilder
     private var headerIcon: some View {
         if let report {
             // Done means every row went where the sheet said: deleted, or to the Trash for trash-only rows.
-            let done = rows.allSatisfy { row in
-                isPermanent && !isTrashOnly(row) ? report.deletedURLs.contains(row.url) : report.removedURLs.contains(row.url)
-            }
+            // Both sets are made from the whole report, so once and not for every row.
+            let deleted = report.deletedURLs, removed = report.removedURLs
+            let done = rows.allSatisfy { row in isPermanent && !isTrashOnly(row) ? deleted.contains(row.url) : removed.contains(row.url) }
             Image(systemName: done ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 .foregroundStyle(done ? .green : .orange)
         } else if isPermanent {
@@ -173,21 +187,43 @@ struct TrashSheet: View {
                         Text(PermanentText.creatingRestorePoint).foregroundStyle(.secondary)
                     }
                     if isWorking { ProgressView().controlSize(.small) }
-                    Button("Cancel", role: .cancel, action: onClose)
-                        .keyboardShortcut(.cancelAction)
-                        .disabled(isWorking)
-                    Button(confirmTitle, role: .destructive, action: onConfirm)
+                    if isWorking, let onStop {
+                        Button("Stop", action: onStop).keyboardShortcut(.cancelAction)
+                    } else {
+                        Button("Cancel", role: .cancel, action: onClose)
+                            .keyboardShortcut(.cancelAction)
+                            .disabled(isWorking)
+                    }
+                    AnswerButton(title: confirmTitle, role: .destructive, action: onConfirm)
                         .buttonStyle(.borderedProminent)
                         .tint(.red)
-                        .disabled(isWorking || rows.isEmpty)
+                        .disabled(isWorking || rows.isEmpty || cloud.map { $0.count > 0 && !$0.isConfirmed.wrappedValue } == true)
                 } else {
-                    Button("Done", action: onClose)
-                        .keyboardShortcut(.defaultAction)
+                    AnswerButton(title: "Done", action: onClose).keyboardShortcut(.defaultAction)
                 }
             }
         }
         .controlSize(.large)
     }
+}
+
+/// Answers a question, or closes a result. It can come up right where the last click was, so for a moment it does nothing:
+/// the second half of a double click would answer what nobody has read.
+struct AnswerButton: View {
+    let title: String
+    var role: ButtonRole?
+    let action: () -> Void
+    @State private var since = MapClock.now
+    @Environment(\.answerWait) private var wait
+
+    var body: some View {
+        Button(title, role: role) { if MapClock.now - since > wait { action() } }
+    }
+}
+
+extension EnvironmentValues {
+    /// How long an answer waits, in seconds. Only tests change it.
+    @Entry var answerWait = 0.4
 }
 
 /// The red strip inside every permanent sheet: the window's banner sits under the sheet (DESIGN-debloat section 1.4).
@@ -241,7 +277,7 @@ struct RestorePointProblem: View {
         // Cancel is the default here: Return must never be the one that deletes (section 1.6).
         Button("Cancel", role: .cancel, action: onCancel)
             .keyboardShortcut(.defaultAction)
-        Button("Delete Permanently", role: .destructive, action: onDelete)
+        AnswerButton(title: "Delete Permanently", role: .destructive, action: onDelete)
             .buttonStyle(.borderedProminent)
             .tint(.red)
     }

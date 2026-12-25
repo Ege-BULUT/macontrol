@@ -61,8 +61,8 @@ fun AppIcon(model: Model, id: String, size: Int) {
 fun AppsScreen(model: Model, isDebloat: Boolean, actions: Actions) = Column(Modifier.fillMaxSize()) {
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(AppSort.SIZE) }
-    Choice(listOf(false, true), isDebloat, { if (it) "Debloat" else "Uninstall" }, Modifier.padding(horizontal = EDGE)) { actions.go(if (it) Page.DEBLOAT else Page.UNINSTALL) }
-    val installed = model.installed ?: return@Column Waiting(model, "Scan to list your apps.")
+    Parts(if (isDebloat) Page.DEBLOAT else Page.UNINSTALL, actions)
+    val installed = model.installed ?: return@Column Scrolling { Waiting(model, "Scan to list your apps.") }
     val all = if (isDebloat) PreinstalledApps.shown(installed) else installed.filter { !it.isSystem && it.id != BuildConfig.APPLICATION_ID }
     val apps = all.filter { query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true) }.let { apps ->
         when (sort) {
@@ -137,6 +137,7 @@ fun AppScreen(model: Model, id: String, actions: Actions) {
                 ShareBar(if (app.size > 0) size.toDouble() / app.size else 0.0)
             }
         }
+        model.starters?.firstOrNull { it.id == id }?.let { StartupCard(it, actions) }
         if (!app.isSystem) Uninstall(model, app, media, left, chosen, { chosen = it }, actions)
         else if (known?.isNeeded == true) Note("Keep this one. Without it the phone stops working properly.", Icons.lock, colors.review, Modifier.padding(horizontal = EDGE))
         else Debloat(app, actions)

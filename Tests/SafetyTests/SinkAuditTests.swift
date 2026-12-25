@@ -51,7 +51,13 @@ import Testing
         Rule(#"(^|[^\w])[fl]?ch(mod|own|flags)(at)?\("#),
         // Windows' own ways to move, delete, change or start something. Only its Safety folder has any.
         Rule("SHFileOperation|IFileOperation|MoveFile|DeleteFile|RemoveDirectory|SetFileInformationByHandle", ["Safety/Windows/"]),
+        // One flag in the registry: whether something starts at sign-in.
+        Rule("RegSetValue|RegSetKeyValue|RegCreateKey|RegDelete|RegRename", ["Cleaner/Windows/RegistryStartup.swift"]),
         Rule("CreateProcess|ShellExecute|WinExec|SetFileAttributes|ReplaceFile|CopyFile"),
+        // An app is asked to quit, as ⌘Q does, and may refuse. Nothing ends a program by force: unsaved work would be lost.
+        Rule("forceTerminate|SIGKILL|TerminateProcess"),
+        // Signal 0 there: it only asks whether the helper is alive.
+        Rule(#"(?:^|\W)kill(pg)?\("#, ["Safety/PrivilegedRouting.swift"]),
         // Whole words, so `.font(.system(size:))` passes.
         Rule(#"(?:^|[^\w.])system\("#),
     ] + [
@@ -117,6 +123,9 @@ import Testing
         ("renameatx_np(from, name, trash, name, UInt32(RENAME_EXCL))", "Safety/PrivilegedExecutor.swift", "Safety/RemovalEngine.swift"),
         ("renamex_np(a, b, UInt32(RENAME_EXCL))", "Safety/TrashBatch.swift", "Uninstaller/Uninstaller.swift"),
         ("rename(a, b)", nil, "Safety/TrashService.swift"),
+        ("RegSetValueExW(key, name, 0, 3, flag, 12)", "Cleaner/Windows/RegistryStartup.swift", "Safety/Windows/RecycleBin.swift"),
+        ("app.forceTerminate()", nil, "MacontrolUI/Memory/OpenApps.swift"),
+        ("kill(pid, SIGTERM)", "Safety/PrivilegedRouting.swift", "MacontrolUI/Memory/OpenApps.swift"),
         ("renameat(fd, a, fd, b)", nil, "Safety/TrashService.swift"),
         ("try FileManager.default.trashItem(at: url, resultingItemURL: nil)", "Safety/TrashService.swift", "Safety/PrivilegedExecutor.swift"),
         ("fchmodat(fd, name, 0o777, 0)", nil, "Safety/RemovalEngine.swift"),

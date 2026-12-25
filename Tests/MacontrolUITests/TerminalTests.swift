@@ -2,7 +2,11 @@ import AgentKit
 import Cleaner
 import Foundation
 @testable import MacontrolUI
+import os
+import Safety
+import ScanEngine
 import Testing
+import TestSupport
 
 /// The terminal screens are drawn into a grid, so these read what a user would see. No terminal is opened.
 @Suite struct TerminalTests {
@@ -22,6 +26,8 @@ import Testing
     @Test(arguments: SidebarItem.allCases)
     func everyScreenDrawsAtEverySize(item: SidebarItem) async {
         let ui = TerminalUI(model: .demo(selection: item))
+        // Its figures come with the first reading.
+        await ui.model.memory.refresh()
         for (columns, rows) in [(72, 18), (80, 24), (120, 36), (220, 60), (20, 5), (1, 1)] {
             frame(ui, columns, rows)
             await ui.layOutMap()
@@ -32,8 +38,8 @@ import Testing
 
     @Test func numbersSwitchScreensAsInTheApp() {
         let ui = TerminalUI(model: .demo())
-        for (index, item) in SidebarItem.allCases.enumerated() {
-            press(ui, "\(index + 1)")
+        for item in SidebarItem.allCases {
+            press(ui, String(item.digit))
             #expect(ui.model.selection == item)
         }
     }
@@ -49,15 +55,289 @@ import Testing
     }
 
     /// Fails if Return confirms, or if the question can be skipped.
-    @Test func movingAlwaysAsksAndReturnIsNotYes() {
+    @Test func movingAlwaysAsksAndReturnIsNotYes() async {
         let ui = TerminalUI(model: .demo(selection: .clean))
         frame(ui)
         press(ui, "m")
         #expect(frame(ui, name: "clean-confirm").contains("to the Trash?"))
         ui.press(.enter)
-        #expect(ui.model.clean.review != nil && ui.model.clean.review?.isWorking == false)
+        // A yes starts a task: give it time to be seen.
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(ui.model.clean.review?.isWorking == false && ui.model.clean.review?.report == nil)
         ui.press(.escape)
         #expect(ui.model.clean.review == nil)
+    }
+
+    /// Fails if a copy or an app goes without a question, or if Return is a yes.
+    @Test(arguments: [(SidebarItem.duplicates, "Move 3 copies to the Trash?"), (.memory, "Quit Browser?")])
+    func removingCopiesAndQuittingAskFirst(item: SidebarItem, question: String) async {
+        let ui = TerminalUI(model: .demo(selection: item))
+        await ui.model.memory.refresh()
+        frame(ui)
+        if item == .memory { press(ui, " ") }
+        press(ui, "m")
+        #expect(frame(ui, name: "\(item.rawValue)-confirm").contains(question))
+        ui.press(.enter)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect((ui.model.duplicates.review?.isWorking ?? ui.model.memory.review?.isWorking) == false)
+        #expect(ui.model.duplicates.review?.report == nil && ui.model.memory.review?.stillOpen == nil)
+        ui.press(.escape)
+        #expect(ui.model.duplicates.review == nil && ui.model.memory.review == nil)
+    }
+
+    /// `backend` moves the copies: three files of the same bytes in a temporary home.
+    private func duplicates(in tmp: TemporaryDirectory, _ backend: @escaping @Sendable (URL) throws -> URL) throws -> TerminalUI {
+        for name in ["a", "b", "c"] { try tmp.file("home/\(name).bin", size: 1_200_000) }
+        let home = tmp.url.appendingPathComponent("home"), demo = AppModel.demo()
+        let trash = TrashService(journalURL: tmp.url.appendingPathComponent("records/journal.jsonl"), backend: TrashBackend(moveToTrash: backend), home: home)
+        let model = DuplicatesModel(engine: ScanEngine(), trash: trash)
+        model.scan(.folder(home))
+        return TerminalUI(model: AppModel(
+            selection: .duplicates, fullDiskAccess: .granted, volume: nil, diskMap: demo.diskMap, clean: demo.clean, uninstall: demo.uninstall, history: demo.history, duplicates: model
+        ))
+    }
+
+    /// Without it: many big files are compared one after the other, and nothing ends it but quitting.
+    /// The limit counts the wait for the main actor too, which all of these tests share: a minute was not enough.
+    @Test(.timeLimit(.minutes(15))) func stopLeavesTheRestWhereItIs() async throws {
+        let tmp = try TemporaryDirectory(), trash = try tmp.directory("Trash")
+        let hasStarted = OSAllocatedUnfairLock(initialState: false), goOn = DispatchSemaphore(value: 0)
+        let ui = try duplicates(in: tmp) { url in
+            hasStarted.withLock { $0 = true }
+            goOn.wait()
+            let place = trash.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.moveItem(at: url, to: place)
+            return place
+        }
+        let model = ui.model.duplicates
+        await model.finishScan()
+        press(ui, "am")
+        // Not before it runs: x is no key then.
+        press(ui, "x")
+        #expect(!frame(ui).contains("Stop"))
+        let work = Task { await model.confirmReview() }
+        while !hasStarted.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(frame(ui).contains("Stop"))
+        press(ui, "x")
+        goOn.signal()
+        goOn.signal()
+        await work.value
+        #expect(model.review?.report?.outcomes.map(\.isTrashed) == [true, false])
+        #expect(model.groups.map(\.files.count) == [2])
+        #expect(!frame(ui).contains("Stop  "))
+    }
+
+    /// Without the switch: ⌘R on a list of copies reads the whole disk and leaves the list as it is.
+    @Test func scanAgainMeansWhatTheScreenShows() async throws {
+        let tmp = try TemporaryDirectory(), ui = try duplicates(in: tmp) { $0 }, model = ui.model
+        await model.duplicates.finishScan()
+        #expect(model.duplicates.groups.count == 1)
+        model.rescan()
+        #expect(model.duplicates.isScanning && !model.isScanning)
+        // While it runs, neither key starts over.
+        press(ui, "rh")
+        #expect(model.duplicates.scope != .home)
+        await model.duplicates.finishScan()
+        try tmp.file("other/a.bin", size: 10)
+        model.choose(tmp.url.appendingPathComponent("other"))
+        await model.duplicates.finishScan()
+        #expect(model.duplicates.groups.isEmpty && model.duplicates.hasScanned && !model.isScanning)
+        model.selection = .memory
+        model.rescan()
+        #expect(!model.isScanning)
+        #expect(await until { model.memory.reading != nil })
+        // A folder for the Disk Map, chosen where nothing of its scan shows.
+        model.choose(tmp.url.appendingPathComponent("other"))
+        #expect(model.isScanning && model.selection == .diskMap)
+        model.stopScan()
+    }
+
+    /// Without it: only the home folder can be compared, and on Windows there is no window with "Choose Folder…".
+    @Test func anotherFolderCanBeTyped() async throws {
+        let tmp = try TemporaryDirectory(), ui = try duplicates(in: tmp) { $0 }, model = ui.model.duplicates
+        await model.finishScan()
+        for name in ["d", "e"] { try tmp.file("rq/\(name).bin", size: 1_300_000) }
+        press(ui, "f" + tmp.url.path + "/rqq")
+        #expect(frame(ui).contains("/rqq▏") && !ui.isDone)
+        ui.press(.enter)
+        #expect(frame(ui).contains("There is no such folder.") && !model.isScanning)
+        ui.press(.backspace)
+        #expect(!frame(ui).contains("There is no such folder."))
+        ui.press(.enter)
+        #expect(model.isScanning && !ui.isFiltering)
+        await model.finishScan()
+        #expect(model.groups.map { $0.files.map(\.url.lastPathComponent).sorted() } == [["d.bin", "e.bin"]])
+        // A file is no folder. What is dropped on a terminal is written for a shell.
+        press(ui, "f")
+        ui.press(.paste("'\(tmp.url.path)/rq/d.bin'"))
+        ui.press(.enter)
+        #expect(ui.folder.hasSuffix("/rq/d.bin") && frame(ui).contains("There is no such folder."))
+        #expect(TerminalUI.unquoted("/My\\ Files\\ \\(1\\) ") == "/My Files (1)")
+        ui.press(.escape)
+        // Escape leaves everything as it was.
+        press(ui, "f/")
+        ui.press(.escape)
+        #expect(!ui.isFiltering && !model.isScanning && model.groups.count == 1)
+    }
+
+    /// Without the prompt: the path that follows "f" is read as keys once the scan is over. "a" ticks all, "m" asks, "y" answers.
+    @Test func aPathTypedWhileItScansIsNoAnswer() async throws {
+        let tmp = try TemporaryDirectory(), ui = try duplicates(in: tmp) { $0 }, model = ui.model.duplicates
+        #expect(model.isScanning)
+        press(ui, "f~/Fa")
+        #expect(frame(ui).contains("Folder: ~/Fa▏"))
+        await model.finishScan()
+        frame(ui)
+        press(ui, "mily")
+        #expect(ui.folder == "~/Family" && model.selection.isEmpty && model.review == nil)
+        // A button beside the prompt would type its letter.
+        let empty = TerminalUI(model: ui.model)
+        ui.model.duplicates.scan(.folder(try tmp.directory("nothing")))
+        await model.finishScan()
+        frame(empty)
+        #expect(empty.targets.contains { $0.id == "message-f" })
+        press(empty, "f")
+        frame(empty)
+        #expect(!empty.targets.contains { $0.id.hasPrefix("message-") })
+    }
+
+    /// Without it: an arrow while the path is typed ends the prompt, and the rest of the path ticks all, asks and answers.
+    @Test(arguments: [TerminalKey.up, .down]) func anArrowLeavesTheTypedFolderOpen(arrow: TerminalKey) async throws {
+        let tmp = try TemporaryDirectory(), ui = try duplicates(in: tmp) { _ in throw CocoaError(.fileWriteNoPermission) }, model = ui.model.duplicates
+        await model.finishScan()
+        frame(ui)
+        press(ui, "f/F")
+        ui.press(arrow)
+        for key in "amily" { frame(ui); press(ui, String(key)) }
+        await Task {}.value
+        #expect(ui.folder == "/Family" && model.selection.isEmpty && model.review == nil)
+    }
+
+    /// Without the look at what was drawn: keys typed ahead, or into a window that shows nothing, tick, ask and answer.
+    @Test func onlyAQuestionThatShowsIsAnswered() async throws {
+        let tmp = try TemporaryDirectory(), ui = try duplicates(in: tmp) { _ in throw CocoaError(.fileWriteNoPermission) }, model = ui.model.duplicates
+        await model.finishScan()
+        frame(ui, 40, 12)
+        press(ui, "am")
+        #expect(model.selection.isEmpty && model.review == nil)
+        frame(ui)
+        press(ui, "amy")
+        await Task {}.value
+        #expect(model.review?.isWorking == false && model.review?.report == nil)
+        frame(ui)
+        frame(ui, 71, 18)
+        press(ui, "y")
+        await Task {}.value
+        #expect(model.review?.isWorking == false && model.review?.report == nil)
+        frame(ui)
+        press(ui, "y")
+        #expect(await until { model.review?.report != nil })
+        frame(ui, 40, 12)
+        press(ui, "q")
+        #expect(ui.isDone)
+    }
+
+    /// Without the wait: the second half of a double click on "Move to Trash" stops the work, or closes its result unread.
+    @Test(arguments: [(80, 24), (120, 36)]) func aDoubleClickOnTheAnswerIsOneAnswer(columns: Int, rows: Int) async throws {
+        let tmp = try TemporaryDirectory(), trash = try tmp.directory("Trash"), goOn = DispatchSemaphore(value: 0)
+        let ui = try duplicates(in: tmp) { url in
+            goOn.wait()
+            let place = trash.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.moveItem(at: url, to: place)
+            return place
+        }
+        let model = ui.model.duplicates
+        await model.finishScan()
+        press(ui, "am")
+        frame(ui, columns, rows)
+        try await Task.sleep(for: .milliseconds(420))
+        let box = try #require(ui.targets.last { $0.id == "confirm" }?.area)
+        ui.press(mouse(.click, box.x + 16, box.y + 1))
+        #expect(await until { model.review?.isWorking == true })
+        frame(ui, columns, rows)
+        let stop = try #require(ui.targets.last { $0.id == "stop" }?.area)
+        #expect(stop.contains(box.x + 16, box.y + 1))
+        ui.press(mouse(.click, box.x + 16, box.y + 1))
+        #expect(model.review?.isStopped == false)
+        goOn.signal()
+        goOn.signal()
+        #expect(await until { model.review?.report != nil })
+        frame(ui, columns, rows)
+        try click(ui, "close")
+        #expect(model.review?.report?.outcomes.map(\.isTrashed) == [true, true])
+        try await Task.sleep(for: .milliseconds(420))
+        try click(ui, "close")
+        #expect(model.review == nil)
+    }
+
+    /// Without it: Esc, another choice, m and y arrive together, as over a slow connection, and y answers a question that was
+    /// never drawn, because the one before it had the same words.
+    @Test func aNewQuestionWithTheSameWordsIsNotAnswered() async throws {
+        let ui = TerminalUI(model: .demo(selection: .duplicates)), model = ui.model.duplicates
+        press(ui, "m")
+        frame(ui)
+        ui.press(.escape)
+        model.keepOnly(model.groups[0].files[2], in: model.groups[0])
+        press(ui, "my")
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(model.review?.report == nil && model.review?.isWorking == false)
+        frame(ui)
+        press(ui, "y")
+        #expect(await until { model.review?.report != nil })
+    }
+
+    /// Without it: every screen asks the kernel about every process, every three seconds.
+    @Test func onlyMemoryReadsTheMemory() async throws {
+        let ui = TerminalUI(model: .demo(selection: .overview))
+        ui.tick()
+        // Whatever the tick started has run up to its first wait once this has.
+        await Task {}.value
+        #expect(!ui.model.memory.isRefreshing && ui.model.memory.reading == nil)
+        ui.show(.memory)
+        ui.tick()
+        #expect(await until { ui.model.memory.reading != nil })
+    }
+
+    /// Without a button that is there from the start: a double click on the box that agrees to a removal from iCloud also confirms
+    /// it, or closes the question, because "Move to Trash" appears right under the pointer.
+    @Test(arguments: [(80, 24), (120, 36)]) func aDoubleClickOnTheCloudBoxIsNoAnswer(columns: Int, rows: Int) async throws {
+        for offset in 0..<8 {
+            let ui = TerminalUI(model: .demo(selection: .duplicates)), model = ui.model.duplicates, cloud = model.groups[0].files[1].url
+            model.support.isInCloud = { $0 == cloud }
+            press(ui, "m")
+            _ = ui.render(columns: columns, rows: rows)
+            try await Task.sleep(for: .milliseconds(420))
+            let box = try #require(ui.targets.last { $0.id == "option" }?.area)
+            for _ in 0..<2 {
+                ui.press(.mouse(TerminalMouse(action: .click, x: box.x + offset, y: box.y)))
+                _ = ui.render(columns: columns, rows: rows)
+            }
+            try await Task.sleep(for: .milliseconds(20))
+            press(ui, "y")
+            #expect(model.review != nil && model.review?.isWorking == false && model.review?.report == nil, "column \(offset)")
+        }
+    }
+
+    private func until(_ isTrue: () -> Bool) async -> Bool {
+        for _ in 0..<200 where !isTrue() { try? await Task.sleep(for: .milliseconds(5)) }
+        return isTrue()
+    }
+
+    /// Fails if Return or a click on a line switches something: off also stops what runs.
+    @Test func onlySpaceAndTheButtonSwitchAStartupItem() async throws {
+        let ui = TerminalUI(model: .demo(selection: .startup)), before = ui.model.startup.items
+        frame(ui)
+        ui.press(.enter)
+        let row = try #require(ui.cursorRow?.id)
+        for action in [TerminalMouse.Action.click, .click, .secondClick] { try click(ui, "row-startup-\(row)", action); frame(ui) }
+        // The row has no box to tick, so its left edge is nothing special.
+        let area = try #require(ui.targets.last { $0.id == "row-startup-\(row)" }?.area)
+        for x in area.x..<(area.x + 4) { ui.press(.mouse(TerminalMouse(action: .click, x: x, y: area.y))); frame(ui) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(ui.model.startup.items == before)
+        press(ui, " ")
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(ui.model.startup.items != before)
     }
 
     /// No key turns hardcore mode on.
@@ -69,11 +349,18 @@ import Testing
         }
     }
 
-    /// Fails if pasted bytes reach `press`: a clipboard could say "m", then "y".
+    /// Fails if pasted bytes reach `press` as keys: a clipboard could say "m", then "y".
     @Test func pastesPressNothing() {
         var reader = TerminalKeyReader()
-        #expect(reader.keys(from: Array("\u{1B}[200~my".utf8)).isEmpty)
-        #expect(reader.keys(from: Array("y\r\u{1B}[201~q".utf8)) == [.character("q")])
+        #expect(reader.keys(from: Array("\u{1B}[200~m".utf8) + [0xC3]).isEmpty)
+        #expect(reader.keys(from: [0xA9] + Array("y\r\u{1B}[201~q".utf8)) == [.paste("méy"), .character("q")])
+        let ui = TerminalUI(model: .demo(selection: .clean)), before = ui.model.clean.selection
+        frame(ui)
+        ui.press(.paste("amyq"))
+        #expect(ui.model.clean.review == nil && ui.model.clean.selection == before && !ui.isDone)
+        press(ui, "/")
+        ui.press(.paste("amy"))
+        #expect(ui.model.clean.query == "amy")
         #expect(reader.keys(from: Array("\u{1B}[A\u{1B}OB\u{1B}é\u{3}".utf8)) == [.up, .down, .escape, .character("é"), .control("c")])
     }
 
@@ -255,6 +542,18 @@ import Testing
         #expect(model.selection == .overview)
         model.open(AgentModel.demo().sessions[0].link)
         #expect(model.selection == .agent)
+    }
+
+    /// Without it: Duplicates names a file by its real path, and a map of a linked folder goes on showing what is gone.
+    @Test func aMovedItemLeavesTheMapOfALinkedFolder() async throws {
+        let tmp = try TemporaryDirectory(), file = try tmp.file("real/sub/a.bin", size: 100_000)
+        try tmp.symlink("link", to: tmp.url.appendingPathComponent("real").path)
+        let map = DiskMapModel(engine: ScanEngine(), trash: nil)
+        await map.scan(tmp.url.appendingPathComponent("link"))
+        let before = try #require(map.tree?.allocatedSize(of: 0))
+        try FileManager.default.removeItem(at: file)
+        map.takeOff([file])
+        #expect(before > 0 && map.tree?.allocatedSize(of: 0) == 0)
     }
 
     @Test func aMovedItemLeavesTheMap() throws {

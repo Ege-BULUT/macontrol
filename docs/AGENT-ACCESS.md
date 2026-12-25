@@ -22,7 +22,9 @@ How programs such as Claude Code and Codex use macontrol, what they can do alone
 
 Everything goes to the Trash and into the journal with the agent's name and reason. Hardcore mode and the administrator helper cannot be reached from `mctl`, `mctl tui` or a plan.
 
-At the moment of the move, `AgentService` looks up the rule and safety level again from the catalog, reads the rules file again, and `Safety` checks each item's identity. What the session file says about an item is never used for that decision. An approval names the revision the person saw; if the plan changed since, nothing moves.
+At the moment of the move, `AgentService` looks up the rule and safety level again from the catalog, reads the rules file again, and `Safety` checks each item's identity. What the session file says about an item is never used for that decision. An approval names the plan the person saw; if its revision or any of its items changed since, nothing moves.
+
+An item can name the file it is a copy of (`--copy-of`, `copyOf` over MCP). `Safety` then compares the two, byte for byte, right before the move, and leaves the item where it is when they differ, or when the other file is gone or in the Trash. A plan that names a missing file as the one that stays is refused, and so is one in the Trash, or in a place that an agent may clean without asking, such as a cache.
 
 `undo` puts back only what a plan moved, never what the person removed themselves.
 
@@ -38,7 +40,7 @@ allow claude-old-versions    # don't ask me about this Review rule
 opencom name#1234 home=~/.opencommunicate-mac bin=/path/to/opencom
 ```
 
-`never` wins over everything, also when a folder in the plan contains the named one. A line macontrol does not understand stops every plan until it is fixed: skipping it could drop a `never`. Clean, Uninstall and the Disk Map are the person's own work and do not read this file.
+`never` wins over everything, also when a folder in the plan contains the named one. A line macontrol does not understand stops every plan until it is fixed: skipping it could drop a `never`. Clean, Uninstall, Duplicates and the Disk Map are the person's own work and do not read this file.
 
 ## Asking on the phone
 

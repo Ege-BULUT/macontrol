@@ -86,7 +86,7 @@ let package = Package(
         .target(
             name: "Cleaner",
             dependencies: ["MacontrolCore", "ScanEngine", "Safety"],
-            exclude: leavingOut("Resources/catalog.json", "ProcessSnapshot+Mac.swift"),
+            exclude: leavingOut("Resources/catalog.json", "MemoryReading+Mac.swift", "ProcessSnapshot+Mac.swift"),
             resources: [.copy(isWindows ? "Windows/catalog-windows.json" : "Resources/catalog.json")]
         ),
         // What agents plan and people approve: shared sessions, the user's rules, what grew (docs/AGENT-ACCESS.md).
@@ -100,7 +100,8 @@ let package = Package(
                 "Agent/AgentScreen.swift", "Clean/CleanReviewSheet.swift", "Clean/CleanRow.swift", "Clean/CleanScreen.swift", "Clean/SearchField.swift",
                 "Clean/TrashSheet.swift", "DiskMap/Cosmos/CosmosChart.swift", "DiskMap/DiscardPileBar.swift", "DiskMap/DiskMapActions.swift",
                 "DiskMap/DiskMapScreen.swift", "DiskMap/InspectorPanel.swift", "DiskMap/ItemList.swift", "DiskMap/MapCanvas.swift", "DiskMap/MapChart.swift",
-                "DiskMap/MapFlightView.swift", "DiskMap/MapHeader.swift", "DiskMap/ReviewSheet.swift", "History/HistoryScreen.swift",
+                "DiskMap/MapFlightView.swift", "DiskMap/MapHeader.swift", "DiskMap/ReviewSheet.swift", "Duplicates/DuplicatesScreen.swift", "History/HistoryScreen.swift",
+                "Memory/MemoryScreen.swift", "Memory/OpenApps.swift", "Startup/StartupScreen.swift",
                 "Onboarding/OnboardingBanner.swift", "Onboarding/OnboardingSheet.swift", "Overview/OverviewCards.swift", "Overview/OverviewScreen.swift",
                 "Shell/AppCommands.swift", "Shell/AppIconView.swift", "Shell/HardcoreViews.swift", "Shell/RootView.swift", "Shell/ScanToolbar.swift",
                 "Shell/SettingsView.swift", "Shell/Theme.swift", "Snapshot",

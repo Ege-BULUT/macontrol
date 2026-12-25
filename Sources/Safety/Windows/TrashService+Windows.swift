@@ -42,7 +42,7 @@ public actor TrashService {
         defer { try? journal.close() }
         let policy = ProtectionPolicy(home: home, journal: journalURL)
         var journalError: String?
-        let outcomes = items.map { item -> TrashOutcome in
+        func move(_ item: TrashItem) -> TrashOutcome {
             // Nothing more moves without a record.
             if let journalError { return .failed(item.url, message: journalError) }
             let open: WindowsFile, path: String
@@ -55,6 +55,12 @@ public actor TrashService {
             }
             if let reason = policy.refusal(open, cloudConfirmed: cloudConfirmed) { return .refused(item.url, reason) }
             if let expected = item.expectedIdentity, expected != open.identity { return .refused(item.url, .identityChanged) }
+            if let copy = item.requiresCopy {
+                guard let stays = try? WindowsFile(copy.path).path(), !TrashItem.isInTrash(stays),
+                      FileBytes.areCopies(URL(fileURLWithPath: path), URL(fileURLWithPath: stays), identity: open.identity) else {
+                    return Task.isCancelled ? .stopped(item) : .noCopyLeft(item, copy)
+                }
+            }
             let trashed: String
             do {
                 let size = item.allocated > 0 ? item.allocated : open.size
@@ -75,7 +81,24 @@ public actor TrashService {
             }
             return .trashed(original: item.url, trashedTo: URL(fileURLWithPath: trashed))
         }
-        return TrashReport(batch: batch, outcomes: outcomes)
+        var outcomes: [Int: TrashOutcome] = [:]
+        for index in items.indices where items[index].requiresCopy == nil { outcomes[index] = move(items[index]) }
+        // Last, so a copy stays when the batch took the file that was to stay. The lock is held until it has moved: without
+        // it, a second macontrol that keeps this file and takes the other one compares them while both are still there.
+        let turn = journalURL.deletingLastPathComponent().appendingPathComponent("copies.lock")
+        // It waits ten seconds, and once: the others would wait as long.
+        var isTurnMissed = false
+        for index in items.indices where items[index].requiresCopy != nil {
+            guard !Task.isCancelled else { outcomes[index] = .stopped(items[index]); continue }
+            guard !isTurnMissed, let lock = try? FileLock(turn) else {
+                isTurnMissed = true
+                outcomes[index] = Task.isCancelled ? .stopped(items[index]) : .noTurn(items[index])
+                continue
+            }
+            outcomes[index] = move(items[index])
+            withExtendedLifetime(lock) {}
+        }
+        return TrashReport(batch: batch, outcomes: items.indices.compactMap { outcomes[$0] })
     }
 
     static let inUse = "Something in it is open in another program. Close that program and try again."

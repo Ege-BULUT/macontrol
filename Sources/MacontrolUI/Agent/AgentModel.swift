@@ -97,12 +97,12 @@ public final class AgentModel {
 
     /// Moves the ticked items to the Trash, if the plan is still the one on screen (`seen`, for a confirmation that
     /// opened earlier).
-    func approve(seen: Int? = nil) async {
+    func approve(seen: AgentSession? = nil) async {
         guard canDecide, let session = current, !session.chosen.isEmpty, let service else { return }
         isWorking = true
         problem = nil
         do {
-            let done = try await service.apply(session.id, by: .person(revision: seen ?? session.revision))
+            let done = try await service.apply(session.id, by: .person(seen: seen ?? session))
             show(done)
             onMoved(done.items.filter { $0.status == .inTrash }.map(\.url))
         } catch {
@@ -115,7 +115,7 @@ public final class AgentModel {
     func decline() {
         guard canDecide, let session = current, let service else { return }
         do {
-            show(try service.decline(session.id, revision: session.revision))
+            show(try service.decline(session.id, seen: session))
             problem = nil
         } catch {
             problem = error.localizedDescription

@@ -43,11 +43,11 @@ public final class WindowsFile {
     public let size: UInt64
 
     /// Opens what is at `path` itself, a link included, unless `followingLinks`. Nothing is locked: every kind of
-    /// sharing stays allowed, and files kept online only are not downloaded.
-    public init(_ path: String, access: UInt32 = WindowsFile.readAttributes, followingLinks: Bool = false) throws {
+    /// `sharing` stays allowed (read 1, write 2, delete 4), and files kept online only are not downloaded.
+    public init(_ path: String, access: UInt32 = WindowsFile.readAttributes, sharing: UInt32 = 0x7, followingLinks: Bool = false) throws {
         // Folders need backup semantics; the other two are "the link itself" and "do not fetch from the cloud".
         let flags: UInt32 = 0x0200_0000 | 0x0010_0000 | (followingLinks ? 0 : 0x0020_0000)
-        let opened = path.windowsPath.withCString(encodedAs: UTF16.self) { CreateFileW($0, access, 0x7, nil, 3, flags, nil) }
+        let opened = path.windowsPath.withCString(encodedAs: UTF16.self) { CreateFileW($0, access, sharing, nil, 3, flags, nil) }
         guard let opened, opened != INVALID_HANDLE_VALUE else { throw WindowsError() }
         var information = BY_HANDLE_FILE_INFORMATION()
         guard GetFileInformationByHandle(opened, &information) else {
@@ -89,6 +89,29 @@ public final class WindowsFile {
         }
         return (UInt64(max(0, standard[0])), Date(windowsTicks: max(basic[0], basic[2], basic[3])))
     }
+
+    /// The names of its streams: `::$DATA` is the file as everyone knows it. Nil when Windows did not say. Asked through this
+    /// handle, because opening the file again could fail on how it is open now.
+    public func streams() -> [String]? {
+        var buffer = [UInt64](repeating: 0, count: 8192)
+        guard GetFileInformationByHandleEx(handle, FileStreamInfo, &buffer, UInt32(buffer.count * 8)) else {
+            // Nothing to list, and a disk that knows no streams.
+            return [38, 87].contains(GetLastError()) ? [] : nil
+        }
+        return buffer.withUnsafeBytes { bytes in
+            var names: [String] = [], start = 0
+            while true {
+                // FILE_STREAM_INFO: how far the next one is, the length of the name in bytes, two sizes, the name.
+                let next = Int(bytes.load(fromByteOffset: start, as: UInt32.self)), length = Int(bytes.load(fromByteOffset: start + 4, as: UInt32.self))
+                guard start + 24 + length <= bytes.count else { return nil }
+                names.append(UnsafeRawBufferPointer(rebasing: bytes[(start + 24)..<(start + 24 + length)]).withMemoryRebound(to: UInt16.self) {
+                    String(decoding: $0, as: UTF16.self)
+                })
+                guard next > 0 else { return names }
+                start += next
+            }
+        }
+    }
 }
 
 extension Date {
@@ -107,18 +130,30 @@ extension String {
     }
 }
 
+/// Held until it goes: no other process has `file` meanwhile. Waits its turn for ten seconds.
+public final class FileLock {
+    private let handle: HANDLE
+
+    public init(_ file: URL) throws {
+        for _ in 0..<1000 {
+            // Read and write, shared with nobody, made if missing.
+            let opened = file.path.windowsPath.withCString(encodedAs: UTF16.self) { CreateFileW($0, 0xC000_0000, 0, nil, 4, 0x80, nil) }
+            if let opened, opened != INVALID_HANDLE_VALUE {
+                handle = opened
+                return
+            }
+            let error = WindowsError()
+            guard error.isInUse else { throw error }
+            Sleep(10)
+        }
+        throw WindowsError(code: 32)
+    }
+
+    deinit { CloseHandle(handle) }
+}
+
 /// Runs `work` while no other process holds `file`, waiting for its turn.
 public func withFileLock<T>(_ file: URL, _ work: () throws -> T) throws -> T {
-    var handle: HANDLE?
-    for _ in 0..<1000 {
-        // Read and write, shared with nobody, made if missing.
-        handle = file.path.windowsPath.withCString(encodedAs: UTF16.self) { CreateFileW($0, 0xC000_0000, 0, nil, 4, 0x80, nil) }
-        if handle != INVALID_HANDLE_VALUE { break }
-        let error = WindowsError()
-        guard error.isInUse else { throw error }
-        Sleep(10)
-    }
-    guard let handle, handle != INVALID_HANDLE_VALUE else { throw WindowsError(code: 32) }
-    defer { CloseHandle(handle) }
-    return try work()
+    let lock = try FileLock(file)
+    return try withExtendedLifetime(lock, work)
 }

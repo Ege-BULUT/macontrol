@@ -33,6 +33,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -52,12 +54,20 @@ import dev.macontrol.Model
 import dev.macontrol.agent.Plan
 import dev.macontrol.map.MapStyle
 
-enum class Page(val title: String) { OVERVIEW("Overview"), MAP("Disk Map"), CLEAN("Clean"), UNINSTALL("Apps"), DEBLOAT("Apps"), HISTORY("History"), AGENT("Agent") }
+/** `part` is its name among the pages that share a tab. */
+enum class Page(val title: String, val part: String = title) {
+    OVERVIEW("Overview"), MAP("Disk Map"), CLEAN("Clean", "Junk"), DUPLICATES("Clean", "Duplicates"), UNINSTALL("Apps", "Uninstall"), DEBLOAT("Apps", "Debloat"), STARTUP("Apps", "Startup"),
+    MEMORY("Apps", "Memory"), HISTORY("History"), AGENT("Agent"),
+}
 
 private enum class Tab(val title: String, val icon: ImageVector, val pages: Set<Page>) {
-    OVERVIEW("Overview", Icons.storage, setOf(Page.OVERVIEW, Page.AGENT)), MAP("Disk Map", Icons.map, setOf(Page.MAP)), CLEAN("Clean", Icons.clean, setOf(Page.CLEAN)),
-    APPS("Apps", Icons.apps, setOf(Page.UNINSTALL, Page.DEBLOAT)), HISTORY("History", Icons.history, setOf(Page.HISTORY)),
+    OVERVIEW("Overview", Icons.storage, setOf(Page.OVERVIEW, Page.AGENT)), MAP("Disk Map", Icons.map, setOf(Page.MAP)), CLEAN("Clean", Icons.clean, setOf(Page.CLEAN, Page.DUPLICATES)),
+    APPS("Apps", Icons.apps, setOf(Page.UNINSTALL, Page.DEBLOAT, Page.STARTUP, Page.MEMORY)), HISTORY("History", Icons.history, setOf(Page.HISTORY)),
 }
+
+/** The pages of one tab, side by side above each of them. */
+@Composable
+fun Parts(page: Page, actions: Actions) = Choice(Tab.entries.first { page in it.pages }.pages.toList(), page, { it.part }, Modifier.padding(horizontal = EDGE), actions.go)
 
 /** What the screens can ask for besides changing the model. */
 class Actions(private val model: Model, private val activity: MainActivity, val go: (Page) -> Unit, val showApp: (String?) -> Unit) {
@@ -78,6 +88,10 @@ fun Root(model: Model, activity: MainActivity) = MacontrolTheme {
     // A new scan numbers its files anew, so nothing the map knew of the last one may stay.
     val map = remember(model.tree) { MapState(MapStyle.entries.getOrElse(settings.getInt("map", 0)) { MapStyle.SUNBURST }) }
     LaunchedEffect(map.style) { settings.edit().putInt("map", map.style.ordinal).apply() }
+    // Reading many large files takes minutes, and a phone that falls asleep over it stops the app.
+    val view = LocalView.current
+    val isBusy = model.comparing != null || model.isEmptying || model.removal?.isWorking == true
+    SideEffect { view.keepScreenOn = isBusy }
     val actions = remember { Actions(model, activity, { page = it; app = null }, { id -> app = id; if (id != null && page !in Tab.APPS.pages) page = Page.UNINSTALL }) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.window)) {
@@ -100,7 +114,9 @@ fun Root(model: Model, activity: MainActivity) = MacontrolTheme {
             Column(Modifier.weight(1f)) {
                 val sides = if (isWide) WindowInsetsSides.Vertical + WindowInsetsSides.End else WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                 Column(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(sides))) {
-                    TopBar(model, if (app != null) "App" else page.title, if (app != null) ({ app = null }) else if (page == Page.AGENT) ({ page = Page.OVERVIEW }) else null) { isAsking = true }
+                    // Startup and Memory show nothing from the scan. A new one would only take the list of copies away.
+                    val again = if (page == Page.STARTUP || page == Page.MEMORY) model::refresh else model::scan
+                    TopBar(model, if (app != null) "App" else page.title, again, if (app != null) ({ app = null }) else if (page == Page.AGENT) ({ page = Page.OVERVIEW }) else null) { isAsking = true }
                     if (model.isHardcore) HardcoreBanner { model.isHardcore = false }
                     Box(Modifier.weight(1f)) {
                         val id = app
@@ -108,6 +124,9 @@ fun Root(model: Model, activity: MainActivity) = MacontrolTheme {
                             Page.OVERVIEW -> OverviewScreen(model, map, actions)
                             Page.MAP -> MapScreen(model, map, actions, isWide)
                             Page.CLEAN -> CleanScreen(model, map, actions)
+                            Page.DUPLICATES -> CopiesScreen(model, actions)
+                            Page.STARTUP -> StartupScreen(model, actions)
+                            Page.MEMORY -> MemoryScreen(model, actions)
                             Page.UNINSTALL, Page.DEBLOAT -> AppsScreen(model, page == Page.DEBLOAT, actions)
                             Page.HISTORY -> HistoryScreen(model)
                             Page.AGENT -> AgentScreen(model)
@@ -125,7 +144,7 @@ fun Root(model: Model, activity: MainActivity) = MacontrolTheme {
             }
         }
         model.removal?.let { RemovalSheet(model, it) }
-        if (isAsking) HardcoreQuestion({ isAsking = false }) { model.isHardcore = true; isAsking = false }
+        if (isAsking) HardcoreQuestion({ isAsking = false }) { if (isAsking) model.isHardcore = true; isAsking = false }
     }
 }
 
@@ -138,12 +157,12 @@ private fun TabIcon(tab: Tab, model: Model) =
 private fun TabName(tab: Tab) = Text(tab.title, fontSize = with(LocalDensity.current) { (12.dp * fontScale.coerceAtMost(1.1f)).toSp() }, maxLines = 1, softWrap = false)
 
 @Composable
-private fun TopBar(model: Model, title: String, back: (() -> Unit)?, ask: () -> Unit) = Row(
+private fun TopBar(model: Model, title: String, again: () -> Unit, back: (() -> Unit)?, ask: () -> Unit) = Row(
     Modifier.fillMaxWidth().padding(start = if (back != null) 4.dp else EDGE, end = 4.dp).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     if (back != null) ToolButton(Icons.back, "Back", onClick = back)
     Text(title, Modifier.weight(1f).semantics { heading() }, colors.text, style = Type.title)
-    ToolButton(Icons.again, "Scan again", isEnabled = model.progress == null) { model.scan() }
+    ToolButton(Icons.again, "Scan again", isEnabled = model.progress == null, onClick = again)
     Box(Modifier.semantics { stateDescription = if (model.isHardcore) "On, deletions are permanent" else "Off, deletions go to the Trash" }) {
         ToolButton(if (model.isHardcore) Icons.flameOn else Icons.flame, "Hardcore mode", if (model.isHardcore) colors.dangerText else colors.quiet) { if (model.isHardcore) model.isHardcore = false else ask() }
     }
@@ -163,13 +182,13 @@ private fun HardcoreQuestion(cancel: () -> Unit, turnOn: () -> Unit) = AlertDial
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
             Text("macontrol will delete permanently instead of moving to the Trash.", color = colors.text, style = Type.body)
             for (line in listOf(
-                "Nothing goes to the Trash, and History can't put anything back.", "It stays on for Clean, Uninstall and Disk Map until you turn it off or macontrol closes. An agent's plans still go to the Trash.",
+                "Nothing goes to the Trash, and History can't put anything back.", "It stays on for Clean, Duplicates, Uninstall and Disk Map until you turn it off or macontrol closes. An agent's plans still go to the Trash.",
                 "macontrol still never deletes the phone's own folders (DCIM, Download, Android…) or anything that changed since the scan. Files you pick inside them are deleted for good.",
             )) Text("•  $line", color = colors.quiet, style = Type.body)
             Text("Back up your photos first. A mistake here can't be fixed from inside macontrol.", color = colors.text, style = Type.strong)
         }
     },
-    dismissButton = { SideButton("Cancel", onClick = cancel) }, confirmButton = { MainButton("Turn On", isDanger = true, onClick = turnOn) },
+    dismissButton = { SideButton("Cancel", onClick = cancel) }, confirmButton = { MainButton("Turn On", isDanger = true, onClick = onceSeen(turnOn)) },
 )
 
 /** The first screen until the app may see the phone's files. */

@@ -27,6 +27,15 @@ import WinSDK
         #expect(!found.contains { $0.contains("History") })
     }
 
+    /// Hangs if the way up from the file that stays does not end at the drive. Without that way: an agent could name a file in
+    /// a cache as the one that stays, and empty the cache next.
+    @Test func aPlanNamesTheFileThatStays() async throws {
+        let box = try Sandbox(), service = try box.service()
+        let copy = try box.file("Pictures/a.bin"), kept = try box.file("Pictures/b.bin"), inCache = try box.file("AppData/Local/npm-cache/_cacache/content/a")
+        #expect(try await service.items(for: [.init(url: copy, reason: nil, copyOf: kept)]).first?.copyOf == kept.path)
+        await #expect(throws: AgentError.self) { try await service.items(for: [.init(url: copy, reason: nil, copyOf: inCache)]) }
+    }
+
     @Test func rulesUnderstandDriveLetters() throws {
         let home = URL(fileURLWithPath: "C:/Users/me")
         // Notepad ends lines with both characters.
@@ -73,11 +82,12 @@ import WinSDK
         try box.file("Projects/app/node_modules/x/index.js", size: 90_000)
         let ui = TerminalUI(model: .terminal(service: try box.service()))
         await ui.model.diskMap.scan(box.home)
-        #expect(SidebarItem.allCases.count == 5)
+        #expect(SidebarItem.allCases.count == 8)
         for (index, screen) in SidebarItem.allCases.enumerated() {
             ui.press(.character(Character(String(index + 1))))
             #expect(ui.model.selection == screen)
-            for size in [(120, 36), (72, 18), (30, 8)] {
+            // The smallest first: a window too small to show anything takes no key but `q`.
+            for size in [(30, 8), (120, 36), (72, 18)] {
                 ui.tick()
                 _ = ui.render(columns: size.0, rows: size.1)
                 await ui.layOutMap()
