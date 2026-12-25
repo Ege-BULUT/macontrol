@@ -201,6 +201,18 @@ import TestSupport
         #expect(!empty.targets.contains { $0.id.hasPrefix("message-") })
     }
 
+    /// Without it: an arrow while the path is typed ends the prompt, and the rest of the path ticks all, asks and answers.
+    @Test(arguments: [TerminalKey.up, .down]) func anArrowLeavesTheTypedFolderOpen(arrow: TerminalKey) async throws {
+        let tmp = try TemporaryDirectory(), ui = try duplicates(in: tmp) { _ in throw CocoaError(.fileWriteNoPermission) }, model = ui.model.duplicates
+        await model.finishScan()
+        frame(ui)
+        press(ui, "f/F")
+        ui.press(arrow)
+        for key in "amily" { frame(ui); press(ui, String(key)) }
+        await Task {}.value
+        #expect(ui.folder == "/Family" && model.selection.isEmpty && model.review == nil)
+    }
+
     /// Without the look at what was drawn: keys typed ahead, or into a window that shows nothing, tick, ask and answer.
     @Test func onlyAQuestionThatShowsIsAnswered() async throws {
         let tmp = try TemporaryDirectory(), ui = try duplicates(in: tmp) { _ in throw CocoaError(.fileWriteNoPermission) }, model = ui.model.duplicates
@@ -530,6 +542,18 @@ import TestSupport
         #expect(model.selection == .overview)
         model.open(AgentModel.demo().sessions[0].link)
         #expect(model.selection == .agent)
+    }
+
+    /// Without it: Duplicates names a file by its real path, and a map of a linked folder goes on showing what is gone.
+    @Test func aMovedItemLeavesTheMapOfALinkedFolder() async throws {
+        let tmp = try TemporaryDirectory(), file = try tmp.file("real/sub/a.bin", size: 100_000)
+        try tmp.symlink("link", to: tmp.url.appendingPathComponent("real").path)
+        let map = DiskMapModel(engine: ScanEngine(), trash: nil)
+        await map.scan(tmp.url.appendingPathComponent("link"))
+        let before = try #require(map.tree?.allocatedSize(of: 0))
+        try FileManager.default.removeItem(at: file)
+        map.takeOff([file])
+        #expect(before > 0 && map.tree?.allocatedSize(of: 0) == 0)
     }
 
     @Test func aMovedItemLeavesTheMap() throws {

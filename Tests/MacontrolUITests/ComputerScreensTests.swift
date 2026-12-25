@@ -212,6 +212,25 @@ import TestSupport
         #expect(model.review?.report?.deletedURLs.count == 2)
     }
 
+    /// Without it: a file that someone else deleted stays in the list as the one to keep, and every try is refused again. And
+    /// with it gone, the two that are left are both ticked: neither would be the one that stays.
+    @Test func aFileThatIsGoneLeavesTheList() async throws {
+        let tmp = try TemporaryDirectory()
+        for name in ["a", "b", "c", "other", "other 2"] { try tmp.file("\(name).bin", size: name.hasPrefix("other") ? 1_400_000 : 1_300_000) }
+        let trash = TrashService(journalURL: tmp.url.appendingPathComponent("journal.jsonl"), backend: TrashBackend { _ in throw CocoaError(.fileWriteNoPermission) }, home: tmp.url)
+        let model = DuplicatesModel(engine: ScanEngine(), trash: trash)
+        model.scan(.folder(tmp.url))
+        await model.finishScan()
+        let group = try #require(model.groups.first { $0.files.count == 3 })
+        model.keepOnly(group.files[0], in: group)
+        model.beginReview()
+        try FileManager.default.removeItem(at: group.files[0].url)
+        await model.confirmReview()
+        #expect(model.review?.report?.outcomes.allSatisfy { !$0.leftItsPlace } == true)
+        #expect(model.groups.count == 2 && model.groups.first { $0.size == group.size }?.files == Array(group.files.dropFirst()))
+        #expect(model.selection == [group.files[2].url])
+    }
+
     /// Without the word: "No copies" about a folder nobody could look into.
     @Test func whatCouldNotBeReadChangesTheHeadline() async throws {
         let tmp = try TemporaryDirectory(), closed = try tmp.directory("closed"), model = DuplicatesModel(engine: ScanEngine(), trash: nil)

@@ -1,8 +1,12 @@
+import AgentKit
 import AppKit
+import Cleaner
 import MacontrolCore
 @testable import MacontrolUI
+import Safety
 import SwiftUI
 import Testing
+import TestSupport
 import Uninstaller
 
 /// The locked panel and the expert guide sheet, read through the accessibility tree of a headless window
@@ -157,6 +161,41 @@ import Uninstaller
                 try data.write(to: folder.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png"))
             }
         }
+    }
+}
+
+@Suite(.serialized) @MainActor struct PlanButtonTests {
+    /// Without the wait: a plan that a link opens puts "Move to Trash" under a click that was meant for the screen before it.
+    @Test func aPlanThatJustOpenedIsNotApproved() async throws {
+        let tmp = try TemporaryDirectory(), file = try tmp.file("home/work/notes.txt", size: 5000), root = tmp.url, home = root.appendingPathComponent("home")
+        try tmp.directory("Trash")
+        let trash = TrashBackend { url in
+            guard url.path.hasPrefix(root.path + "/") else { throw CocoaError(.fileWriteNoPermission) }
+            let place = root.appendingPathComponent("Trash/" + url.lastPathComponent)
+            try FileManager.default.moveItem(at: url, to: place)
+            return place
+        }
+        let service = AgentService(
+            store: SessionStore(folder: root.appendingPathComponent("sessions")),
+            cleaner: Cleaner(catalog: CleanupCatalog(version: 1, rules: []), home: home, processes: { _ in ProcessSnapshot(apps: [], openFiles: []) }),
+            trash: TrashService(journalURL: root.appendingPathComponent("records/journal.jsonl"), backend: trash, home: home),
+            rulesURL: root.appendingPathComponent("rules.txt"), home: home, refusal: { ProtectedPaths.refusal(for: $0, home: home) }, volume: { nil }
+        )
+        let plan = try service.create(title: "Test", agent: "Tester", items: try await service.items(for: [.init(url: file, reason: "old")]))
+        try service.store.update(plan.id) { $0.items[0].checked = true }
+        let model = AgentModel(service: service)
+        model.open(plan.id)
+        // The wait is given, so that a slow computer changes nothing here.
+        for (wait, isApproved) in [(3600.0, false), (-1, true)] {
+            let host = Host(AgentScreen(model: model) { _, _ in }.environment(\.answerWait, wait), size: CGSize(width: 900, height: 600))
+            defer { host.close() }
+            #expect(host.press(role: .button, "Move to Trash"))
+            // What the press started has run up to its first wait once this has.
+            await Task {}.value
+            #expect((model.isWorking || model.current?.isDecided == true) == isApproved)
+        }
+        while model.isWorking { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 }
 

@@ -206,9 +206,16 @@ public final class DuplicatesModel {
             return await work.value
         }
         let gone = Set(report.outcomes.filter(\.leftItsPlace).map(\.url))
-        selection.subtract(gone)
-        for index in groups.indices { groups[index].files.removeAll { gone.contains($0.url) } }
+        // Also what someone else took away meanwhile, most of all the file that was to stay: with it in the list, the next
+        // try is refused for the same reason.
+        let away = await Task.detached {
+            Set(pending.items.filter { !gone.contains($0.url) }.flatMap { [$0.url, $0.requiresCopy].compactMap(\.self) }.filter { FileIdentity(url: $0) == nil })
+        }.value
+        for index in groups.indices { groups[index].files.removeAll { gone.contains($0.url) || away.contains($0.url) } }
         groups.removeAll { $0.files.count < 2 }
+        selection.formIntersection(groups.flatMap { $0.files.map(\.url) })
+        // One stays, also where the one that was to is gone.
+        for group in groups where group.files.allSatisfy(isChecked) { selection.remove(group.files[0].url) }
         onMoved(Array(gone))
         review.ifStill(pending.id) {
             $0.run.freed = freed

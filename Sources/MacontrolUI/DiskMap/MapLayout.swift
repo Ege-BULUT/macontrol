@@ -176,9 +176,10 @@ extension ScanTree {
 
     /// The node at `url`, found by name from the scan root; nil when the scan did not see it.
     nonisolated func node(at url: URL) -> Int? {
-        let root = rootURL.standardizedFileURL.pathComponents
         let components = url.standardizedFileURL.pathComponents
-        guard components.starts(with: root) else { return nil }
+        // The map can be of a link, `~/Dropbox`, and `url` the real path of something in it.
+        guard let root = [{ self.rootURL.standardizedFileURL }, { self.rootURL.resolvingSymlinksInPath() }].lazy.map({ $0().pathComponents })
+            .first(where: { components.starts(with: $0) }) else { return nil }
         var node = Self.root
         for name in components.dropFirst(root.count) {
             guard let child = children(of: node).first(where: { self.name(of: $0) == name }) else { return nil }

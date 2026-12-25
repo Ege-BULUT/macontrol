@@ -102,7 +102,9 @@ private struct PlanView: View {
             if !session.isDecided, !session.items.isEmpty {
                 Button("Decline") { model.decline() }.disabled(!model.canDecide)
                 // No Return shortcut: the plan opened by itself, and a stray key must not approve it.
-                Button("Move to Trash") { Task { await model.approve() } }
+                // It can come up under a click that was meant for another screen's button, too.
+                AnswerButton(title: "Move to Trash") { Task { await model.approve() } }
+                    .id(session.id)
                     .buttonStyle(.borderedProminent)
                     .disabled(!model.canDecide || session.chosen.isEmpty)
             }

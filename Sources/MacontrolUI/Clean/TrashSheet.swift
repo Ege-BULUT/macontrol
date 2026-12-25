@@ -214,10 +214,16 @@ struct AnswerButton: View {
     var role: ButtonRole?
     let action: () -> Void
     @State private var since = MapClock.now
+    @Environment(\.answerWait) private var wait
 
     var body: some View {
-        Button(title, role: role) { if MapClock.now - since > 0.4 { action() } }
+        Button(title, role: role) { if MapClock.now - since > wait { action() } }
     }
+}
+
+extension EnvironmentValues {
+    /// How long an answer waits, in seconds. Only tests change it.
+    @Entry var answerWait = 0.4
 }
 
 /// The red strip inside every permanent sheet: the window's banner sits under the sheet (DESIGN-debloat section 1.4).

@@ -292,7 +292,8 @@ final class TerminalUI {
         case .backspace: edit { if !$0.isEmpty { $0.removeLast() } }
         case .escape: edit { $0 = "" }; isFiltering = false
         case .enter where model.selection == .duplicates: compareTypedFolder()
-        case .enter, .up, .down: isFiltering = false
+        // The rest of a typed path must not become keys.
+        case .enter, .up, .down: isFiltering = model.selection == .duplicates
         default: break
         }
     }

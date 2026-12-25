@@ -26,6 +26,7 @@ Three new sections on every system: Duplicates, Startup and Memory. The Mac and 
 - Clean, after a permanent deletion: the note on space that snapshots still hold went away while the result was still open.
 - Undo works on disks with ExFAT or FAT, such as most USB sticks. It used to fail there and leave the files in that disk's Trash.
 - An approval of a plan counts for exactly the items on the screen. A program that changed the plan's file without raising its revision could get another item approved.
+- A plan that opened by itself put its "Move to Trash" where Clean has its own button, so a click meant for Clean could approve it unread. The button now waits a moment for each plan.
 - A plan that takes longer than ten minutes to carry out is no longer taken for an abandoned one, which a second approval could start again.
 
 ### How it was tested
