@@ -268,7 +268,7 @@ public struct AgentService: Sendable {
             // An item without an identity could be anything by now.
             guard let identity = item.identity else { held[item.path] = "It was never checked"; continue }
             if let reason = found?.skipReason { held[item.path] = reason; continue }
-            if let copy = item.copyOf, loose.contains(copy) { held[item.path] = "\(copy), which was to stay, lies where a cleanup can take it"; continue }
+            if let copy = item.copyOf, loose.contains(URL(fileURLWithPath: copy).path) { held[item.path] = "\(copy), which was to stay, lies where a cleanup can take it"; continue }
             let verdict = rules.verdict(path: item.path, rule: found?.rule.id, safety: found?.rule.safety ?? .review, caution: found?.caution)
             switch verdict {
             case .never(let reason): held[item.path] = reason

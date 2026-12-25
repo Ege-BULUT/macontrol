@@ -151,6 +151,19 @@ import TestSupport
         #expect(FileManager.default.fileExists(atPath: extra.path))
     }
 
+    /// Without the end of the wait: History and Undo hang behind another macontrol that never lets go. Without "once": each file
+    /// waits ten seconds more. And when the turn does not come, moving anyway can take the last copy.
+    @Test func whoGetsNoTurnMovesNothing() async throws {
+        let kept = try file("a.pdf"), extra = [try file("a copy.pdf"), try file("a copy 2.pdf")], items = extra.map { item($0, copyOf: kept) }
+        try FileManager.default.createDirectory(at: fixture.journal.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let other = open(fixture.journal.path, O_RDWR | O_CREAT, 0o600)
+        defer { close(other) }
+        try #require(flock(other, LOCK_EX) == 0)
+        let start = ContinuousClock.now, report = await fixture.service().moveToTrash(items)
+        #expect(report.outcomes == items.map(TrashOutcome.noTurn) && ContinuousClock.now - start < .seconds(19))
+        #expect(extra.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+    }
+
     /// ExFAT and FAT have no rename that refuses to replace: without the second way, what came from a USB disk can't go back.
     @Test(arguments: ["ExFAT", "MS-DOS FAT32"]) func undoWorksOnAUSBDisk(fileSystem: String) async throws {
         let disk = try fixture.attachDiskImage(fileSystem, at: "usb", megabytes: 60), service = fixture.service()

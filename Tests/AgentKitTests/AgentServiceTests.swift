@@ -379,9 +379,11 @@ struct AgentFixture {
         await #expect(throws: AgentError.self) { try await fixture.service.items(for: [.init(url: copy, reason: nil, copyOf: inCache)]) }
         // The rules can change after the plan was made, and anyone can write its file.
         var item = try await fixture.service.items(for: [.init(url: copy, reason: nil)])[0]
-        (item.copyOf, item.checked) = (inCache.path, true)
-        let plan = try fixture.service.create(title: "T", agent: "A", items: [item]), done = try await fixture.service.apply(plan.id, by: .person(seen: plan))
-        #expect(done.items[0].status == .notMoved && done.items[0].message?.contains("which was to stay") == true && fixture.exists("Movies/b.mov"))
+        for spelling in [inCache.path, inCache.path + "/", inCache.path + "//"] {
+            (item.copyOf, item.checked) = (spelling, true)
+            let plan = try fixture.service.create(title: "T", agent: "A", items: [item]), done = try await fixture.service.apply(plan.id, by: .person(seen: plan))
+            #expect(done.items[0].status == .notMoved && done.items[0].message?.contains("which was to stay") == true && fixture.exists("Movies/b.mov"))
+        }
         // One that waits for a person before it is cleaned may stay.
         let waits = fixture.home.appendingPathComponent(".cache/uv/wheels/b.mov")
         try FileManager.default.copyItem(at: copy, to: waits)
