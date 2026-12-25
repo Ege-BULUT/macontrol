@@ -75,6 +75,7 @@ class Actions(private val model: Model, private val activity: MainActivity, val 
     fun askForUsage() = activity.askForUsage()
     fun clearCaches() = activity.clearCaches()
     fun showInfo(id: String) = activity.showInfo(id)
+    fun browse(address: String) = activity.browse(address)
     /** `then` runs only when the app is really gone. */
     fun uninstall(id: String, then: () -> Unit) = activity.uninstall(id) { if (!activity.isInstalled(id)) { then(); showApp(null); model.scan() } }
 }

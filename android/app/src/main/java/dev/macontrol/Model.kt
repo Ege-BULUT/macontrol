@@ -79,6 +79,7 @@ class Model(private val app: Application) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val storage = app.getSystemService(StorageManager::class.java)
     val apps = Apps(app)
+    val updates = Updates(app, scope)
 
     var canReadFiles by mutableStateOf(false)
         private set
@@ -139,6 +140,7 @@ class Model(private val app: Application) {
         private set
     var isUndoing by mutableStateOf(false)
         private set
+    val isMoving get() = isEmptying || isUndoing || removal?.isWorking == true
 
     private var job: Job? = null
     private var copyJob: Job? = null
@@ -158,6 +160,7 @@ class Model(private val app: Application) {
         val shown = volume?.path
         canReadFiles = Environment.isExternalStorageManager()
         canReadUsage = apps.hasUsageAccess
+        if (canReadFiles) updates.checkWhenDue()
         volumes = storage.storageVolumes.filter { it.state == Environment.MEDIA_MOUNTED }.mapNotNull { volume ->
             volume.directory?.let { Volume(if (volume.isPrimary) "Phone" else volume.getDescription(app), it.toPath(), volume.isPrimary) }
         }
