@@ -2,6 +2,23 @@
 
 What changed in each release. Releases before 1.0 are previews.
 
+## 0.5.0, 25 December 2026, preview
+
+What you move to the Trash leaves the Disk Map's galaxy view in style, and that view no longer crashes at its edge.
+
+### New
+
+- In Cosmos, everything you move to the Trash has a last scene, in the size of the place it is. A hydraulic press crushes a box. Movers empty a room before its walls fall in. A wrecking ball and a saw bring down a building, and a vacuum cleaner takes the rubble. A laser from your ship hits a city, a country or a continent. A fleet surrounds a planet, a machine moon blows up a sun, an old visitor folds up a star system, and a cat pushes a galaxy off the screen. What is left then takes the free space.
+- The scene starts when you close the review sheet. A click ends it, and so does any key in the terminal. With Reduce Motion on there is none. It is the same in the Mac app, in the terminal and in `mctl.exe`.
+
+### Fixed
+
+- The Mac app crashed when the pointer touched the right or lower edge of the Disk Map's galaxy view, at every level from galaxies to rooms. It depended on the size of the window, and was so since that view came in 0.2.0.
+
+### Known limits
+
+- The same as in 0.4.0. The phone app has no scenes yet.
+
 ## 0.4.0, 25 December 2026, preview
 
 macontrol updates itself, on a Mac and on Windows. Install this version by hand once more; the next one comes on its own.

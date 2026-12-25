@@ -275,7 +275,8 @@ nonisolated extension CosmosPainter {
         let places = inTown(node).map { Circle(x: x + ($0.x - middle.x) * scale, y: y + ($0.y - middle.y) * scale, radius: $0.radius) }
         for (index, thing) in things.enumerated() {
             let place = places[index], radius = place.radius * scale * 1.12
-            for row in max(0, floor(place.y - radius * 0.55))..<max(0, min(height, floor(place.y + radius * 0.95) + 1)) {
+            let top = max(0, floor(place.y - radius * 0.55))
+            for row in top..<max(top, min(height, floor(place.y + radius * 0.95) + 1)) {
                 for column in span(place.x, radius * 1.25, width) {
                     let across = (Double(column) - place.x) / 1.22, down = (Double(row) - place.y - radius * 0.2) / 0.72
                     let distance = hypot(across, down) / radius + (Pixel.noise(Double(column) / 4, Double(row) / 3, thing.seed) - 0.5) * 0.35
@@ -391,7 +392,7 @@ nonisolated extension CosmosPainter {
         }
         drawBlock(middle.x, middle.y, 1, node, owner: nil)
         for (index, thing) in things(in: node).enumerated() {
-            let plot = plots[index], columns = max(0, plot.x)..<max(0, min(width, plot.x + plot.width))
+            let plot = plots[index], from = max(0, min(width, plot.x)), columns = from..<max(from, min(width, plot.x + plot.width))
             for column in columns { owners[ground * width + column] = Int16(index) }
             // The size stands above whatever is on the roof.
             var top = max(0, ground - plot.height)

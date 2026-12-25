@@ -53,7 +53,8 @@ struct CosmosChart: View {
         return ZStack {
             CosmosImage(pixels: picture.colors, width: picture.width, height: picture.height)
             if let fall = model.fall {
-                TimelineView(.animation) { timeline in
+                // While the sheet is open the picture stands still.
+                TimelineView(.animation(minimumInterval: picture.colors.count > 400_000 ? 1.0 / 30 : 1.0 / 60, paused: fall.isHeld)) { timeline in
                     CosmosImage(pixels: fall.frame(at: timeline.date.timeIntervalSinceReferenceDate) ?? picture.colors, width: picture.width, height: picture.height)
                 }
             } else {
@@ -75,7 +76,8 @@ struct CosmosChart: View {
         }
         .gesture(SpatialTapGesture().onEnded { value in click(value.location, labels, geometry) })
         .contextMenu {
-            if let hovered, let node = layout.elements[hovered].node { DiskMapItemMenu(model: model, node: node) }
+            // What is under the pointer is the old picture until the act is over.
+            if model.fall == nil, let hovered, let node = layout.elements[hovered].node { DiskMapItemMenu(model: model, node: node) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(tree.name(of: layout.key.focus)) as a \(picture.scale.title.lowercased())")
@@ -96,6 +98,7 @@ struct CosmosChart: View {
     }
 
     private func click(_ point: CGPoint, _ labels: [CosmosLabel], _ geometry: MapGeometry) {
+        if model.skipFall() { return }
         guard !model.isMoving else { return }
         if let label = labels.first(where: { $0.button?.contains(point) == true }), let node = layout.elements[label.thing].node {
             model.select(.node(node))

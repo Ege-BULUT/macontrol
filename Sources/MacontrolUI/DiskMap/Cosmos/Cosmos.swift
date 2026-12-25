@@ -112,10 +112,15 @@ nonisolated struct CosmosPicture: Sendable {
 
     /// The thing at a pixel, or the nearest one within a few pixels, so that small ones can be hit.
     func thing(x: Int, y: Int, reach: Int = 3) -> Int? {
+        // The pointer can be right of or below the last pixel: the view is rarely a whole number of them wide.
+        func near(_ middle: Int, _ radius: Int, _ limit: Int) -> Range<Int> {
+            let low = max(0, middle - radius)
+            return low..<max(low, min(limit, middle + radius + 1))
+        }
         for radius in 0...reach {
             var best: (thing: Int, distance: Int)?
-            for row in max(0, y - radius)...max(0, min(height - 1, y + radius)) where row < height {
-                for column in max(0, x - radius)...max(0, min(width - 1, x + radius)) where column < width {
+            for row in near(y, radius, height) {
+                for column in near(x, radius, width) {
                     let owner = Int(owners[row * width + column])
                     let distance = (column - x) * (column - x) + (row - y) * (row - y)
                     if owner >= 0, distance < best?.distance ?? .max { best = (owner, distance) }

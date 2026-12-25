@@ -150,35 +150,3 @@ nonisolated struct MapCamera: Equatable, Sendable {
         return CGRect(x: to.minX + (rect.minX - from.minX) * scaleX, y: to.minY + (rect.minY - from.minY) * scaleY, width: rect.width * scaleX, height: rect.height * scaleY)
     }
 }
-
-/// Things that went to the Trash burn out where they stood; then the rest moves together.
-nonisolated struct CosmosFall: Sendable {
-    static let duration = 1.1
-    let before: CosmosPicture
-    let after: CosmosPicture
-    let gone: Set<Int>
-    let start: Double
-
-    /// Nil when nothing in the picture is gone.
-    init?(before: MapLayout, after: MapLayout, in tree: ScanTree, start: Double) {
-        guard let old = before.picture, let new = after.picture, old.width == new.width, old.height == new.height else { return nil }
-        gone = Set(old.things.indices.filter { index in old.things[index].node.map(tree.isRemoved) ?? false })
-        guard !gone.isEmpty else { return nil }
-        (self.before, self.after, self.start) = (old, new, start)
-    }
-
-    /// The pixels; nil when it is over.
-    func frame(at time: Double) -> [UInt32]? {
-        let share = max(0, (time - start) / Self.duration)
-        guard share < 1 else { return nil }
-        let next = Pixel.smooth(0.62, 1, share), glow = Pixel.smooth(0, 0.25, share) * 0.6
-        return before.colors.indices.map { index in
-            var color = before.colors[index]
-            if gone.contains(Int(before.owners[index])), !before.backdrop[index] {
-                let burn = (share - Pixel.random(index % before.width, index / before.width, 9) * 0.45 - 0.12) / 0.2
-                color = burn < 0 ? Pixel.mix(color, 0xff8a4a, glow) : burn < 1 ? Pixel.mix(0xffc27a, 0x2a1310, burn) : Pixel.mix(color, 0x0a0c14, 0.8)
-            }
-            return next > 0 ? Pixel.mix(color, after.colors[index], next) : color
-        }
-    }
-}

@@ -12,7 +12,7 @@ Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](Package.swift)
 [![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-6E56CF)](#install)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2EA043)](LICENSE)
-[![Release: v0.4.0 preview](https://img.shields.io/badge/release-v0.4.0%20preview-F59E0B)](CHANGELOG.md)
+[![Release: v0.5.0 preview](https://img.shields.io/badge/release-v0.5.0%20preview-F59E0B)](CHANGELOG.md)
 
 **[Download](https://macontrol.vercel.app)** · [Features](#features) · [Safety](#safety) · [Docs](https://macontrol.vercel.app/docs/) · [Build from source](#build-from-source)
 
@@ -26,7 +26,7 @@ Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 </picture>
 
 > [!NOTE]
-> **0.4.0 is a preview.** It runs on Apple Silicon Macs with macOS 14 or later and is not notarized. Whatever it removes goes to the Trash, unless you turn on hardcore mode. The administrator helper is tested only as a normal user so far: its first real run with an administrator password is still to come ([Known limits](#known-limits-in-040)).
+> **0.5.0 is a preview.** It runs on Apple Silicon Macs with macOS 14 or later and is not notarized. Whatever it removes goes to the Trash, unless you turn on hardcore mode. The administrator helper is tested only as a normal user so far: its first real run with an administrator password is still to come ([Known limits](#known-limits-in-041)).
 
 ## Why macontrol
 
@@ -52,7 +52,7 @@ Most disk tools either show you where the space went or offer to clean it up. ma
   <img src="docs/assets/screenshots/disk-map-cosmos-light.png" alt="The Disk Map as Cosmos: Library, Pictures, Movies, projects, Downloads and Music as galaxies of different sizes, each with its name and size">
 </picture>
 
-- **Sunburst, treemap or Cosmos** over the same scan. Cosmos draws folders as places, from galaxies down to rooms, and flies between them. Scan your home folder, the startup disk, or any folder with ⌘O.
+- **Sunburst, treemap or Cosmos** over the same scan. Cosmos draws folders as places, from galaxies down to rooms, and flies between them. What you move to the Trash there gets [a last scene](docs/assets/screenshots/disk-map-scenes.png) in its own size. Scan your home folder, the startup disk, or any folder with ⌘O.
 - **Proportional to bytes.** Area and angle follow size on disk. Items too small to draw are grouped into one "N smaller items" entry that lists them, so nothing silently disappears.
 - **Explore.** Drill into folders, go back and forward, follow the breadcrumb up. The inspector shows size on disk, logical size and share of the folder and of the scan, with Reveal in Finder and Quick Look.
 - **Discard Pile.** Stage items (they turn hatched on the map), then review them together before anything moves.
@@ -279,7 +279,7 @@ macontrol is built to be boring about your files:
 
 ## Install
 
-1. Download **Macontrol-0.4.0.zip** from [macontrol.vercel.app](https://macontrol.vercel.app) and unzip it in Finder.
+1. Download **Macontrol-0.5.0.zip** from [macontrol.vercel.app](https://macontrol.vercel.app) and unzip it in Finder.
 2. Move **Macontrol.app** to Applications.
 3. Open it. macOS blocks the first launch because the app is not notarized: open **System Settings › Privacy & Security** and click **Open Anyway**. You do this once. On macOS 14 you can also Control-click the app and choose Open.
 4. Allow **Full Disk Access** when asked. macontrol walks you through it and continues by itself once access is on.
@@ -312,7 +312,7 @@ To know, it reads the public list of releases on GitHub once a day. The request 
 
 **Requirements:** an Apple Silicon Mac with macOS 14 Sonoma or later.
 
-### Known limits in 0.4.0
+### Known limits in 0.5.0
 
 - The administrator helper has not run as root yet. Its checks and both removal modes are tested as a normal user on temporary folders. The first real run, with an administrator password on a real Mac, is the next verification step (T-0078 on the [project board](https://macontrol.vercel.app/board/)).
 - Only Debloat's Xcode profile has been checked against a real install. The other Apple app profiles start with their content unticked.
@@ -359,6 +359,7 @@ How the pieces fit together, and why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 - [ ] Removing macOS's own apps from inside macontrol, once the expert guide's steps and their undo have been tested on macOS 14, 15 and 26
 - [ ] Intel and universal builds
 - [x] macontrol updates itself (0.4.0, Android 0.5.0)
+- [x] Scenes for what leaves the galaxy view (0.5.0)
 - [ ] Notarized builds
 
 ## Acknowledgements

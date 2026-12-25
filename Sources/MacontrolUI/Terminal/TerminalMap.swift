@@ -207,6 +207,7 @@ extension TerminalUI {
         }
         if let pixels = map.fall?.frame(at: now) {
             canvas.draw(pixels, in: area)
+            addTarget(area, "map", click: { _ in map.skipFall() })
             return nil
         }
 

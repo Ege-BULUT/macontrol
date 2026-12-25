@@ -222,6 +222,10 @@ action (topic-size-accounting 6, 25-28). Trashed bytes are "In Trash", not "free
   universe, galaxy, star system, planet, continent, country, city, neighbourhood, building, floor, flat, room. Every folder
   in a picture has a door, where its own picture fits exactly, and `CosmosZoom` moves both as one. The same input always
   gives the same picture. Names are drawn by the window or the terminal, in its own font.
+- **What goes to the Trash in Cosmos:** `CosmosFall` picks an act by the scale and plays it over the old picture, then moves on
+  to the new one. An act is a function of the time that draws on a `CosmosStage`, so the window and the terminal show the
+  same frames and a slow one only skips some. It waits while the review sheet covers the map. The three biggest things
+  get an act, the rest burn out.
 - **Moving between folders:** one camera for all styles (`MapMotion.swift`). `MapTrip` is the way through every folder
   between two, and can turn around halfway; the window and the terminal only draw its frames.
 - **Keyboard first:** arrows move the selection, Return drills in, Esc/⌘↑ goes up, ⌘[ ⌘] back/forward,

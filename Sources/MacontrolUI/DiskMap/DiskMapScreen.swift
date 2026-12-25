@@ -66,6 +66,7 @@ private struct DiskMapWorkspace: View {
     }
 
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
+        if model.skipFall() { return .handled }
         switch press.key {
         case .return:
             guard let selection = model.selection else { return .ignored }
