@@ -88,12 +88,23 @@ import TestSupport
     /// Without it: a command that works reads as "its program is gone", because the whole command is taken for a path.
     @Test(arguments: [
         ["/bin/sh", "-c", "/bin/echo hello"], ["/bin/zsh", "-lc", "/usr/bin/caffeinate -dims >/dev/null 2>&1"],
-        ["/bin/bash", "-l", "-c", "/bin/echo hello\nexit 0", "/nowhere"],
+        ["/bin/bash", "-l", "-c", "/bin/echo hello\nexit 0", "/nowhere"], ["/bin/bash", "-o", "pipefail", "-ec", "/bin/echo hello | cat"],
+        ["/usr/bin/env", "node", "-e", "/bin/echo hello"], ["/bin/sh", "sh", "-c", "/bin/echo hello"],
     ]) func aCommandIsNoPath(words: [String]) async throws {
         try job("Library/LaunchAgents/a.plist", ["Label": "com.vendor.a", "ProgramArguments": words])
         let item = try #require(await startup().items().first)
         #expect(!item.isMissing && item.name == "com.vendor.a")
         #expect(item.program == words.first { $0.contains(" ") }?.components(separatedBy: "\n")[0])
+    }
+
+    /// Without the look at where the script begins: its own "-e production" is named as the program, and nothing is ever missing.
+    @Test(arguments: [
+        ["/opt/homebrew/bin/node", "/nowhere/it", "-e", "production"], ["/usr/bin/python3", "-u", "/nowhere/it", "-c", "/etc/hosts"],
+        ["/usr/bin/env", "python3", "/nowhere/it", "-verbose", "yes"], ["/bin/bash", "-e", "/nowhere/it"], ["/bin/sh", "/nowhere/it", "--mode", "fast"],
+    ]) func theWordsOfAScriptAreItsOwn(words: [String]) async throws {
+        try job("Library/LaunchAgents/a.plist", ["Label": "com.vendor.a", "ProgramArguments": words])
+        let item = try #require(await startup().items().first)
+        #expect(item.program == "/nowhere/it" && item.isMissing)
     }
 
     /// The bug it catches: over SSH, with nobody signed in at the screen, everything that is off reads as on.

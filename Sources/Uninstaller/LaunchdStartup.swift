@@ -60,11 +60,15 @@ public struct LaunchdStartup: Sendable {
         var program = job.paths.first
         // "zsh" says nothing; the script does, or the command after "-c". A command is no path, so nothing can be missing.
         var isCommand = false
-        if let shell = program, Self.interpreters.contains((shell as NSString).lastPathComponent) {
-            let words = job.paths.dropFirst()
-            if let flag = words.firstIndex(where: { $0.wholeMatch(of: /-[A-Za-z]*[ce]/) != nil }), flag + 1 < words.endIndex {
+        // "/usr/bin/env python3", or the program and its own name again.
+        let interpreters = job.paths.prefix { Self.interpreters.contains(($0 as NSString).lastPathComponent) }
+        if let interpreter = interpreters.last {
+            let words = job.paths.dropFirst(interpreters.count)
+            // What follows the script is the script's own. A shell's "-e" takes no command.
+            let command = interpreter.hasSuffix("sh") ? /-[A-Za-z]*c/ : /-[A-Za-z]*[ce]/
+            if let flag = words.prefix(while: { !$0.hasPrefix("/") }).firstIndex(where: { $0.wholeMatch(of: command) != nil }), flag + 1 < words.endIndex {
                 (program, isCommand) = (String(words[flag + 1].prefix { !$0.isNewline }), true)
-            } else if let script = words.first(where: { $0.hasPrefix("/") && $0 != shell }) {
+            } else if let script = words.first(where: { $0.hasPrefix("/") }) {
                 program = script
             }
         }
