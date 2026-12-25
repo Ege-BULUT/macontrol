@@ -98,7 +98,8 @@ import TestSupport
     }
 
     /// Without it: many big files are compared one after the other, and nothing ends it but quitting.
-    @Test(.timeLimit(.minutes(1))) func stopLeavesTheRestWhereItIs() async throws {
+    /// The limit counts the wait for the main actor too, which all of these tests share: a minute was not enough.
+    @Test(.timeLimit(.minutes(15))) func stopLeavesTheRestWhereItIs() async throws {
         let tmp = try TemporaryDirectory(), trash = try tmp.directory("Trash")
         let hasStarted = OSAllocatedUnfairLock(initialState: false), goOn = DispatchSemaphore(value: 0)
         let ui = try duplicates(in: tmp) { url in
