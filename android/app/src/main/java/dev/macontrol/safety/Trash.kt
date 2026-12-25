@@ -189,6 +189,8 @@ class Trash(val protected: Protected, private val journal: Path, private val now
     fun empty(): Boolean = synchronized(LOCK) {
         val waiting = history().filter { it.state == Entry.State.IN_TRASH || it.state == Entry.State.PARTLY_DELETED }
         val folders = waiting.mapTo(HashSet()) { it.trashed }
+        // On a full phone the first note would find no room. `history` makes it again.
+        Files.deleteIfExists(reserve)
         // Said before the first file in it goes: if Android ends the app now, Undo must not put half a folder back as if it were all.
         val isEmpty = protected.volumes.map { volume ->
             !Files.exists(volume.resolve(FOLDER), NOFOLLOW_LINKS) || delete(volume.resolve(FOLDER)) { if (it in folders) note(it, "emptying") }

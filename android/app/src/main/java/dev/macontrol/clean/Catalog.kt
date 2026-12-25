@@ -67,8 +67,9 @@ class Catalog(private val installed: Set<String>, private val now: Long = System
         return rule?.let { skipped(tree, node, it) }
     }
 
+    /** Not in a folder where nothing is left, which an old phone may have. One that can't be read may hold something. */
     private fun holdsReceived(tree: ScanTree, node: Int): Boolean =
-        tree.children(node).any { tree.has(it, Flag.FOLDER) && (rule(tree, it) == Rule.RECEIVED || holdsReceived(tree, it)) }
+        tree.children(node).any { tree.has(it, Flag.FOLDER) && (tree.fileCount(it) > 0 || tree.has(it, Flag.UNREADABLE)) && (rule(tree, it) == Rule.RECEIVED || holdsReceived(tree, it)) }
 
     /** WhatsApp's own copies of what you sent lie inside the folder of what you received. */
     private fun hasSent(tree: ScanTree, node: Int) = tree.children(node).any { tree.name(it).equals("Sent", true) || tree.name(it).equals("Private", true) }

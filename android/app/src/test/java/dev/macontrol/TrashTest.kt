@@ -225,6 +225,17 @@ class TrashTest {
         assertTrue(trash.history().all { it.state == Entry.State.DELETED })
     }
 
+    /** The bug it catches: on a full phone the note that a folder is being emptied finds no room, and Undo offers half of it after all. */
+    @Test fun emptyingMakesRoomForItsNotes() {
+        trash.remove(listOf(item(file("Old/a.txt").parent)))
+        val reserve = journal.resolveSibling("reserve")
+        assertTrue(Files.exists(reserve))
+        assertTrue(trash.empty())
+        assertFalse(Files.exists(reserve))
+        trash.history()
+        assertTrue(Files.exists(reserve))
+    }
+
     /** The bug it catches: a memory card is taken out while the Trash is emptied, and History calls what is still on it deleted. */
     @Test fun aCardTakenOutWhileEmptyingLosesNothing() {
         val card = Files.createDirectory(storage.parent.resolve("card"))

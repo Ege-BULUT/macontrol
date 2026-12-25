@@ -245,7 +245,7 @@ fun HistoryScreen(model: Model) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("head") {
             Card {
-                val isEmpty = model.trashSize == 0L && model.history.none { it.shown == Entry.State.IN_TRASH }
+                val isEmpty = model.trashSize == 0L && model.history.none { it.shown == Entry.State.IN_TRASH || it.shown == Entry.State.PARTLY_DELETED }
                 if (isEmpty) return@Card Text("macontrol's Trash is empty", color = colors.text, style = Type.heading)
                 Text(sizeText(model.trashSize), color = colors.text, style = Type.figure)
                 Quiet("in macontrol's Trash. The space comes back when you empty it. The files are in the folder \"macontrol Trash\" on this phone, and stay there if you uninstall macontrol.")

@@ -162,6 +162,15 @@ class CatalogTest {
         for (path in found(tree).keys + "$media/WhatsApp Images/Sent/2.jpg") assertEquals(path, null, hold(path))
     }
 
+    /** The bug it catches: the empty folders of an old WhatsApp stay for good, "because they hold what you received". */
+    @Test fun anEmptyWhatsAppFolderCanGo() {
+        val tree = tree("Download/a.txt")
+        val whatsApp = tree.add(0, "WhatsApp", 0, Flag.FOLDER)
+        tree.add(tree.add(whatsApp, "Media", 0, Flag.FOLDER), "WhatsApp Images", 0, Flag.FOLDER)
+        tree.finish()
+        assertEquals(null, plan("""{"items":["/sdcard/WhatsApp"]}""", tree).items.single().hold)
+    }
+
     /** The bug it catches: "Show App" on the map opens another app of the same name, with the button that uninstalls it. */
     @Test fun twoAppsOfOneNameAreTwoApps() {
         fun app(id: String, code: Long) = App(id, "Calculator", "1", isSystem = false, isEnabled = true, hasScreen = true, code = code, data = 0, cache = 0, installed = 0, used = 0)
