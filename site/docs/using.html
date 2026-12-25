@@ -56,11 +56,12 @@
   </nav>
   <main class="doc">
 <h1>Using macontrol</h1>
-<p class="lede">Six sections in the sidebar, each one key away. Nothing moves until you confirm it, and everything that goes to the Trash can be put back from History. The <a href="hardcore.html">Hardcore mode</a> checkbox at the right end of the toolbar is off unless you turn it on.</p>
+<p class="lede">Ten sections in the sidebar, each one key away. Nothing moves until you confirm it, and everything that goes to the Trash can be put back from History. The <a href="hardcore.html">Hardcore mode</a> checkbox at the right end of the toolbar is off unless you turn it on.</p>
 <div class="table"><table>
   <thead><tr><th>Keys</th><th>Action</th></tr></thead>
   <tbody>
     <tr><td><kbd>⌘1</kbd> to <kbd>⌘7</kbd></td><td>Overview, Disk Map, Clean, Uninstall, <a href="debloat.html">Debloat</a>, History, <a href="terminal.html#agents">Agent</a></td></tr>
+    <tr><td><kbd>⌘8</kbd>, <kbd>⌘9</kbd>, <kbd>⌘0</kbd></td><td><a href="#duplicates">Duplicates</a>, <a href="#startup">Startup</a>, <a href="#memory">Memory</a></td></tr>
     <tr><td><kbd>⌘R</kbd></td><td>Rescan</td></tr>
     <tr><td><kbd>⌘O</kbd></td><td>Scan a folder you choose</td></tr>
   </tbody>
@@ -154,6 +155,22 @@
     <img src="../assets/shots/history-light.webp" width="1800" height="1239" loading="lazy" decoding="async" alt="History: a batch in the Trash with Undo, a permanent deletion made after a restore point, a batch with items the administrator helper moved, and one already put back">
   </picture>
 </figure>
+
+<h2 id="duplicates">Duplicates</h2>
+<p>Finds files of 1 MB and more that hold exactly the same bytes, in your home folder or a folder you pick. Names don't matter. Nothing starts ticked, and the last copy of a file can't be ticked.</p>
+<p>Right before a copy moves, it is compared once more with the one that stays. If that one changed or is gone, nothing moves. Files that are only in the cloud, apps, caches, hidden folders, folders with a Git repository and your Library are left out.</p>
+<figure class="shot">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/shots/duplicates-dark.webp">
+    <img src="../assets/shots/duplicates-light.webp" width="1180" height="812" loading="lazy" decoding="async" alt="Duplicates: files with exact copies in the home folder, grouped, with one of each marked Stays and the others ticked">
+  </picture>
+</figure>
+
+<h2 id="startup">Startup</h2>
+<p>Lists the programs that start on their own, each with a switch. It is macOS's own switch, so nothing is deleted and you can turn an item back on. Items that need an administrator are listed, and System Settings has their switch.</p>
+
+<h2 id="memory">Memory</h2>
+<p>Shows how much memory is available and which programs hold the rest. Tick an app and macontrol asks it to quit, the way its own menu does. It never forces one. There is no “free up memory” button: macOS keeps things ready in spare memory on purpose, and emptying it makes the Mac slower.</p>
 <nav class="pager" aria-label="Pages"><a href="full-disk-access.html" rel="prev">Previous: Full Disk Access</a><a href="terminal.html" rel="next">Next: Terminal and Windows</a></nav>
   </main>
 </div>

@@ -202,8 +202,8 @@
         <h3>The same app in your terminal, on Windows too <span class="tag">New in 0.2</span></h3>
         <p><code>mctl tui</code> has the same screens and words, for the mouse and the keyboard, with all three Disk Map views and the flights between folders.</p>
         <ul class="facts">
-          <li><b>On a Mac</b> it comes inside the app, with all seven sections.</li>
-          <li><b>On Windows 10 and 11</b> it is a separate download with Overview, Disk Map, Clean, History and Agent. Removals go to the Recycle Bin. There is no window there, and no Uninstall or Debloat.</li>
+          <li><b>On a Mac</b> it comes inside the app, with all ten sections.</li>
+          <li><b>On Windows 10 and 11</b> it is a separate download with Overview, Disk Map, Clean, History, Agent, Duplicates, Startup and Memory. Removals go to the Recycle Bin. There is no window there, and no Uninstall or Debloat.</li>
         </ul>
         <p style="margin-top:18px"><a href="docs/terminal.html#windows">Get it for Windows</a></p>
       </div>
@@ -212,7 +212,25 @@
       </figure>
     </div>
 
-    <div class="feature" id="android">
+    <div class="feature" id="duplicates">
+      <div class="text">
+        <h3>Copies, startup items and memory <span class="tag">New in 0.3</span></h3>
+        <p>Three more sections: files you have twice, programs that start on their own, and what holds the memory right now.</p>
+        <ul class="facts">
+          <li><b>One copy always stays.</b> Files are compared byte for byte, and once more right before one moves. Nothing starts ticked.</li>
+          <li><b>A switch, not a delete.</b> Startup uses macOS's own switch, and the one in Task Manager on Windows, so you can turn an item back on.</li>
+          <li><b>No “boost” button.</b> Memory asks the apps you tick to quit, and never forces one. <a href="docs/using.html#duplicates">More</a></li>
+        </ul>
+      </div>
+      <figure class="shot">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/shots/duplicates-dark.webp">
+          <img src="assets/shots/duplicates-light.webp" width="1180" height="812" loading="lazy" decoding="async" alt="Duplicates: files with exact copies in the home folder, grouped, with one of each marked Stays and the others ticked">
+        </picture>
+      </figure>
+    </div>
+
+    <div class="feature flip" id="android">
       <div class="text">
         <h3>On your Android phone <span class="tag">Preview</span></h3>
         <p>The same sections, made for a phone. See what fills it, from galaxies down to a single photo, and take the space back.</p>

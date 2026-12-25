@@ -130,7 +130,7 @@ scripts/deploy-site.sh
 ```
 
 `scripts/board-sync.sh` runs it too, after every board change. It serves the newest release of
-one line, `SITE_RELEASE` in the script (`0.2` now), whose tag has no suffix. A tag with a suffix
+one line, `SITE_RELEASE` in the script (`0.3` now), whose tag has no suffix. A tag with a suffix
 (`v0.2.0-beta.1`) is a candidate and is never served. It writes the version, size, date and SHA-256
 into the pages, redirects `/downloads/latest.zip` to the versioned file, and deploys
 macontrol.vercel.app. The screenshots and the changelog come from the served tag (`git archive`),

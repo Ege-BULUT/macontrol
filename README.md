@@ -12,7 +12,7 @@ Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](Package.swift)
 [![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-6E56CF)](#install)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2EA043)](LICENSE)
-[![Release: v0.2.0 preview](https://img.shields.io/badge/release-v0.2.0%20preview-F59E0B)](CHANGELOG.md)
+[![Release: v0.3.0 preview](https://img.shields.io/badge/release-v0.3.0%20preview-F59E0B)](CHANGELOG.md)
 
 **[Download](https://macontrol.vercel.app)** · [Features](#features) · [Safety](#safety) · [Docs](https://macontrol.vercel.app/docs/) · [Build from source](#build-from-source)
 
@@ -26,7 +26,7 @@ Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 </picture>
 
 > [!NOTE]
-> **0.2.0 is a preview.** It runs on Apple Silicon Macs with macOS 14 or later and is not notarized. Whatever it removes goes to the Trash, unless you turn on hardcore mode. The administrator helper is tested only as a normal user so far: its first real run with an administrator password is still to come ([Known limits](#known-limits-in-020)).
+> **0.3.0 is a preview.** It runs on Apple Silicon Macs with macOS 14 or later and is not notarized. Whatever it removes goes to the Trash, unless you turn on hardcore mode. The administrator helper is tested only as a normal user so far: its first real run with an administrator password is still to come ([Known limits](#known-limits-in-030)).
 
 ## Why macontrol
 
@@ -110,8 +110,6 @@ Only the Xcode profile has been checked against a real install so far. The other
 
 ### Duplicates, Startup and Memory
 
-New in the next version, not in the 0.2.0 download yet.
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/duplicates-dark.png">
   <img src="docs/assets/screenshots/duplicates-light.png" alt="Duplicates: files with exact copies in the home folder, grouped, with one of each marked Stays and the others ticked">
@@ -173,11 +171,11 @@ The same sections, made for a phone: the three Disk Map views with their flights
   <img src="docs/assets/screenshots/android-upkeep-light.png" alt="macontrol on a phone: Duplicates inside Clean, and Startup and Memory inside Apps">
 </picture>
 
-Duplicates, Startup and Memory are there too, from the next version on.
+Duplicates, Startup and Memory are there too.
 
 Android sets some limits: no app may look inside another app's private storage or remove what came with the phone. What works instead is in [docs/ANDROID.md](docs/ANDROID.md).
 
-**[Download for Android](https://github.com/Ege-BULUT/macontrol/releases/download/android-v0.3.0/macontrol-android-0.3.0.apk)** (0.3.0 preview, Android 11 or later) · [How to install it](https://macontrol.vercel.app/docs/android.html)
+**[Download for Android](https://github.com/Ege-BULUT/macontrol/releases/download/android-v0.4.0/macontrol-android-0.4.0.apk)** (0.4.0 preview, Android 11 or later) · [How to install it](https://macontrol.vercel.app/docs/android.html)
 
 ### Hardcore mode
 
@@ -281,7 +279,7 @@ macontrol is built to be boring about your files:
 
 ## Install
 
-1. Download **Macontrol-0.2.0.zip** from [macontrol.vercel.app](https://macontrol.vercel.app) and unzip it in Finder.
+1. Download **Macontrol-0.3.0.zip** from [macontrol.vercel.app](https://macontrol.vercel.app) and unzip it in Finder.
 2. Move **Macontrol.app** to Applications.
 3. Open it. macOS blocks the first launch because the app is not notarized: open **System Settings › Privacy & Security** and click **Open Anyway**. You do this once. On macOS 14 you can also Control-click the app and choose Open.
 4. Allow **Full Disk Access** when asked. macontrol walks you through it and continues by itself once access is on.
@@ -299,7 +297,7 @@ From 0.2.0 on, every release is signed with the same macontrol certificate, so m
 
 **Requirements:** an Apple Silicon Mac with macOS 14 Sonoma or later.
 
-### Known limits in 0.2.0
+### Known limits in 0.3.0
 
 - The administrator helper has not run as root yet. Its checks and both removal modes are tested as a normal user on temporary folders. The first real run, with an administrator password on a real Mac, is the next verification step (T-0078 on the [project board](https://macontrol.vercel.app/board/)).
 - Only Debloat's Xcode profile has been checked against a real install. The other Apple app profiles start with their content unticked.
@@ -341,7 +339,8 @@ How the pieces fit together, and why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 - [x] Removing Apple's optional apps and their content libraries (0.2.0)
 - [x] A stable signature, so Full Disk Access survives updates (0.2.0)
 - [x] macontrol on Android (Android 0.3.0; tried on an emulator so far, real phones come next)
-- [ ] 0.3.0: a live map that fills in while the scan runs
+- [x] Duplicates, Startup and Memory (0.3.0, Android 0.4.0)
+- [ ] A live map that fills in while the scan runs
 - [ ] Removing macOS's own apps from inside macontrol, once the expert guide's steps and their undo have been tested on macOS 14, 15 and 26
 - [ ] Intel and universal builds
 - [ ] Notarized builds with in-app updates

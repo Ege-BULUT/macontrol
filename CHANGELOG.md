@@ -2,9 +2,9 @@
 
 What changed in each release. Releases before 1.0 are previews.
 
-## Next, not released yet
+## 0.3.0, 25 December 2026, preview
 
-Three new sections on every system: Duplicates, Startup and Memory. The Mac and Windows get them after the sections they already have, so every key from before stays where it was.
+Three new sections for the Mac app, the terminal and Windows: Duplicates, Startup and Memory. They come after the sections you know, so every key stays where it was.
 
 ### New
 
@@ -12,22 +12,12 @@ Three new sections on every system: Duplicates, Startup and Memory. The Mac and 
 - Startup (⌘9): the programs that start on their own, with a switch. On a Mac the switch is launchd's own, on Windows it is the one Task Manager uses, so nothing is deleted and either system can turn it back on. What needs an administrator is listed and left to System Settings or Task Manager.
 - Memory (⌘0): what holds the memory, and a way to quit the apps you tick. Apps are asked to quit, never forced. There is no "free up memory" button: emptying what the system keeps ready makes a computer slower, not faster.
 - `mctl duplicates`, `mctl startup` and `mctl memory`, also over MCP. They only look: an agent can put a copy in a plan and name the file that stays (`--copy-of`), and the two are compared again right before the copy moves. It can't switch a startup item or quit an app.
-- Android: the same three. Duplicates is in Clean, Startup and Memory are in Apps. Android lets no app switch off the start of another one, so macontrol shows which apps start with the phone and opens the page where you can stop them. It closes none itself. See `docs/ANDROID.md`.
 
 ### Fixed
 
 - Terminal: after a second scan in Clean, the footer went on "working out what this frees" for ever.
 - Terminal: a double click on "Remove from iCloud Drive on every device", in the Disk Map's question, could also answer it: "Move to Trash" appeared right under the pointer. The button now has its place from the start, and is off until the box is ticked.
-- Android: on a phone held sideways, with a short screen or large display size, a double tap on "Review…" could also press "Move to Trash" or, in hardcore mode, "Delete Permanently", because that button came up under the finger. Every such button now waits a moment, in the window too.
-- Android: a file that changed at the last moment and could not go back to its place was called partly deleted, without Undo. It lies whole in the Trash, and Undo puts it back. An empty Trash no longer shows "35 B".
-- Android: two fingers on Cancel and on "Delete Permanently" (or "Empty Trash") at the same moment deleted after the Cancel. Cancel now wins.
-- Android: in a low window, such as half of a small phone's screen with larger text, the question showed none of the items and its buttons had no words. It scrolls with the list now. In half a screen the list beside the Disk Map had no room for names; it is below the map there. The size in the middle of a small Sunburst was cut off before its unit.
-- Android: when Empty Trash was interrupted, History offered to put back half a folder as if it were whole. It says "Partly deleted" now. Files on a memory card that was taken out meanwhile are no longer called deleted.
-- Android: an agent's plan could offer the photos you received in WhatsApp, by naming their folder or one around it.
-- Android: Clean ticked folders named "cache" and called them Safe, also outside `Android/media`, where apps have their own folders. One can be part of a backup of yours, so those wait for you now.
-- Android: with two apps of the same name, "Show App" on the Disk Map could open the other one.
-- Android: a finger held on the Disk Map while it flies to another folder put something from the folder before into the Discard Pile.
-- The second half of a double click on "Move to Trash" could close the result before anyone read it, and in the terminal and on Android press Stop. In the terminal, `y` counts only once the question was drawn, and in a window too small to show anything no key but `q` does something.
+- The second half of a double click on "Move to Trash" could close the result before anyone read it, and in the terminal press Stop. In the terminal, `y` counts only once the question was drawn, and in a window too small to show anything no key but `q` does something.
 - The result of a removal with thousands of items no longer freezes the window.
 - Terminal: when nothing moved, the result no longer says to empty the Trash.
 - Clean, after a permanent deletion: the note on space that snapshots still hold went away while the result was still open.
@@ -38,9 +28,44 @@ Three new sections on every system: Duplicates, Startup and Memory. The Mac and 
 
 ### How it was tested
 
-- A Mac: automated tests with temporary folders and made-up programs. The new sections have only read this Mac's real startup items and memory; no real item was switched and no real app was quit.
-- Windows: the code compiles against a stand-in for Windows' own headers on a Mac. It has not run on Windows yet.
-- Android: an emulator with Android 16. An app that was force stopped did not start with the phone; one with its background use turned off still did, and macontrol says so.
+- 747 automated tests on a Mac, with temporary folders and made-up programs. The new sections have only read a real Mac's startup items and memory: no real item was switched and no real app was quit.
+- 26 automated tests on Windows Server 2025. They switch startup entries off and on in a registry key of their own, find copies, and read the real startup list and memory.
+- The release build was signed and checked with `codesign`. Nobody has clicked through the new sections in the real window yet.
+
+### Known limits
+
+- Duplicates has not been tried on network shares or with files in a real iCloud Drive.
+- The administrator helper has not run as root yet (T-0078). Treat administrator removals as the least tested part of this preview.
+- Of the Debloat profiles only Xcode's was checked against a real install. The content of the others does not start ticked.
+- `mctl.exe` has not been used by hand on a Windows 10 or 11 desktop yet, and it is not signed.
+- The Mac app is Apple Silicon only. Requires macOS 14 or later. Not notarized: the first launch needs Open Anyway.
+
+## Android 0.4.0, 25 December 2026, preview
+
+Duplicates, Startup and Memory on the phone. If you use 0.3.0, please update: there, a double tap could confirm a removal nobody had read.
+
+### New
+
+- Duplicates, in Clean: finds files of 100 KB and more that hold exactly the same bytes. Nothing starts ticked, and the last copy of a file can't be ticked. Right before a copy moves it is compared, byte for byte, with the one that stays.
+- Startup and Memory, in Apps: which apps start with the phone, and what holds the memory. Android lets no app switch off the start of another one or close it, so macontrol opens the page where you can. See `docs/ANDROID.md`.
+
+### Fixed
+
+- On a phone held sideways, with a short screen or large display size, a double tap on "Review…" could also press "Move to Trash" or, in hardcore mode, "Delete Permanently", because that button came up under the finger. Every such button now waits a moment.
+- A file that changed at the last moment and could not go back to its place was called partly deleted, without Undo. It lies whole in the Trash, and Undo puts it back. An empty Trash no longer shows "35 B".
+- Two fingers on Cancel and on "Delete Permanently" (or "Empty Trash") at the same moment deleted after the Cancel. Cancel now wins.
+- In a low window, such as half of a small phone's screen with larger text, the question showed none of the items and its buttons had no words. It scrolls with the list now. In half a screen the list beside the Disk Map had no room for names; it is below the map there. The size in the middle of a small Sunburst was cut off before its unit.
+- When Empty Trash was interrupted, History offered to put back half a folder as if it were whole. It says "Partly deleted" now. Files on a memory card that was taken out meanwhile are no longer called deleted.
+- An agent's plan could offer the photos you received in WhatsApp, by naming their folder or one around it.
+- Clean ticked folders named "cache" and called them Safe, also outside `Android/media`, where apps have their own folders. One can be part of a backup of yours, so those wait for you now.
+- With two apps of the same name, "Show App" on the Disk Map could open the other one.
+- A finger held on the Disk Map while it flies to another folder put something from the folder before into the Discard Pile.
+- The second half of a double tap on "Move to Trash" could press Stop, or close the result before anyone read it.
+
+### How it was tested
+
+- 66 automated tests, and the screens on an emulator with Android 16. An app that was force stopped did not start with the phone; one with its background use turned off still did, and macontrol says so.
+- Nobody has tried it on a real phone yet.
 
 ## Android 0.3.0, 25 December 2026, preview
 
