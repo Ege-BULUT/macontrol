@@ -103,7 +103,8 @@ private fun promise(removal: Removal) = sizeText(removal.bytes).let {
 }
 
 private fun answer(removal: Removal, report: Report): String {
-    val moved = report.finished.size
+    // What could not go back to its place is in the Trash all the same.
+    val moved = if (removal.isPermanent) report.finished.size else report.moved.size
     val all = removal.items.size
     val verb = if (removal.isPermanent) "Deleted" else "Moved"
     val end = if (removal.isPermanent) " permanently" else " to the Trash"
@@ -112,7 +113,7 @@ private fun answer(removal: Removal, report: Report): String {
 
 private fun result(removal: Removal, report: Report) = when {
     report.moved.isEmpty() -> "Everything is where it was."
-    report.moved.size > report.finished.size -> "Part of it could not be deleted and is in the Trash now. Freed ${sizeText(removal.freed)}."
+    removal.isPermanent && report.moved.size > report.finished.size -> "Part of it could not be deleted and is in the Trash now. Freed ${sizeText(removal.freed)}."
     removal.isPermanent -> "Freed ${sizeText(removal.freed)}. This can't be undone."
     else -> "The space comes back when you empty the Trash. Until then, History can put everything back."
 }

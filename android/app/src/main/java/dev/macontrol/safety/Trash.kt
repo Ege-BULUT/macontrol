@@ -146,7 +146,7 @@ class Trash(val protected: Protected, private val journal: Path, private val now
             } catch (_: IOException) {
                 // Something else is at its place already. It is whole, and holds what nobody agreed to lose.
                 note(target, "kept")
-                Outcome(item.path, item.bytes, Outcome.State.PARTLY_DELETED, "Not deleted: it changed at the last moment. It is in the Trash, and History can put it back")
+                Outcome(item.path, item.bytes, Outcome.State.PARTLY_DELETED, "Something changed at the last moment. It is in the Trash, and History can put it back")
             }
         }
         if (!isPermanent) return Outcome(item.path, item.bytes, Outcome.State.TRASHED)

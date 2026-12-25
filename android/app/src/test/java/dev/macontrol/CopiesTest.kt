@@ -271,7 +271,7 @@ class CopiesTest {
             val outcome = late.remove(listOf(item), isPermanent = true).outcomes.single()
             // The app was too slow this time.
             if (outcome.state == State.NOT_MOVED) return@repeat
-            assertEquals("Not deleted: it changed at the last moment. It is in the Trash, and History can put it back", outcome.message)
+            assertEquals("Something changed at the last moment. It is in the Trash, and History can put it back", outcome.message)
             assertEquals(Entry.State.IN_TRASH, late.history().first().state)
             Files.delete(goes)
             assertEquals(null, late.undo(late.history()).single { it.path == goes }.message)
