@@ -68,7 +68,10 @@ public struct LaunchdStartup: Sendable {
             let command = interpreter.hasSuffix("sh") ? /-[A-Za-z]*c/ : /-[A-Za-z]*[ce]/
             if let flag = words.prefix(while: { !$0.hasPrefix("/") }).firstIndex(where: { $0.wholeMatch(of: command) != nil }), flag + 1 < words.endIndex {
                 (program, isCommand) = (String(words[flag + 1].prefix { !$0.isNewline }), true)
-            } else if let script = words.first(where: { !$0.hasPrefix("-") && !(interpreter.hasSuffix("env") && $0.contains("=")) }), script.hasPrefix("/") {
+            } else if let index = words.indices.first(where: { index in
+                !words[index].hasPrefix("-") && !(interpreter.hasSuffix("env") && words[index].contains("="))
+                    && !(index > words.startIndex && Self.takeAValue.contains((interpreter as NSString).lastPathComponent + " " + words[index - 1]))
+            }), case let script = words[index], script.hasPrefix("/") {
                 // Only the first word that is no option: what comes later can be a file that is yet to be written.
                 program = script
             }
@@ -113,6 +116,12 @@ public struct LaunchdStartup: Sendable {
     }
 
     private static let interpreters: Set = ["sh", "bash", "zsh", "env", "perl", "python", "python3", "ruby", "node"]
+
+    /// Options whose value is the next word, which is not the script.
+    private static let takeAValue: Set = [
+        "sh -o", "bash -o", "bash -O", "bash --rcfile", "bash --init-file", "zsh -o", "env -u", "env -P", "env -C", "perl -I", "ruby -I", "ruby -r",
+        "ruby -C", "python -W", "python -X", "python3 -W", "python3 -X", "node -r", "node --require", "node --import",
+    ]
 
     /// Not merely unreadable: a program in someone else's closed folder may well be there, or on a disk that is not
     /// connected now.

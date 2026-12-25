@@ -107,6 +107,16 @@ import TestSupport
         #expect(item.program == "/nowhere/it" && item.isMissing)
     }
 
+    /// Without it: the folder after "-I" is named as the program, and a job that works reads as "its program is gone".
+    @Test(arguments: [
+        ["/usr/bin/perl", "-I", "/nowhere/lib", "/bin/ls"], ["/usr/bin/ruby", "-I", "/nowhere/lib", "/bin/ls"],
+        ["/opt/homebrew/bin/node", "--require", "/nowhere/hook.js", "/bin/ls"], ["/bin/bash", "--rcfile", "/nowhere/rc", "/bin/ls"],
+    ]) func theValueOfAnOptionIsNoScript(words: [String]) async throws {
+        try job("Library/LaunchAgents/a.plist", ["Label": "com.vendor.a", "ProgramArguments": words])
+        let item = try #require(await startup().items().first)
+        #expect(item.program == "/bin/ls" && !item.isMissing)
+    }
+
     /// The bug it catches: over SSH, with nobody signed in at the screen, everything that is off reads as on.
     @Test func readsWhatIsOffWithoutASessionAtTheScreen() async throws {
         try job("Library/LaunchAgents/a.plist", ["Label": "com.vendor.a", "Program": "/usr/bin/true"])
