@@ -1,5 +1,6 @@
 package dev.macontrol.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,9 @@ fun RemovalSheet(model: Model, removal: Removal) {
 @Composable
 private fun SheetBody(model: Model, removal: Removal, confirm: () -> Unit) {
     val report = removal.report
+    // "Stop" and "Done" come up where the answer was tapped: the second half of a double tap is neither.
+    val since = remember(removal.isWorking, report == null) { SystemClock.uptimeMillis() }
+    fun onceSeen(act: () -> Unit) = { if (SystemClock.uptimeMillis() - since > 400) act() }
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
         Row(Modifier.padding(horizontal = EDGE).padding(bottom = 14.dp), Arrangement.spacedBy(14.dp)) {
             val isFine = report != null && report.finished.size == removal.items.size
@@ -79,13 +83,13 @@ private fun SheetBody(model: Model, removal: Removal, confirm: () -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = EDGE).padding(top = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            if (report != null) return@Row MainButton("Done", Modifier.weight(1f)) { model.show(null) }
+            if (report != null) return@Row MainButton("Done", Modifier.weight(1f), onClick = onceSeen { model.show(null) })
             if (removal.isWorking) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
                 val all = removal.items.size
                 Text((if (removal.isPermanent) "Deleting…" else "Moving…") + if (all > 1) " ${minOf(removal.done + 1, all)} of $all" else "", Modifier.weight(1f), colors.text, style = Type.body)
                 var isStopped by remember { mutableStateOf(false) }
-                return@Row SideButton(if (isStopped) "Stopping…" else "Stop", isEnabled = !isStopped) { isStopped = true; removal.isStopped = true }
+                return@Row SideButton(if (isStopped) "Stopping…" else "Stop", isEnabled = !isStopped, onClick = onceSeen { isStopped = true; removal.isStopped = true })
             }
             SideButton("Cancel", Modifier.weight(1f)) { model.show(null) }
             MainButton(if (removal.isPermanent) "Delete Permanently" else "Move to Trash", Modifier.weight(1.4f), isDanger = removal.isPermanent, onClick = confirm)
