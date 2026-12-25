@@ -194,12 +194,12 @@ struct TrashSheet: View {
                             .keyboardShortcut(.cancelAction)
                             .disabled(isWorking)
                     }
-                    Button(confirmTitle, role: .destructive, action: onConfirm)
+                    AnswerButton(title: confirmTitle, role: .destructive, action: onConfirm)
                         .buttonStyle(.borderedProminent)
                         .tint(.red)
                         .disabled(isWorking || rows.isEmpty || cloud.map { $0.count > 0 && !$0.isConfirmed.wrappedValue } == true)
                 } else {
-                    DoneButton(action: onClose)
+                    AnswerButton(title: "Done", action: onClose).keyboardShortcut(.defaultAction)
                 }
             }
         }
@@ -207,14 +207,16 @@ struct TrashSheet: View {
     }
 }
 
-/// Closes a result. It comes up where the answer was clicked, so for a moment it does nothing: the second half of a double
-/// click would close what nobody has read.
-struct DoneButton: View {
+/// Answers a question, or closes a result. It can come up right where the last click was, so for a moment it does nothing:
+/// the second half of a double click would answer what nobody has read.
+struct AnswerButton: View {
+    let title: String
+    var role: ButtonRole?
     let action: () -> Void
     @State private var since = MapClock.now
 
     var body: some View {
-        Button("Done") { if MapClock.now - since > 0.4 { action() } }.keyboardShortcut(.defaultAction)
+        Button(title, role: role) { if MapClock.now - since > 0.4 { action() } }
     }
 }
 
@@ -269,7 +271,7 @@ struct RestorePointProblem: View {
         // Cancel is the default here: Return must never be the one that deletes (section 1.6).
         Button("Cancel", role: .cancel, action: onCancel)
             .keyboardShortcut(.defaultAction)
-        Button("Delete Permanently", role: .destructive, action: onDelete)
+        AnswerButton(title: "Delete Permanently", role: .destructive, action: onDelete)
             .buttonStyle(.borderedProminent)
             .tint(.red)
     }

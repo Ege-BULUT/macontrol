@@ -151,9 +151,9 @@ private struct MemorySheet: View {
                 if current.stillOpen == nil {
                     if current.isWorking { ProgressView().controlSize(.small) }
                     Button("Cancel", role: .cancel) { model.review = nil }.keyboardShortcut(.cancelAction).disabled(current.isWorking)
-                    Button("Quit") { Task { await model.confirmReview() } }.buttonStyle(.borderedProminent).disabled(current.isWorking)
+                    AnswerButton(title: "Quit") { Task { await model.confirmReview() } }.buttonStyle(.borderedProminent).disabled(current.isWorking)
                 } else {
-                    DoneButton { model.review = nil }
+                    AnswerButton(title: "Done") { model.review = nil }.keyboardShortcut(.defaultAction)
                 }
             }
             .controlSize(.large)
