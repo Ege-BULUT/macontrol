@@ -114,7 +114,7 @@ struct RecycleBin {
 
 extension WindowsFile {
     /// Moves it to `path` on the same drive. Never replaces anything, and never copies.
-    fileprivate func move(to path: String) throws {
+    func move(to path: String) throws {
         let name = Array(path.windowsPath.utf16), nameBytes = name.count * 2
         // FILE_RENAME_INFO: do not replace, no root folder, the name's length in bytes, the name.
         let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: 24 + nameBytes, alignment: 8)

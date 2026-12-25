@@ -26,12 +26,12 @@ import Testing
     }
 
     /// Tools run with an argument array at a fixed path: launchctl (v1 and the helper), CoreSimulator's simctl, tmutil,
-    /// ditto to unpack an update of macontrol itself.
+    /// ditto to unpack an update of macontrol itself (tar on Windows).
     /// One exception to "fixed": AgentKit starts opencom, to ask the user on their phone, at the path the user wrote in
     /// their own rules file. It only sends a message and reads the answer (docs/AGENT-ACCESS.md).
     static let launchers = [
         "Uninstaller/Launchd", "Uninstaller/SimRuntime.swift", "Safety/RestorePoint.swift", "PrivilegedHelper/LaunchdSystem.swift",
-        "AgentKit/PhoneQuestion.swift", "Safety/AppReplacement.swift",
+        "AgentKit/PhoneQuestion.swift", "Safety/AppReplacement.swift", "Safety/Windows/AppReplacement+Windows.swift",
     ]
 
     static let rules: [Rule] = [
@@ -149,6 +149,7 @@ import Testing
         ("try OSAScript(source: s).executeAndReturnError(nil)", nil, "Safety/PrivilegedLauncher.swift"),
         ("NSUserAppleScriptTask(url: u)", nil, "Safety/PrivilegedLauncher.swift"),
         ("SBApplication(bundleIdentifier: \"com.apple.finder\")", nil, "MacontrolUI/Clean/CleanModel.swift"),
+        ("let session = URLSession(configuration: .ephemeral)", "MacontrolUI/Shell/UpdateModel.swift", "AgentKit/AgentService.swift"),
         // Other ways to launch.
         ("_ = try Process.run(URL(fileURLWithPath: \"/usr/bin/true\"), arguments: [])", nil, "MacontrolUI/Clean/CleanModel.swift"),
         ("let p: Process = .init()", nil, "Cleaner/Cleaner.swift"),
