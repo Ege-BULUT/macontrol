@@ -388,7 +388,7 @@ struct TrashBatch {
     /// it came from, which the path still leads to; if that fails it is journaled, so Undo can put it back.
     private mutating func putBack(_ destination: URL, movedFrom path: String, shownAs shown: URL, checked: FileIdentity) -> TrashOutcome {
         let origin = (try? ProtectedPaths.canonicalPath(of: URL(fileURLWithPath: path))) ?? path
-        if renamex_np(destination.path, origin, UInt32(RENAME_EXCL | RENAME_NOFOLLOW_ANY)) == 0 {
+        if TrashService.renameBack(destination.path, origin) == 0 {
             return .refused(shown, .identityChanged)
         }
         record(original: origin, trashedTo: destination, identity: FileIdentity(url: destination) ?? checked, allocated: 0)

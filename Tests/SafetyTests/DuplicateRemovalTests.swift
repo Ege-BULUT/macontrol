@@ -209,4 +209,20 @@ import TestSupport
         #expect(await service.moveToTrash([item(one, copyOf: two)]).outcomes == [.refused(one, .identityChanged)])
         #expect(FileManager.default.fileExists(atPath: one.path))
     }
+
+    /// Without it: ExFAT and FAT refuse the rename that never replaces, and the copy stays in the Trash.
+    @Test(arguments: ["ExFAT", "MS-DOS FAT32"]) func putsTheCopyBackOnAUSBDiskToo(fileSystem: String) async throws {
+        let disk = try fixture.attachDiskImage(fileSystem, at: "usb", megabytes: 60), fixture = fixture
+        let one = disk.appendingPathComponent("one.jpg"), two = disk.appendingPathComponent("two.jpg")
+        for url in [one, two] { try Data("bytes".utf8).write(to: url) }
+        let service = TrashService(journalURL: fixture.journal, backend: TrashBackend { url in
+            let folder = disk.appendingPathComponent(".Trashes/501"), place = folder.appendingPathComponent("one.jpg")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: url, to: place)
+            try FileManager.default.removeItem(at: two)
+            return place
+        }, home: fixture.home)
+        #expect(await service.moveToTrash([item(one, copyOf: two)]).outcomes == [.refused(one, .identityChanged)])
+        #expect(FileManager.default.fileExists(atPath: one.path))
+    }
 }
