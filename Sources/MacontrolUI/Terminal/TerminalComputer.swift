@@ -26,6 +26,11 @@ extension TerminalUI {
             foot(model.selectionSummary, model.footnote, &area, &canvas)
         }
         head(model.headline, [model.subheadline] + folderLine, &area, &canvas)
+        if copyRows.groups != model.groups || copyRows.selection != model.selection { copyRows = (model.groups, model.selection, Self.rows(of: model)) }
+        draw(copyRows.rows, pane: SidebarItem.duplicates.rawValue, in: area, on: &canvas)
+    }
+
+    private static func rows(of model: DuplicatesModel) -> [TerminalRow] {
         var rows: [TerminalRow] = []
         for group in model.groups {
             rows.append(.header(group.files[0].url.lastPathComponent, trailing: DuplicatesModel.title(group)))
@@ -39,7 +44,7 @@ extension TerminalUI {
             }
             rows.append(.blank)
         }
-        draw(rows, pane: SidebarItem.duplicates.rawValue, in: area, on: &canvas)
+        return rows
     }
 
     func pressInDuplicates(_ key: TerminalKey) {

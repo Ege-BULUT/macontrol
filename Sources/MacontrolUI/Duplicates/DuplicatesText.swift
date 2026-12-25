@@ -39,7 +39,7 @@ extension DuplicatesModel {
 
     static func footnote(_ estimate: SpaceEstimate, isHardcore: Bool, hasSelection: Bool) -> String {
         if case .freesNow(let estimate) = estimate, estimate.sharedElsewhere > 0, hasSelection {
-            return "\(estimate.sharedElsewhere.formattedBytes) more is shared with the copy that stays, so it frees nothing." + (isHardcore ? " " + permanent : "")
+            return "\(estimate.sharedElsewhere.formattedBytes) more is shared with other files or snapshots and stays in use." + (isHardcore ? " " + permanent : "")
         }
         if isHardcore { return permanent }
         return "Files go to the \(Here.trash). Each is compared with the copy that stays once more before it moves."

@@ -258,6 +258,22 @@ import TestSupport
         #expect(model.review == nil)
     }
 
+    /// Without it: Esc, another choice, m and y arrive together, as over a slow connection, and y answers a question that was
+    /// never drawn, because the one before it had the same words.
+    @Test func aNewQuestionWithTheSameWordsIsNotAnswered() async throws {
+        let ui = TerminalUI(model: .demo(selection: .duplicates)), model = ui.model.duplicates
+        press(ui, "m")
+        frame(ui)
+        ui.press(.escape)
+        model.keepOnly(model.groups[0].files[2], in: model.groups[0])
+        press(ui, "my")
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(model.review?.report == nil && model.review?.isWorking == false)
+        frame(ui)
+        press(ui, "y")
+        #expect(await until { model.review?.report != nil })
+    }
+
     /// Without it: every screen asks the kernel about every process, every three seconds.
     @Test func onlyMemoryReadsTheMemory() async throws {
         let ui = TerminalUI(model: .demo(selection: .overview))

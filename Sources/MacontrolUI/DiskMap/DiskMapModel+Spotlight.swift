@@ -25,7 +25,16 @@ extension DiskMapModel {
     /// Takes items an approved plan moved to the Trash off the map, as `apply` does for the Discard Pile (F-0052).
     func takeOff(_ urls: [URL]) {
         guard var tree else { return }
-        let nodes = urls.compactMap(tree.node(at:)).filter { $0 != ScanTree.root && !tree.isRemoved($0) }
+        // Each folder is read once: thousands of copies can come from the same one.
+        var folders: [URL: [String: Int]] = [:]
+        let nodes = urls.compactMap { url -> Int? in
+            let url = url.standardizedFileURL, folder = url.deletingLastPathComponent()
+            if folders[folder] == nil {
+                let children = tree.node(at: folder).map(tree.children(of:)) ?? []
+                folders[folder] = Dictionary(children.map { (tree.name(of: $0), $0) }, uniquingKeysWith: { first, _ in first })
+            }
+            return folders[folder]?[url.lastPathComponent]
+        }.filter { !tree.isRemoved($0) }
         guard !nodes.isEmpty else { return }
         for node in nodes {
             guard let parent = tree.parent(of: node), !tree.isRemoved(node) else { continue }

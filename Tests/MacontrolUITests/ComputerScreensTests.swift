@@ -338,6 +338,17 @@ import TestSupport
         #expect(model.review?.message.contains("waiting") == false && model.review?.message.contains("could not ask") == true)
     }
 
+    /// Without it: "Big quit", about an app that runs on under another path, as after an update, and that nobody asked.
+    @Test func anAppThatRunsUnderAnotherPathDidNotQuit() async {
+        let machine = Machine(), model = model(machine)
+        await model.refresh()
+        model.toggle(["/A/Big.app"])
+        model.beginReview()
+        machine.big = []
+        await model.confirmReview()
+        #expect(machine.asked.isEmpty && model.review?.title == "Still open")
+    }
+
     /// Without the guard: a second click asks every app twice.
     @Test func aSecondAnswerAsksNobodyAgain() async {
         let machine = Machine(), model = model(machine)

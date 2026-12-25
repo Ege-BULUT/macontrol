@@ -2,6 +2,7 @@ import AgentKit
 import Cleaner
 import Foundation
 import MacontrolCore
+import ScanEngine
 
 /// One line of a list. The cursor stops on lines with an `id`.
 struct TerminalRow {
@@ -120,6 +121,8 @@ final class TerminalUI {
     private var visited: SidebarItem?
     private var estimate: (key: CleanModel.EstimateKey, task: Task<Void, Never>)?
     private var copiesEstimate: (key: DuplicatesModel.EstimateKey, task: Task<Void, Never>)?
+    /// Duplicates' lines, which are many and change only with these.
+    var copyRows: (groups: [DuplicateGroup], selection: Set<URL>, rows: [TerminalRow]) = ([], [], [])
     private var memoryRead = -Double.infinity
     /// Where the cursor was in Memory's list, for when its app ends.
     var memoryPlace = 0
@@ -195,6 +198,8 @@ final class TerminalUI {
 
     func press(_ key: TerminalKey) {
         if key == .control("c") { isDone = true; return }
+        // Keys can arrive together, with no frame between them: the next question is a new one, even with the same words.
+        if dialog == nil { dialogShown = nil }
         if case .mouse(let mouse) = key { return point(mouse) }
         // Nobody answers a question that does not show.
         if isTooSmall { isDone = key == .character("q"); return }

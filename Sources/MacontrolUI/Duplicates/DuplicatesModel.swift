@@ -107,11 +107,12 @@ public final class DuplicatesModel {
     /// The space bar on several files: ticks them all, or unticks them when they all are. Goes through the suggested files
     /// last, so they are the ones that stay when a whole group is meant.
     func toggle(_ urls: Set<URL>) {
-        let files = groups.flatMap { group in group.files.dropFirst() + group.files.prefix(1) }.map(\.url).filter(urls.contains)
-        let ticked = files.filter(selection.contains), last = ticked.count
-        for url in files where !selection.contains(url) { toggle(url) }
+        let ticked = selection.intersection(urls)
+        for group in groups {
+            for file in group.files.dropFirst() + group.files.prefix(1) where urls.contains(file.url) { setChecked(true, file, in: group) }
+        }
         // Nothing more could be ticked.
-        if selection.intersection(urls).count == last { selection.subtract(ticked) }
+        if selection.intersection(urls) == ticked { selection.subtract(ticked) }
     }
 
     /// Ticks every file of the group but `file`.

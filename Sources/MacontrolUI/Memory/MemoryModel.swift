@@ -106,7 +106,8 @@ public final class MemoryModel {
         for row in pending.rows { asked[row.id]?.forEach(source.quit) }
         let clock = ContinuousClock(), deadline = clock.now + source.patience
         while asked.values.joined().contains(where: source.isRunning), clock.now < deadline { try? await Task.sleep(for: .milliseconds(250)) }
-        let open = Set(there.filter { $0.value.contains(where: source.isRunning) }.keys)
+        // An app that updated itself meanwhile runs under another path: it was not asked, and it did not quit.
+        let open = Set(pending.rows.filter { $0.closable.contains(where: source.isRunning) }.map(\.id))
         selection.subtract(pending.rows.map(\.id).filter { !open.contains($0) })
         // One that began before the apps quit knows only the old figures.
         while isRefreshing { try? await Task.sleep(for: .milliseconds(20)) }
