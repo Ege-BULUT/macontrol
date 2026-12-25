@@ -2,6 +2,16 @@
 
 What changed in each release. Releases before 1.0 are previews.
 
+## 0.3.1, 25 December 2026, preview
+
+### Fixed
+
+- A click on a section in the sidebar of the Mac app did nothing, seen on macOS 27.2. It was so in 0.2.0 too. The View menu and its keys (⌘1 to ⌘0) were not affected.
+
+### Known limits
+
+- The same as in 0.3.0. The terminal and `mctl.exe` have not changed.
+
 ## 0.3.0, 25 December 2026, preview
 
 Three new sections for the Mac app, the terminal and Windows: Duplicates, Startup and Memory. They come after the sections you know, so every key stays where it was.

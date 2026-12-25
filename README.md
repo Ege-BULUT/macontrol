@@ -12,7 +12,7 @@ Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](Package.swift)
 [![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-6E56CF)](#install)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2EA043)](LICENSE)
-[![Release: v0.3.0 preview](https://img.shields.io/badge/release-v0.3.0%20preview-F59E0B)](CHANGELOG.md)
+[![Release: v0.3.1 preview](https://img.shields.io/badge/release-v0.3.1%20preview-F59E0B)](CHANGELOG.md)
 
 **[Download](https://macontrol.vercel.app)** · [Features](#features) · [Safety](#safety) · [Docs](https://macontrol.vercel.app/docs/) · [Build from source](#build-from-source)
 
@@ -26,7 +26,7 @@ Everything goes to the Trash first, unless you turn on hardcore mode.</p>
 </picture>
 
 > [!NOTE]
-> **0.3.0 is a preview.** It runs on Apple Silicon Macs with macOS 14 or later and is not notarized. Whatever it removes goes to the Trash, unless you turn on hardcore mode. The administrator helper is tested only as a normal user so far: its first real run with an administrator password is still to come ([Known limits](#known-limits-in-030)).
+> **0.3.1 is a preview.** It runs on Apple Silicon Macs with macOS 14 or later and is not notarized. Whatever it removes goes to the Trash, unless you turn on hardcore mode. The administrator helper is tested only as a normal user so far: its first real run with an administrator password is still to come ([Known limits](#known-limits-in-031)).
 
 ## Why macontrol
 
@@ -279,7 +279,7 @@ macontrol is built to be boring about your files:
 
 ## Install
 
-1. Download **Macontrol-0.3.0.zip** from [macontrol.vercel.app](https://macontrol.vercel.app) and unzip it in Finder.
+1. Download **Macontrol-0.3.1.zip** from [macontrol.vercel.app](https://macontrol.vercel.app) and unzip it in Finder.
 2. Move **Macontrol.app** to Applications.
 3. Open it. macOS blocks the first launch because the app is not notarized: open **System Settings › Privacy & Security** and click **Open Anyway**. You do this once. On macOS 14 you can also Control-click the app and choose Open.
 4. Allow **Full Disk Access** when asked. macontrol walks you through it and continues by itself once access is on.
@@ -297,7 +297,7 @@ From 0.2.0 on, every release is signed with the same macontrol certificate, so m
 
 **Requirements:** an Apple Silicon Mac with macOS 14 Sonoma or later.
 
-### Known limits in 0.3.0
+### Known limits in 0.3.1
 
 - The administrator helper has not run as root yet. Its checks and both removal modes are tested as a normal user on temporary folders. The first real run, with an administrator password on a real Mac, is the next verification step (T-0078 on the [project board](https://macontrol.vercel.app/board/)).
 - Only Debloat's Xcode profile has been checked against a real install. The other Apple app profiles start with their content unticked.
