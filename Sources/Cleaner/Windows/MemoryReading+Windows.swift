@@ -85,8 +85,7 @@ public enum OpenWindows {
     /// Not Windows' own, whose windows are the desktop and the taskbar, and not the terminal macontrol runs in.
     public static func closable() -> Set<Int32> {
         let all = RunningProcess.all(), processes = Dictionary(all.map { ($0.id, $0.parent) }, uniquingKeysWith: { first, _ in first })
-        // Whatever started a console or a Unix shell is a terminal, whoever made it. Closing it ends what runs in it.
-        let terminals = Set(all.filter { shells.contains($0.name) }.map(\.parent))
+        let terminals = terminals(in: all)
         var own: Set<DWORD> = [], next = GetCurrentProcessId()
         while next > 4, own.insert(next).inserted, let parent = processes[next] { next = parent }
         // Windows Terminal is not always the parent: the console's window belongs to it.
@@ -100,6 +99,20 @@ public enum OpenWindows {
             guard let path = RunningProcess.path(of: handle) else { return false }
             return !path.lowercased().hasPrefix(windows)
         }.map { Int32(bitPattern: $0) })
+    }
+
+    /// Whatever started a console or a Unix shell is a terminal, whoever made it: closing it ends what runs in it. In VS Code
+    /// a helper of the same name starts them, and the program with the window is the helper's parent.
+    static func terminals(in all: [RunningProcess]) -> Set<DWORD> {
+        let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var found: Set<DWORD> = []
+        for shell in all where shells.contains(shell.name) {
+            var next = byId[shell.parent]
+            while let terminal = next, found.insert(terminal.id).inserted {
+                next = byId[terminal.parent].flatMap { $0.name == terminal.name ? $0 : nil }
+            }
+        }
+        return found
     }
 
     /// Posts WM_CLOSE to its windows. A program with unsaved work asks first, and may stay open. A window that waits for
@@ -124,11 +137,13 @@ public enum OpenWindows {
         return id
     }
 
-    /// Closing a terminal ends whatever runs in it, without a question. The last one is what a Store app shows, which is
-    /// asleep in the background and does not answer.
-    private static let leftAlone: Set = ["ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "Windows.UI.Core.CoreWindow"]
+    /// Closing a terminal ends whatever runs in it, without a question: Windows' own two, Git Bash, ConEmu and PuTTY. The last
+    /// one is what a Store app shows, which is asleep in the background and does not answer.
+    private static let leftAlone: Set = [
+        "ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty", "VirtualConsoleClass", "PuTTY", "Windows.UI.Core.CoreWindow",
+    ]
 
-    private static let shells: Set = ["conhost.exe", "openconsole.exe", "bash.exe", "zsh.exe", "fish.exe", "sh.exe"]
+    private static let shells: Set = ["conhost.exe", "openconsole.exe", "conemuc.exe", "conemuc64.exe", "bash.exe", "zsh.exe", "fish.exe", "sh.exe"]
 
     private static func kind(of window: HWND) -> String {
         var name = [UInt16](repeating: 0, count: 256)
