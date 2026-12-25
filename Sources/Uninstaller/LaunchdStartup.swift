@@ -68,7 +68,8 @@ public struct LaunchdStartup: Sendable {
             let command = interpreter.hasSuffix("sh") ? /-[A-Za-z]*c/ : /-[A-Za-z]*[ce]/
             if let flag = words.prefix(while: { !$0.hasPrefix("/") }).firstIndex(where: { $0.wholeMatch(of: command) != nil }), flag + 1 < words.endIndex {
                 (program, isCommand) = (String(words[flag + 1].prefix { !$0.isNewline }), true)
-            } else if let script = words.first(where: { $0.hasPrefix("/") }) {
+            } else if let script = words.first(where: { !$0.hasPrefix("-") && !(interpreter.hasSuffix("env") && $0.contains("=")) }), script.hasPrefix("/") {
+                // Only the first word that is no option: what comes later can be a file that is yet to be written.
                 program = script
             }
         }
@@ -84,7 +85,8 @@ public struct LaunchdStartup: Sendable {
 
     public func set(_ item: StartupItem, _ isOn: Bool) async throws {
         // The label is text another program wrote: only one that names a job, and nothing of Apple's.
-        guard !item.label.hasPrefix("com.apple.") else {
+        // Not all of Apple's begin with its name: `com.openssh.ssh-agent`.
+        guard !item.label.hasPrefix("com.apple."), item.label.contains("/") || access(root.path + "/System/Library/LaunchAgents/\(item.label).plist", F_OK) != 0 else {
             throw StartupProblem("It is named like a part of macOS, so macontrol does not switch it. Look at its file if you don't know it.")
         }
         guard item.control == .user, !item.label.isEmpty, !item.label.contains("/") else { throw StartupProblem("macontrol can't switch this one.") }

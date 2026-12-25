@@ -151,4 +151,21 @@ import TestSupport
         await #expect(throws: StartupProblem.self) { try await startup().set(item("com.vendor", control: .administrator), false) }
         #expect(calls.all.isEmpty)
     }
+
+    /// Without it: "its program is gone" about a job that works, because a log it has yet to write is taken for the script.
+    @Test(arguments: [
+        ["/usr/bin/python3", "-m", "http.server", "--directory", "/nowhere/site"], ["/usr/bin/python3", "-m", "backup", "--log", "/nowhere/new.log"],
+        ["/usr/bin/perl", "sync.pl", "/nowhere/out"], ["/usr/bin/env", "FOO=1", "rsync", "-a", "/nowhere/x"],
+    ]) func anArgumentIsNoProgram(words: [String]) async throws {
+        try job("Library/LaunchAgents/a.plist", ["Label": "com.vendor.a", "ProgramArguments": words])
+        let item = try #require(await startup().items().first)
+        #expect(!item.isMissing)
+    }
+
+    /// Without it: a job in the user's folder with the label of macOS' own ssh-agent switches that one off.
+    @Test func aLabelOfMacOSWithoutApplesNameIsRefused() async throws {
+        try tmp.file("System/Library/LaunchAgents/com.openssh.ssh-agent.plist")
+        await #expect(throws: StartupProblem.self) { try await startup().set(item("com.openssh.ssh-agent"), false) }
+        #expect(calls.all.isEmpty)
+    }
 }
