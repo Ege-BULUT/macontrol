@@ -55,11 +55,23 @@ import WinSDK
             step += "/" + part
             try FileManager.default.createDirectory(atPath: step.windowsPath, withIntermediateDirectories: false)
         }
-        #expect(FileManager.default.createFile(atPath: (folder + "/end.bin").windowsPath, contents: Data(count: 20_000)))
+        // A virus scanner can hold a new file for a moment. Then macontrol refuses, as it should, and the test tries again.
+        func patiently(_ work: () async -> Bool) async throws -> Bool {
+            for _ in 0..<20 {
+                if await work() { return true }
+                try await Task.sleep(for: .milliseconds(250))
+            }
+            return false
+        }
+        #expect(try await patiently { FileManager.default.createFile(atPath: (folder + "/end.bin").windowsPath, contents: Data(count: 20_000)) })
         let measured = try await ScanEngine().measure(box.home.appendingPathComponent("long"))
         #expect(measured.allocated >= 20_000)
-        let report = await box.trash.moveToTrash([TrashItem(url: URL(fileURLWithPath: folder), expectedIdentity: nil, allocated: 20_000)])
-        #expect(report.outcomes.first?.isMoved == true, "\(report.outcomes)")
+        var report = TrashReport(batch: UUID(), outcomes: [])
+        let isMoved = try await patiently {
+            report = await box.trash.moveToTrash([TrashItem(url: URL(fileURLWithPath: folder), expectedIdentity: nil, allocated: 20_000)])
+            return report.outcomes.first?.isMoved == true
+        }
+        #expect(isMoved, "\(report.outcomes)")
         #expect(await box.trash.undo(batch: report.batch).count == 1)
         #expect((try? WindowsFile(folder + "/end.bin")) != nil)
     }

@@ -248,7 +248,7 @@ public final class CleanModel {
                     : await trash.remove(batch, mode: run.mode, administrator: administrator, restorePoint: run.restorePoint)
             } else {
                 // Demo data: nothing real to move.
-                TrashReport(batch: UUID(), outcomes: batch.map { .refused($0.url, .notImplemented) })
+                support.withoutTrash(batch.map(\.url), run.mode)
             }
         }
         apply(report)

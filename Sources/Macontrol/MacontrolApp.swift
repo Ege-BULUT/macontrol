@@ -2,7 +2,7 @@ import MacontrolUI
 import SwiftUI
 
 struct MacontrolApp: App {
-    @State private var model = AppModel.live()
+    @State private var model = CommandLine.arguments.contains("--demo") ? AppModel.sandbox() : .live()
 
     var body: some Scene {
         // One window: every screen shares one AppModel, so a second window would mirror the first.

@@ -52,7 +52,7 @@ fun UpdateSettings(model: Model) {
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             CheckMark(updates.isOn)
-            Text("Look for a new version once a day", color = colors.text, style = Type.body)
+            Text("Look for a new version when macontrol opens", color = colors.text, style = Type.body)
         }
         Quiet("Reads the list of releases on GitHub. Nothing about you or this phone is sent.")
         Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

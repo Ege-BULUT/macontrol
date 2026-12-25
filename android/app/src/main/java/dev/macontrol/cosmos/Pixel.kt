@@ -33,7 +33,7 @@ object Pixel {
         var hash = a * 374_761_393 + b * 668_265_263 + c * 1_440_662_683
         hash = (hash xor (hash ushr 13)) * 1_274_126_177
         hash = (hash xor (hash ushr 15)) * 1_103_515_245
-        return ((hash xor (hash ushr 16)).toLong() and 0xFFFFFFFFL).toDouble() / 4_294_967_296.0
+        return (hash xor (hash ushr 16)).toUInt().toDouble() / 4_294_967_296.0
     }
 
     fun noise(x: Double, y: Double, seed: Int): Double {

@@ -356,7 +356,7 @@ public final class UninstallModel {
                     try await uninstaller.uninstall(pending.plan, leftovers: chosen, mode: run.mode, restorePoint: run.restorePoint)
                 } else {
                     // Demo data: nothing real to move.
-                    TrashReport(batch: UUID(), outcomes: pending.rows.map { .refused($0.url, .notImplemented) })
+                    support.withoutTrash(pending.rows.map(\.url), run.mode)
                 }
             }
             apply(report, to: pending.plan)

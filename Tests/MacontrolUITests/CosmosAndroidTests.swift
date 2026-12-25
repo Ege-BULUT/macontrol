@@ -41,6 +41,37 @@ nonisolated struct CosmosAndroidTests {
         return (tree, way, lines)
     }
 
+    /// The removal scenes are Kotlin's too. A file of every frame would be megabytes, so it keeps the mean colour of every
+    /// 8 by 8 pixels: a scene that differs shows, the last digit of a sine does not.
+    @Test func theAndroidAppPlaysTheseScenes() throws {
+        var means = Data()
+        for level in 0..<12 {
+            for (isFolder, count) in [(true, 1), (false, 1), (false, 6)] {
+                var (tree, way, _) = Self.tree()
+                func picture() -> CosmosPicture { CosmosPainter.picture(of: way[level], in: tree, width: 104, height: 92, letter: 4, line: 8) }
+                let old = picture(), gone = Array(old.things.indices.filter { index in old.things[index].node.map { tree.isExpandable($0) == isFolder } ?? false }.prefix(count))
+                for index in gone { tree.removeSubtree(at: old.things[index].node!) }
+                guard let fall = CosmosFall(before: old, after: picture(), gone: gone, start: 0, seed: 7 + level * 5) else { continue }
+                for step in 1...8 {
+                    let pixels = try #require(fall.frame(at: fall.duration * Double(step) / 8.5))
+                    for top in stride(from: 0, to: 88, by: 8) {
+                        for left in stride(from: 0, to: 104, by: 8) {
+                            for shift in [16, 8, 0] as [UInt32] {
+                                var sum = 0
+                                for y in top..<top + 8 { for x in left..<left + 8 { sum += Int(pixels[y * 104 + x] >> shift & 255) } }
+                                means.append(UInt8(sum / 64))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let file = Self.folder.appendingPathComponent("cosmos-scenes.bin")
+        if ProcessInfo.processInfo.environment["MACONTROL_WRITE_COSMOS"] != nil { try means.write(to: file) }
+        let stored = try Data(contentsOf: file)
+        #expect(stored.count == means.count && zip(stored, means).allSatisfy { abs(Int($0) - Int($1)) <= 1 }, "Port the change to android/, then write the scenes again")
+    }
+
     @Test func theAndroidAppIsTestedAgainstThesePixels() throws {
         let (tree, way, lines) = Self.tree()
         #expect(way.count == 13)

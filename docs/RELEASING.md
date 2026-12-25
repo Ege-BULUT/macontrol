@@ -104,7 +104,7 @@ codesign -d -r- build/Macontrol.app     # designated => identifier "dev.macontro
    gh release create v0.2.0 dist/*-0.2.0*.zip dist/*-0.2.0*.zip.sha256 dist/*-0.2.0*.zip.sig --verify-tag --title "Macontrol 0.2.0" --notes-file dist/notes.md
    ```
 
-   From 0.4.0 on, every copy of macontrol reads this list once a day and offers what it finds: publish with all
+   From 0.4.0 on, every copy of macontrol reads this list at every start and offers what it finds: publish with all
    files at once, under exactly these names. `sign-windows.sh` needs `macontrol-signing.p12`; if step 3 above removed it,
    put it back from the backup for the release. Without the `.sig`, `mctl.exe` refuses the update.
 

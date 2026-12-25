@@ -199,7 +199,7 @@ public final class DuplicatesModel {
         let (report, freed) = await support.measuring(run.mode, pending.items.map(\.url)) {
             let work = Task {
                 await trash?.remove(pending.items, mode: run.mode, cloudConfirmed: pending.cloudConfirmed, restorePoint: run.restorePoint)
-                    ?? TrashReport(batch: UUID(), outcomes: pending.items.map { .refused($0.url, .notImplemented) })
+                    ?? support.withoutTrash(pending.items.map(\.url), run.mode)
             }
             removal = work
             if review?.isStopped == true { work.cancel() }

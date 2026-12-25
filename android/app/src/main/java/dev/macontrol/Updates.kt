@@ -63,7 +63,7 @@ object UpdateFeed {
 }
 
 /**
- * Looks once a day whether there is a newer macontrol. When the user presses the button it hands the file to Android, which
+ * Looks each time the app is opened, and once a day while it stays open, whether there is a newer macontrol. When the user presses the button it hands the file to Android, which
  * takes it only with the signature of the macontrol that is installed, and asks the user once more.
  */
 class Updates(private val app: Application, private val scope: CoroutineScope) {
@@ -97,16 +97,22 @@ class Updates(private val app: Application, private val scope: CoroutineScope) {
         settings.edit().putBoolean("on", on).apply()
     }
 
+    /** Every opening looks once. Coming back from another app is none. */
+    private var hasLooked = false
+    fun closed() { hasLooked = false }
+
     /** A clock that was set back makes it due as well, or it could stay quiet for years. */
     fun checkWhenDue() {
-        if (isOn && System.currentTimeMillis() - checkedAt !in 0 until DAY) check()
+        if (!isOn || hasLooked && System.currentTimeMillis() - checkedAt in 0 until DAY) return
+        hasLooked = true
+        check()
     }
 
     fun check() {
         if (!canCheck || isChecking || progress != null) return
         isChecking = true
         problem = null
-        // Before the answer: without a network it tries again tomorrow, not every time the app opens.
+        // Before the answer: without a network it tries again at the next opening or tomorrow, not each time the app comes to the front.
         checkedAt = System.currentTimeMillis()
         settings.edit().putLong("checked", checkedAt).apply()
         scope.launch {

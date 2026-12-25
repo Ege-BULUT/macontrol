@@ -59,19 +59,23 @@ import WinSDK
 
     /// A virus scanner opens a new file for a moment, and Windows then refuses to read or replace it: a plan was lost
     /// for the agent, or a tick was not saved.
-    @Test func aPlanSomeoneElseHasOpenIsStillReadAndSaved() async throws {
+    @Test func aPlanSomeoneElseHasOpenIsStillReadAndSaved() throws {
         let box = try Sandbox(), store = try box.service().store
         let session = AgentSession(title: "Plan", agent: "Tester")
         try store.save(session)
         let path = store.folder.appendingPathComponent(session.id + ".json").path.windowsPath
-        for work in [{ _ = try store.load(session.id) }, { try store.save(session) }] as [@Sendable () throws -> Void] {
+        for work in [{ _ = try store.load(session.id) }, { try store.save(session) }] as [() throws -> Void] {
             // Read, shared with nobody.
             let handle = path.withCString(encodedAs: UTF16.self) { CreateFileW($0, 0x8000_0000, 0, nil, 3, 0x80, nil) }
             #expect(handle != INVALID_HANDLE_VALUE)
-            let done = Task.detached { try work() }
-            try await Task.sleep(for: .milliseconds(200))
-            CloseHandle(handle)
-            try await done.value
+            // Let go by a thread of its own: a task can wait seconds for its turn while other tests run, and no program
+            // that looks at a new file holds it that long.
+            nonisolated(unsafe) let held = handle
+            Thread.detachNewThread {
+                Sleep(200)
+                CloseHandle(held)
+            }
+            try work()
         }
     }
 

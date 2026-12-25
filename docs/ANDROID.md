@@ -12,7 +12,7 @@ Download `macontrol-android-<version>.apk` from the [releases](https://github.co
 
 | | macOS | Android |
 |---|---|---|
-| Disk Map: Sunburst, Treemap, Cosmos, flights, Discard Pile | Yes | Yes, for your files and memory cards. Android closes each app's private storage to every other app |
+| Disk Map: Sunburst, Treemap, Cosmos, flights, removal scenes, Discard Pile | Yes | Yes, for your files and memory cards. Android closes each app's private storage to every other app |
 | Clean | Caches, logs, build data | Thumbnails, app installers, unfinished downloads, messaging media, logs, folders of removed apps. Caches inside apps go all at once, through Android's own dialog |
 | Duplicates | Your home folder or any folder | Your files, of 100 KB and more. Hidden files, folders with a Git repository, and apps' caches and databases are left out |
 | Uninstall | With leftovers | With leftovers. Android asks once more |
@@ -64,7 +64,7 @@ These hold for you, for an agent's plan and in hardcore mode. All of it is in [`
 | Internet, ask to install apps | The daily look for a new version, and handing it to Android | |
 | See installed apps, ask to uninstall | Uninstall, Debloat, and knowing which folders belong to a removed app | |
 
-Nothing the app reads leaves the phone. Once a day it asks GitHub for the public list of its releases, and the request says nothing about you or the phone. Only `Updates.kt` uses the network, and a test keeps it that way. A new version is downloaded when you press Update; Android compares its signature with the installed app's and asks you before it installs. The switch is at the foot of the Overview.
+Nothing the app reads leaves the phone. When you open it, and once a day while it stays open, it asks GitHub for the public list of its releases, and the request says nothing about you or the phone. Only `Updates.kt` uses the network, and a test keeps it that way. A new version is downloaded when you press Update; Android compares its signature with the installed app's and asks you before it installs. The switch is at the foot of the Overview.
 
 ## Agents
 
@@ -93,7 +93,7 @@ The only libraries are Android's own: Jetpack Compose with Material 3. Tests als
 
 ## How it is tested
 
-The tests move, delete and restore real files in temporary folders: protected places and other spellings of their names, links, files that changed, undo onto a name that is taken, a damaged journal, undo and Empty Trash at the same moment, folders that changed before a permanent deletion. Cosmos has a test on both sides: `CosmosTest` (Kotlin) and `CosmosAndroidTests` (Swift) compare against the same stored pixels, so the two apps draw the same places. After a change to the painter, run the Swift test with `MACONTROL_WRITE_COSMOS=1` to store new ones.
+The tests move, delete and restore real files in temporary folders: protected places and other spellings of their names, links, files that changed, undo onto a name that is taken, a damaged journal, undo and Empty Trash at the same moment, folders that changed before a permanent deletion. Cosmos has a test on both sides: `CosmosTest` (Kotlin) and `CosmosAndroidTests` (Swift) compare against the same stored pixels, so the two apps draw the same places. For the removal scenes they compare the mean colour of every 8 by 8 pixels at eight moments, for folders, single files and several files at every scale. After a change to the painter or a scene, run the Swift test with `MACONTROL_WRITE_COSMOS=1` to store new ones.
 
 By hand it has run on an emulator only (Android 16): all sections, undo, uninstall, a memory card put in and taken out, a storage filled to the last byte, light and dark, large text, and a phone held sideways. It has not run on a real phone yet.
 

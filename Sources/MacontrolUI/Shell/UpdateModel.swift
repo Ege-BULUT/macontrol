@@ -6,7 +6,7 @@ import MacontrolCore
 import Observation
 import Safety
 
-/// Looks once a day whether there is a newer macontrol, and installs it when the user presses the button. Nothing else
+/// Looks at every start, and once a day after that, whether there is a newer macontrol, and installs it when the user presses the button. Nothing else
 /// can: no command and no agent reaches `install()` (docs/AGENT-ACCESS.md).
 @Observable
 public final class UpdateModel {
@@ -33,6 +33,8 @@ public final class UpdateModel {
     public private(set) var isInstalled = false
     /// Why the last check or the last installation came to nothing.
     public private(set) var problem: String?
+    /// Not remembered: every start looks once, whenever the last look was.
+    private var hasLooked = false
     private var memory: Memory { didSet { remember() } }
     private let store: URL?
     private let source: Source?
@@ -70,7 +72,10 @@ public final class UpdateModel {
     /// Runs as long as the window: a Mac that stays on for weeks looks every day too.
     func follow() async {
         while !Task.isCancelled {
-            if isOn, isDue(Date()) { await check() }
+            if isOn, !hasLooked || isDue(Date()) {
+                hasLooked = true
+                await check()
+            }
             try? await Task.sleep(for: .seconds(60 * 60))
         }
     }
@@ -86,7 +91,7 @@ public final class UpdateModel {
         isChecking = true
         defer { isChecking = false }
         problem = nil
-        // Before the answer: without a network it tries again tomorrow, not every hour.
+        // Before the answer: without a network it tries again at the next start or tomorrow, not every hour.
         memory.checkedAt = Date()
         do {
             memory.found = try UpdateFeed.newest(in: await source.releases(), after: current, file: fileName)
@@ -130,7 +135,8 @@ extension UpdateModel {
     /// A newer version that is not there, for the pictures. Its button downloads nothing.
     static func demo() -> UpdateModel {
         let model = UpdateModel(current: ReleaseNumber("0.4.0"), source: Source(releases: { Data("[]".utf8) }, install: { _ in }, restart: {}))
-        // Checked just now, or it would look again and find nothing.
+        // It would look again, and find nothing.
+        model.hasLooked = true
         model.memory = Memory(checkedAt: Date(), found: AvailableUpdate(
             version: ReleaseNumber("0.5.0")!, file: UpdateFeed.address, size: 7_900_000, page: UpdateFeed.address
         ))

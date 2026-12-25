@@ -92,6 +92,16 @@ struct RemovalSupport {
     var trashOnlyReason: (URL) -> String? = { ProtectedPaths.trashOnlyReason(for: $0) }
     /// Whether removing it here removes it on every device.
     var isInCloud: (URL) -> Bool = { ProtectedPaths.refusal(for: $0) == .needsCloudConfirmation }
+    /// `Macontrol --demo`: a removal of sample data looks as if it worked. There is no TrashService then.
+    var pretends = false
+
+    /// The answer of a screen that has no TrashService, which is one with sample data: nothing real is touched.
+    func withoutTrash(_ urls: [URL], _ mode: DeletionMode) -> TrashReport {
+        TrashReport(batch: UUID(), outcomes: urls.map {
+            !pretends ? .refused($0, .notImplemented) : mode == .permanent && trashOnlyReason($0) == nil ? .deleted(original: $0)
+                : .trashed(original: $0, trashedTo: URL(fileURLWithPath: "/Users/demo/.Trash/" + $0.lastPathComponent))
+        })
+    }
 
     /// Fixed numbers for demo data: nothing real is read or made.
     static let demo = RemovalSupport(
