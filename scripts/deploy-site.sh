@@ -164,14 +164,15 @@ cp -R "$BOARD/data" "$BOARD/attachments" "$OUT/board/"
 cp -R "$BOARD/.vercel" "$OUT/.vercel"
 
 # The release goes into the HTML, so the page names, sizes and checks the download without JavaScript.
+# site.js gets the versions too: it offers Android and Windows visitors their own download.
 SIZE="$(stat -f %z "$OUT/downloads/$FILE")"
 SHA="$(shasum -a 256 "$OUT/downloads/$FILE" | cut -d' ' -f1)"
 MB="$(awk -v b="$SIZE" 'BEGIN { printf "%.1f MB", b / 1e6 }')"
 DAY="$(LC_ALL=C date -j -f %Y-%m-%d "${PUBLISHED%%T*}" '+%-d %B %Y')"
-find "$OUT" -name '*.html' -not -path "$OUT/board/*" -exec sed -i '' -e "s|/downloads/latest\.zip|/downloads/$FILE|g" \
+find "$OUT" \( -name '*.html' -o -path "$OUT/site.js" \) -not -path "$OUT/board/*" -exec sed -i '' -e "s|/downloads/latest\.zip|/downloads/$FILE|g" \
     -e "s|{{version}}|$VERSION|g" -e "s|{{file}}|$FILE|g" -e "s|{{size}}|$MB|g" -e "s|{{sha256}}|$SHA|g" \
     -e "s|{{published}}|$DAY|g" -e "s|{{android}}|$ANDROID_RELEASE|g" {} +
-if grep -rlE '\{\{[a-z0-9]+\}\}' --include='*.html' --exclude-dir=board "$OUT"; then
+if grep -rlE '\{\{[a-z0-9]+\}\}' --include='*.html' --include=site.js --exclude-dir=board "$OUT"; then
     echo "unfilled placeholders in the files above" >&2; exit 1
 fi
 # Old and shared links to /downloads/latest.zip get a temporary redirect to the current file.

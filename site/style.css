@@ -130,6 +130,8 @@ kbd {
 .get { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .get .ver { font-size: 14px; color: var(--text-2); }
 .req { font-size: 14px; color: var(--text-2); margin: 14px 0 0; }
+.also { font-size: 15px; color: var(--text-2); margin: 6px 0 0; }
+.also a { display: inline-block; padding: 11px 8px; }
 .req-note { font-size: 13px; color: var(--text-2); margin: 4px 0 0; }
 .shot { position: relative; margin: 0; }
 .shot img { filter: var(--shadow); }
@@ -265,6 +267,7 @@ figcaption { font-size: 14px; color: var(--text-2); margin-top: 14px; }
 .cta img { width: 72px; height: 72px; margin: 0 auto 18px; }
 .cta h2 { font-size: clamp(28px, 3.4vw, 40px); letter-spacing: -0.025em; }
 .cta p { color: var(--text-2); margin: 12px auto 26px; max-width: 32em; text-wrap: balance; }
+.cta .also { margin: -14px auto 8px; }
 .cta .get { justify-content: center; }
 
 /* Footer */

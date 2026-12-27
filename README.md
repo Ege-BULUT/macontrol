@@ -38,27 +38,6 @@ Most disk tools either show you where the space went or offer to clean it up. ma
 - **Trust the numbers.** Hard links count once, folders it cannot read say "not scanned" instead of 0 B, and Clean and the Disk Map tell you how much emptying the Trash will actually free before anything moves.
 - **Change your mind.** By default every removal goes to the Trash and into a journal, and History puts a whole batch back in one click. Permanent deletion is there when you want it, behind hardcore mode.
 
-## BONUS: Cosmos mode
-
-**Your disk as a universe you can fly through.** Folders are galaxies, planets, cities and rooms, as deep as your folders go. And when you throw something away, it gets a proper ending.
-
-<a href="https://macontrol.vercel.app/demo/"><img src="docs/assets/cosmos.gif" width="840" height="480" alt="Cosmos mode: a flight from galaxies to a planet, a neighbourhood and a room, where a hydraulic press crushes a box. Back among the galaxies, a cat pushes one off the screen"></a>
-
-**[Fly through a demo disk in your browser](https://macontrol.vercel.app/demo/)**, without touching any of your files.
-
-| What you remove | How it goes |
-|-|-|
-| A box | A hydraulic press |
-| A room | Movers |
-| A building | A wrecking crew |
-| A city or a country | A laser |
-| A planet | A fleet |
-| A star | A machine moon |
-| A star system | A visitor |
-| A galaxy | A cat pushes it off the screen |
-
-It is still a real disk map: every place shows its name and size, and what you remove goes to the Trash like everywhere else. Find it in the Disk Map on Mac and Android, and in the terminal on Mac and Windows. A click skips a scene.
-
 ## Features
 
 ### Disk Map
@@ -261,6 +240,27 @@ Chess, Stocks, News and the other apps that come with macOS live on a sealed, re
     <td><strong>History</strong> lists every batch macontrol removed. Batches in the Trash show what they free once you empty it and have an Undo button. Permanent deletions and restore points are listed too.</td>
   </tr>
 </table>
+
+## BONUS: Cosmos mode
+
+**Your disk as a universe you can fly through.** Folders are galaxies, planets, cities and rooms, as deep as your folders go. And when you throw something away, it gets a proper ending.
+
+<a href="https://macontrol.vercel.app/demo/"><img src="docs/assets/cosmos.gif" width="840" height="480" alt="Cosmos mode: a flight from galaxies to a planet, a neighbourhood and a room, where a hydraulic press crushes a box. Back among the galaxies, a cat pushes one off the screen"></a>
+
+**[Fly through a demo disk in your browser](https://macontrol.vercel.app/demo/)**, without touching any of your files.
+
+| What you remove | How it goes |
+|-|-|
+| A box | A hydraulic press |
+| A room | Movers |
+| A building | A wrecking crew |
+| A city or a country | A laser |
+| A planet | A fleet |
+| A star | A machine moon |
+| A star system | A visitor |
+| A galaxy | A cat pushes it off the screen |
+
+It is still a real disk map: every place shows its name and size, and what you remove goes to the Trash like everywhere else. Find it in the Disk Map on Mac and Android, and in the terminal on Mac and Windows. A click skips a scene.
 
 ## Performance
 
